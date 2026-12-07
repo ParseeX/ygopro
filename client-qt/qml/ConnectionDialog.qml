@@ -26,13 +26,13 @@ Dialog {
             columns: 2; Layout.fillWidth: true
             enabled: !dialog.session.active
             Label { text: "服务器" }
-            TextField { id: address; objectName: "serverAddress"; Layout.fillWidth: true; placeholderText: "服务器域名或 IP" }
+            TextField { id: address; objectName: "serverAddress"; Layout.fillWidth: true; text: "mygo.superpre.pro"; placeholderText: "服务器域名或 IP" }
             Label { text: "端口" }
-            TextField { id: port; text: "7911"; validator: IntValidator { bottom: 1; top: 65535 } }
+            TextField { id: port; text: "888"; validator: IntValidator { bottom: 1; top: 65535 } }
             Label { text: "昵称" }
             TextField { id: nickname; objectName: "playerNickname"; Layout.fillWidth: true; maximumLength: 19; text: "Player" }
             Label { text: "房间／入房参数" }
-            TextField { id: password; Layout.fillWidth: true; echoMode: TextInput.Password; maximumLength: 19 }
+            TextField { id: password; Layout.fillWidth: true; echoMode: TextInput.Normal; maximumLength: 19 }
             Label { text: "连接方式" }
             CheckBox { id: spectate; text: "以观战方式加入"; checked: true }
         }

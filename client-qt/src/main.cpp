@@ -30,8 +30,8 @@ int main(int argc, char* argv[]) {
     parser.setApplicationDescription(QStringLiteral("YGOPro Qt Quick 客户端"));
     parser.addOptions({{"help", QStringLiteral("显示帮助")},
                        {"data-root", QStringLiteral("包含 cards.cdb 的 YGOPro 资源目录"), "directory"},
-                       {{"h", "host"}, QStringLiteral("服务器地址"), "host"},
-                       {{"p", "port"}, QStringLiteral("服务器端口"), "port", "7911"},
+                       {{"h", "host"}, QStringLiteral("服务器地址"), "host", "mygo.superpre.pro"},
+                       {{"p", "port"}, QStringLiteral("服务器端口"), "port", "888"},
                        {{"n", "nickname"}, QStringLiteral("玩家昵称"), "name", "Player"},
                        {{"w", "password"}, QStringLiteral("房间入房参数"), "password"},
                        {{"d", "deck"}, QStringLiteral("卡组名称或文件"), "deck"},
