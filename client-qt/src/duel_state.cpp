@@ -104,6 +104,13 @@ QVariantMap DuelState::card(int id) const {
     }
     return {};
 }
+int DuelState::instanceAt(int p,int l,int s,int sub) const {
+    if(p<0 || p>1 || !l) return 0;
+    const auto& z=zone(p,l & 0x7f);
+    if(s<0 || s>=z.size()) return 0;
+    if(l & 0x80) return sub>=0 && sub<z[s].overlays.size()?z[s].overlays[sub].id:0;
+    return z[s].id;
+}
 void DuelState::query(DuelCard& c, const QByteArray& bytes) {
     Reader r(bytes);
     // RefreshSingle 的默认掩码含 0x100000 保留位，core 原样返回但不写字段。

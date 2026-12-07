@@ -4,7 +4,9 @@ import QtQuick.Controls
 Item {
     id: field
     property var scene: ({})
-    signal cardActivated(int instance)
+    property var interaction: null
+    signal cardActivated(int instance, var anchor)
+    function placeIndex(p, l, s) { return interaction ? interaction.placeOption(p, l, s) : -1 }
     // 原版 game.cpp：相机高度 7.8、后退 8.0，俯视角约 44.3°。
     // 所有场地区域共用一个投影，卡片先保持实体比例，再投影到桌面。
     readonly property real cameraDepth: Math.hypot(8, 7.8)
@@ -40,11 +42,11 @@ Item {
                 }
                 Repeater {
                     model: [
-                        {cards: field.scene.opponentSpells || [], y: 40, opponent: true},
-                        {cards: field.scene.opponentMonsters || [], y: 184, opponent: true},
-                        {cards: field.scene.extraMonsters || [], y: 328, extra: true},
-                        {cards: field.scene.ownMonsters || [], y: 472},
-                        {cards: field.scene.ownSpells || [], y: 616}
+                        {cards: field.scene.opponentSpells || [], y: 40, opponent: true, location: 8},
+                        {cards: field.scene.opponentMonsters || [], y: 184, opponent: true, location: 4},
+                        {cards: field.scene.extraMonsters || [], y: 328, extra: true, location: 4},
+                        {cards: field.scene.ownMonsters || [], y: 472, location: 4},
+                        {cards: field.scene.ownSpells || [], y: 616, location: 8}
                     ]
                     delegate: Item {
                         id: zoneRow
@@ -56,10 +58,16 @@ Item {
                             delegate: Rectangle {
                                 required property var modelData
                                 required property int index
-                                x: 180 + (zoneRow.modelData.extra ? index * 2 + 1 : index) * 128
+                                readonly property int placePlayer: zoneRow.modelData.extra
+                                    ? (field.placeIndex(0, 4, index + 5) >= 0 ? 0 : 1) : (zoneRow.modelData.opponent ? 1 : 0)
+                                readonly property int placeSequence: zoneRow.modelData.extra ? (placePlayer === 0 ? index + 5 : 6 - index) : index
+                                readonly property int pick: field.placeIndex(placePlayer, zoneRow.modelData.location, placeSequence)
+                                readonly property bool picked: !!field.interaction && field.interaction.placeChosen(placePlayer, zoneRow.modelData.location, placeSequence)
+                                objectName: "fieldSlot-" + (zoneRow.modelData.extra ? "extra-" + index : placePlayer + "-" + zoneRow.modelData.location + "-" + index)
+                                x: 180 + (zoneRow.modelData.extra ? index * 2 + 1 : zoneRow.modelData.opponent ? 4 - index : index) * 128
                                 width: 128; height: 128
-                                color: "#321a2b3a"
-                                border.color: zoneRow.modelData.extra ? "#84969e" : "#677f92"
+                                color: picked ? "#9663bca9" : pick >= 0 ? "#505cbaa4" : "#321a2b3a"
+                                border.color: pick >= 0 ? "#8ee4cd" : zoneRow.modelData.extra ? "#84969e" : "#677f92"
                                 border.width: 1.5
                                 CardTile {
                                     anchors.centerIn: parent
@@ -68,7 +76,14 @@ Item {
                                     cardData: modelData
                                     rotation: (zoneRow.modelData.opponent ? 180 : 0) + (modelData.defensePosition ? 90 : 0)
                                     compact: true
-                                    onClicked: field.cardActivated(modelData.instance)
+                                    chosen: !!field.interaction && field.interaction.chosen(modelData.instance)
+                                    selectable: !!field.interaction && field.interaction.selectable(modelData.instance)
+                                    onClicked: field.cardActivated(modelData.instance, this)
+                                }
+                                MouseArea {
+                                    anchors.fill: parent; z: 3
+                                    enabled: parent.pick >= 0
+                                    onClicked: field.interaction.activatePlace(parent.placePlayer, zoneRow.modelData.location, parent.placeSequence)
                                 }
                             }
                         }
@@ -76,10 +91,10 @@ Item {
                 }
                 Repeater {
                     model: [
-                        {x: 38, y: 40, name: "卡组", back: true, count: (field.scene.opponentDeck || []).length},
-                        {x: 858, y: 40, name: "额外", back: true, count: (field.scene.opponentExtra || []).length},
-                        {x: 38, y: 616, name: "额外", back: true, count: (field.scene.ownExtra || []).length},
-                        {x: 858, y: 616, name: "卡组", back: true, count: (field.scene.ownDeck || []).length},
+                        {x: 38, y: 40, name: "卡组", back: true, player: 1, location: 1, count: (field.scene.opponentDeck || []).length},
+                        {x: 858, y: 40, name: "额外", back: true, player: 1, location: 64, count: (field.scene.opponentExtra || []).length},
+                        {x: 38, y: 616, name: "额外", back: true, player: 0, location: 64, count: (field.scene.ownExtra || []).length},
+                        {x: 858, y: 616, name: "卡组", back: true, player: 0, location: 1, count: (field.scene.ownDeck || []).length},
                         {x: 38, y: 184, name: "墓地", count: (field.scene.opponentGrave || []).length},
                         {x: 38, y: 328, name: "除外", count: (field.scene.opponentBanished || []).length},
                         {x: 858, y: 328, name: "除外", count: (field.scene.ownBanished || []).length},
@@ -89,7 +104,10 @@ Item {
                         required property var modelData
                         x: modelData.x; y: modelData.y
                         width: 104; height: 128
-                        color: "#65142230"; border.color: "#50687c"; border.width: 1.5
+                        objectName: modelData.back ? "pile-" + modelData.player + "-" + modelData.location : "zoneCount"
+                        readonly property bool actionable: !!field.interaction && field.interaction.zoneSelectable(modelData.player, modelData.location)
+                        color: "#65142230"; border.color: actionable ? "#8ee4cd" : "#50687c"; border.width: actionable ? 2.5 : 1.5
+                        MouseArea { anchors.fill: parent; enabled: parent.actionable; onClicked: field.interaction.activateZone(modelData.player, modelData.location) }
                         Image {
                             visible: modelData.back === true
                             anchors.centerIn: parent
@@ -121,15 +139,21 @@ Item {
                     delegate: Rectangle {
                         required property var modelData
                         x: modelData.x; y: modelData.y; width: 104; height: 128
-                        color: "#65142230"; border.color: "#50687c"
+                        readonly property int player: modelData.opponent ? 1 : 0
+                        readonly property int pick: field.placeIndex(player, 8, 5)
+                        objectName: "fieldSlot-" + player + "-8-5"
+                        color: pick >= 0 ? "#505cbaa4" : "#65142230"; border.color: pick >= 0 ? "#8ee4cd" : "#50687c"
                         Text { anchors.centerIn: parent; text: "场地"; color: "#8b9eaf"; font.pixelSize: 14 }
                         CardTile {
                             anchors.centerIn: parent; height: 116; width: height * 177 / 254
                             cardData: modelData.cards.length ? modelData.cards[0] : ({empty: true})
                             visible: !cardData.empty; compact: true
                             rotation: modelData.opponent ? 180 : 0
-                            onClicked: field.cardActivated(cardData.instance)
+                            chosen: !!field.interaction && field.interaction.chosen(cardData.instance)
+                            selectable: !!field.interaction && field.interaction.selectable(cardData.instance)
+                            onClicked: field.cardActivated(cardData.instance, this)
                         }
+                        MouseArea { anchors.fill: parent; z: 3; enabled: parent.pick >= 0; onClicked: field.interaction.activatePlace(parent.player, 8, 5) }
                     }
                 }
             }

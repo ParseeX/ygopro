@@ -169,11 +169,18 @@ QString DuelSession::name(quint32 code) const {return cardName?cardName(code):QS
 QString DuelSession::desc(quint32 code) const {return description?description(code):QStringLiteral("选项 %1").arg(code);}
 void DuelSession::clearRequest() {request_.clear();responses_.clear();++serial_;emit requestChanged();}
 QVariantMap DuelSession::option(const QString& label,const QByteArray& response,quint32 code,quint32 descriptionId) {
-    responses_.append(response); return {{"label",label},{"code",code & 0x7fffffff},{"description",descriptionId?desc(descriptionId):QString()}};
+    const int index=int(responses_.size());
+    responses_.append(response); return {{"index",index},{"label",label},{"code",code & 0x7fffffff},{"description",descriptionId?desc(descriptionId):QString()}};
+}
+QVariantMap DuelSession::located(QVariantMap item,int p,int l,int s,int sub) const {
+    item.insert("player",p);item.insert("relativePlayer",p^state_.perspectivePlayer);
+    item.insert("location",l);item.insert("sequence",s);item.insert("sub",sub);
+    item.insert("instance",state_.instanceAt(p,l,s,sub));
+    return item;
 }
 void DuelSession::publishRequest(QString title,QVariantList options,int min,int max,bool cancel,QString mode) {
     if(min<0||max<min||max>255||min>options.size()) throw Error("服务器选择范围无效");
-    request_={{"serial",serial_},{"title",title},{"options",options},{"min",min},{"max",max},{"cancelable",cancel},{"mode",mode}};
+    request_={{"serial",serial_},{"message",requestMessage_},{"title",title},{"options",options},{"min",min},{"max",max},{"cancelable",cancel},{"mode",mode}};
     emit requestChanged();
 }
 bool DuelSession::prompt(const QByteArray& body) {
@@ -189,11 +196,12 @@ bool DuelSession::prompt(const QByteArray& body) {
         for(int group=0;group<labels.size();++group) {
             int n=r.u8();
             for(int i=0;i<n;++i) {
-                auto code=r.u32()&0x7fffffff; r.skip(3);
+                auto code=r.u32()&0x7fffffff; int p=r.u8(),l=r.u8(),s=r.u8();
                 quint32 d=0;
                 if((msg==11&&group==5)||(msg==10&&group==0)) d=r.u32();
                 if(msg==10&&group==1) r.u8();
-                options.append(option(labels[group]+QStringLiteral(" · ")+name(code),wire::integer((i<<16)|group),code,d));
+                auto item=located(option(labels[group]+QStringLiteral(" · ")+name(code),wire::integer((i<<16)|group),code,d),p,l,s);
+                item.insert("action",labels[group]);options.append(item);
             }
         }
         if(r.u8()) options.append(option(msg==11?QStringLiteral("进入战斗阶段"):QStringLiteral("进入主要阶段 2"),wire::integer(msg==11?6:2)));
@@ -210,11 +218,11 @@ bool DuelSession::prompt(const QByteArray& body) {
         publishRequest(msg==14?QStringLiteral("选择效果或选项"):QStringLiteral("选择数值"),options);
     } else if(msg==15) {
         bool cancel=r.u8()!=0; int min=r.u8(),max=r.u8(),n=r.u8();
-        for(int i=0;i<n;++i) {auto code=r.u32();int p=r.u8(),l=r.u8(),s=r.u8();r.u8(); options.append(option(QStringLiteral("%1 · 玩家 %2 区域 %3 位置 %4").arg(code?name(code):QStringLiteral("未公开卡片")).arg(p+1).arg(l).arg(s+1),QByteArray(1,char(i)),code));}
+        for(int i=0;i<n;++i) {auto code=r.u32();int p=r.u8(),l=r.u8(),s=r.u8();int sub=r.u8(); options.append(located(option(code?name(code):QStringLiteral("未公开卡片"),QByteArray(1,char(i)),code),p,l,s,sub));}
         publishRequest(QStringLiteral("选择 %1–%2 张卡").arg(min).arg(max),options,min,max,cancel,"cards");
     } else if(msg==16) {
         int n=r.u8();r.u8();r.skip(8);bool forced=false;
-        for(int i=0;i<n;++i) {r.u8();forced|=r.u8()!=0;auto code=r.u32();r.skip(4);auto d=r.u32();options.append(option(QStringLiteral("发动 · ")+name(code),wire::integer(i),code,d));}
+        for(int i=0;i<n;++i) {r.u8();forced|=r.u8()!=0;auto code=r.u32();int p=r.u8(),l=r.u8(),s=r.u8(),sub=r.u8();auto d=r.u32();options.append(located(option(QStringLiteral("发动 · ")+name(code),wire::integer(i),code,d),p,l,s,sub));}
         if(!forced) options.append(option(QStringLiteral("不连锁"),wire::integer(-1)));
         publishRequest(QStringLiteral("选择连锁响应"),options);
     } else if(msg==18||msg==24) {
@@ -222,7 +230,7 @@ bool DuelSession::prompt(const QByteArray& body) {
         for(int bit=0;bit<32;++bit) if(allowed&(quint32(1)<<bit)) {
             int p=(bit/16)^selectingPlayer,l=(bit%16<8)?4:8,s=bit%8; if((l==4&&s>=7)) continue;
             QByteArray response;wire::u8(response,p);wire::u8(response,l);wire::u8(response,s);
-            options.append(option(QStringLiteral("%1 · %2 %3").arg(p==state_.perspectivePlayer?QStringLiteral("我方"):QStringLiteral("对方"),l==4?QStringLiteral("怪兽区"):QStringLiteral("魔陷区")).arg(s+1),response));
+            options.append(located(option(QStringLiteral("%1 · %2 %3").arg(p==state_.perspectivePlayer?QStringLiteral("我方"):QStringLiteral("对方"),l==4?QStringLiteral("怪兽区"):QStringLiteral("魔陷区")).arg(s+1),response),p,l,s));
         }
         publishRequest(QStringLiteral("选择场地区域"),options,count?count:1,count?count:1,count==0,"places");
     } else if(msg==19) {
@@ -233,24 +241,25 @@ bool DuelSession::prompt(const QByteArray& body) {
     } else if(msg==20) {
         bool cancel=r.u8()!=0;int min=r.u8(),max=r.u8(),n=r.u8();
         for(int i=0;i<n;++i) {
-            auto code=r.u32();r.skip(3);int value=r.u8();
+            auto code=r.u32();int p=r.u8(),l=r.u8(),s=r.u8(),value=r.u8();
             auto item=option(name(code)+QStringLiteral(" · 可计作 1 或 %1 个解放").arg(value),QByteArray(1,char(i)),code);
-            item.insert("tribute",value);options.append(item);
+            item.insert("tribute",value);options.append(located(item,p,l,s));
         }
         publishRequest(QStringLiteral("选择解放（总计 %1–%2）").arg(min).arg(max),options,1,qMin(max,n),cancel,"tribute");
         request_.insert("tributeMin",min);request_.insert("tributeMax",max);
         emit requestChanged();
     } else if(msg==25) {
         int n=r.u8();
-        for(int i=0;i<n;++i) {auto code=r.u32();r.skip(3);options.append(option(name(code),QByteArray(1,char(i)),code));}
+        for(int i=0;i<n;++i) {auto code=r.u32();int p=r.u8(),l=r.u8(),s=r.u8();options.append(located(option(name(code),QByteArray(1,char(i)),code),p,l,s));}
         publishRequest(QStringLiteral("按所需顺序逐张选择"),options,n,n,true,"sort");
     } else if(msg==26) {
         bool finish=r.u8()!=0,cancel=r.u8()!=0;r.skip(2);
         for(int group=0;group<2;++group) {
             int n=r.u8();
             for(int i=0;i<n;++i) {
-                auto code=r.u32();r.skip(4);const int index=int(options.size());
-                options.append(option((group?QStringLiteral("取消已选 · "):QStringLiteral("加入选择 · "))+name(code),QByteArray(1,char(index)),code));
+                auto code=r.u32();int p=r.u8(),l=r.u8(),s=r.u8(),sub=r.u8();const int index=int(options.size());
+                auto item=located(option((group?QStringLiteral("取消已选 · "):QStringLiteral("加入选择 · "))+name(code),QByteArray(1,char(index)),code),p,l,s,sub);
+                item.insert("alreadySelected",group==1);options.append(item);
             }
         }
         publishRequest(QStringLiteral("调整选择，完成后点击结束选择"),options,options.isEmpty()?0:1,1,finish||cancel,"cards");

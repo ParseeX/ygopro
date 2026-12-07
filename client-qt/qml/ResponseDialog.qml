@@ -6,24 +6,48 @@ Dialog {
     id: dialog
     objectName: "responseDialog"
     property var session: client.session
+    property bool autoOpen: true
     property var request: session.request
     property var selected: []
     property int requestSerial: -1
-    title: request.title || "等待操作"
+    readonly property bool effectQuestion: request.message === 12 || request.message === 13
+    title: effectQuestion ? "效果确认" : (request.title || "等待操作")
     modal: false
     closePolicy: Popup.NoAutoClose
-    width: 590; height: 470
-    onRequestChanged: {
+    width: effectQuestion ? 440 : 590
+    height: effectQuestion ? Math.min(400, effectText.implicitHeight + 150) : 470
+    function syncRequest() {
         selected = []
         requestSerial = request.serial === undefined ? -1 : request.serial
-        if(requestSerial >= 0) open(); else close()
+        if(requestSerial >= 0 && autoOpen) open(); else close()
     }
+    onRequestChanged: Qt.callLater(syncRequest)
+    onAutoOpenChanged: Qt.callLater(syncRequest)
     ColumnLayout {
         anchors.fill: parent
         spacing: 10
-        Label { text: "已选 " + dialog.selected.length + " / " + (dialog.request.max || 1); color: "#83d8c1" }
+        Label {
+            id: effectText
+            visible: dialog.effectQuestion; Layout.fillWidth: true
+            text: dialog.request.title || ""; wrapMode: Text.Wrap; color: "#e5edf5"
+        }
+        RowLayout {
+            visible: dialog.effectQuestion
+            Repeater {
+                model: dialog.effectQuestion ? (dialog.request.options || []) : []
+                delegate: Button {
+                    required property var modelData
+                    required property int index
+                    objectName: "effectAnswer-" + index
+                    text: modelData.label
+                    onClicked: dialog.session.answer(dialog.requestSerial, [index])
+                }
+            }
+        }
+        Label { visible: !dialog.effectQuestion; text: "已选 " + dialog.selected.length + " / " + (dialog.request.max || 1); color: "#83d8c1" }
         ListView {
             id: choices
+            visible: !dialog.effectQuestion
             Layout.fillWidth: true; Layout.fillHeight: true
             clip: true
             model: dialog.request.options || []
@@ -56,6 +80,7 @@ Dialog {
         }
         Label { text: dialog.session.error; visible: text.length > 0; color: "#f4b6a7"; wrapMode: Text.Wrap; Layout.fillWidth: true }
         RowLayout {
+            visible: !dialog.effectQuestion
             Button {
                 objectName: "sendResponseButton"
                 text: "确认"
@@ -66,5 +91,7 @@ Dialog {
             Item { Layout.fillWidth: true }
             Button { text: "查看场地"; onClicked: dialog.close() }
         }
+        TapHandler { acceptedButtons: Qt.RightButton; onTapped: if(dialog.effectQuestion) dialog.session.answer(dialog.requestSerial, [1]) }
     }
+    Shortcut { sequence: "Escape"; enabled: dialog.opened && dialog.effectQuestion; onActivated: dialog.session.answer(dialog.requestSerial, [1]) }
 }

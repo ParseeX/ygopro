@@ -33,6 +33,7 @@ public:
     Q_INVOKABLE QVariantList search(const QString& text) const { return catalog_.search(text); }
     Q_INVOKABLE void inspectCode(quint32 code);
     Q_INVOKABLE void activateCard(int instance);
+    Q_INVOKABLE void hoverCard(int instance);
     Q_INVOKABLE void beginSelection();
     Q_INVOKABLE bool confirmSelection();
     Q_INVOKABLE void cancelSelection();

@@ -9,7 +9,8 @@ Item {
     property bool selectionActive: false
     property real maximumCardHeight: 170
     property bool reverseCards: false
-    signal cardActivated(int instance)
+    property var interaction: null
+    signal cardActivated(int instance, var anchor)
     implicitHeight: 80
     RowLayout {
         anchors.fill: parent
@@ -31,15 +32,18 @@ Item {
                 Repeater {
                     model: row.cards
                     delegate: CardTile {
+                        id: handCard
                         required property var modelData
                         height: Math.min(row.maximumCardHeight, row.height, (row.width - 96) / Math.max(1, row.cards.length) * 254 / 177 - 14)
                         width: height * 177 / 254
                         rotation: row.reverseCards ? 180 : 0
                         compact: true
                         cardData: modelData
-                        chosen: row.selectedInstances.indexOf(modelData.instance) >= 0
-                        selectable: row.selectionActive
-                        onClicked: row.cardActivated(modelData.instance)
+                        chosen: row.selectedInstances.indexOf(modelData.instance) >= 0 || (!!row.interaction && row.interaction.chosen(modelData.instance))
+                        selectable: row.selectionActive || (!!row.interaction && row.interaction.selectable(modelData.instance))
+                        transform: Translate { y: handCard.hovered ? -7 : 0 }
+                        z: hovered ? 2 : 1
+                        onClicked: row.cardActivated(modelData.instance, this)
                     }
                 }
             }

@@ -7,6 +7,27 @@ Item {
     height: 1
     App.Main { id: ui; width: 1100; height: 760 }
     Component { id: responseComponent; App.ResponseDialog {} }
+    Component {
+        id: boardFixture
+        Item {
+            width: 1100; height: 760; z: 200
+            property alias control: boardControl
+            property alias field: boardField
+            App.DuelInteraction { id: boardControl; anchors.fill: parent; z: 10; session: testSession }
+            App.DuelField {
+                id: boardField
+                x: 100; y: 60; width: 900; height: 440
+                scene: client.scene; interaction: boardControl
+                onCardActivated: (instance, anchor) => boardControl.activateCard(instance, anchor)
+            }
+            App.FieldRow {
+                x: 100; y: 560; width: 900; height: 150
+                cards: client.scene.ownHand; interaction: boardControl
+                onCardActivated: (instance, anchor) => boardControl.activateCard(instance, anchor)
+            }
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: boardControl.cancelOrFinish() }
+        }
+    }
     QtObject {
         id: testSession
         property var request: ({})
@@ -30,10 +51,97 @@ Item {
             return found
         }
         function init() {
+            testSession.request = ({})
+            testSession.answeredSerial = -1
+            testSession.answeredChoices = []
             client.cancelSelection()
             ui.width = 1100
             ui.height = 760
             waitForRendering(ui.contentItem)
+        }
+        function test_boardCardMenuAndSameNameInstances() {
+            const board = createTemporaryObject(boardFixture, ui.contentItem)
+            const fallback = createTemporaryObject(responseComponent, ui.contentItem,
+                {session: testSession, autoOpen: Qt.binding(() => !board.control.handlesRequest)})
+            testSession.request = {serial: 60, message: 11, min: 1, max: 1, options: [
+                {index: 0, instance: 12, location: 2, relativePlayer: 0, sequence: 1, action: "通常召唤", code: 89631139},
+                {index: 1, instance: 11, location: 2, relativePlayer: 0, sequence: 0, action: "通常召唤", code: 89631139},
+                {index: 2, label: "结束回合"}
+            ]}
+            waitForRendering(board)
+            verify(!fallback.visible, "主要阶段不应自动弹出全部操作列表")
+            const card = findChild(board, "card-11")
+            verify(card !== null)
+            mouseMove(card, card.width / 2, card.height / 2)
+            compare(client.detail.code, 89631139)
+            compare(client.selectedCount, 0)
+            mouseClick(card)
+            tryCompare(board.control.menu, "opened", true)
+            compare(board.control.menuOptions.length, 1)
+            compare(board.control.menuOptions[0].index, 1)
+            compare(testSession.answeredSerial, -1)
+            // 右键收起菜单不会发送取消或误选另一个同名实例。
+            mouseClick(board, 50, 520, Qt.RightButton)
+            tryCompare(board.control.menu, "opened", false)
+            compare(testSession.answeredSerial, -1)
+            mouseClick(card)
+            tryCompare(board.control.menu, "opened", true)
+            const command = findChild(board.control.menu.contentItem, "cardAction-1")
+            verify(command !== null)
+            verify(command.width > 0 && command.height > 0, "菜单项没有可点击尺寸：" + command.width + "×" + command.height)
+            compare(board.control.menuSerial, 60)
+            mouseClick(command)
+            compare(testSession.answeredSerial, 60)
+            compare(testSession.answeredChoices, [1])
+        }
+        function test_boardPlacementAndExtraDeckGallery() {
+            const board = createTemporaryObject(boardFixture, ui.contentItem)
+            testSession.request = {serial: 61, message: 18, mode: "places", min: 1, max: 1, options: [
+                {index: 0, relativePlayer: 1, location: 4, sequence: 0}
+            ]}
+            waitForRendering(board)
+            const left = findChild(board, "fieldSlot-1-4-4")
+            const right = findChild(board, "fieldSlot-1-4-0")
+            verify(right.x > left.x, "对方 0 号区域应在右侧")
+            mouseClick(left)
+            compare(testSession.answeredSerial, -1)
+            mouseClick(right)
+            compare(testSession.answeredSerial, 61)
+            compare(testSession.answeredChoices, [0])
+            testSession.request = {serial: 62, message: 11, min: 1, max: 1, options: [
+                {index: 7, relativePlayer: 0, location: 64, sequence: 3, code: 10045474, action: "特殊召唤", label: "测试额外卡"}
+            ]}
+            waitForRendering(board)
+            mouseClick(findChild(board, "pile-0-64"))
+            tryCompare(board.control.gallery, "opened", true)
+            const card = findChild(board.control.gallery.contentItem, "galleryCard-7")
+            verify(card !== null)
+            tryCompare(card, "artworkReady", true)
+            mouseClick(card)
+            compare(testSession.answeredSerial, 62)
+            compare(testSession.answeredChoices, [7])
+        }
+        function test_boardMaterialSelectionAndRequestReplacement() {
+            const board = createTemporaryObject(boardFixture, ui.contentItem)
+            testSession.request = {serial: 63, message: 15, mode: "cards", min: 1, max: 2, cancelable: true, options: [
+                {index: 0, instance: 42, location: 4, code: 89631139}, {index: 1, instance: 53, location: 8, sequence: 2, code: 10045474}
+            ]}
+            waitForRendering(board)
+            mouseClick(findChild(board, "card-42"))
+            compare(board.control.selected, [0])
+            compare(testSession.answeredSerial, -1)
+            mouseClick(board, 50, 520, Qt.RightButton)
+            compare(testSession.answeredSerial, 63)
+            compare(testSession.answeredChoices, [0])
+            testSession.request = {serial: 64, message: 26, mode: "cards", min: 1, max: 1, cancelable: true, options: [
+                {index: 1, instance: 53, location: 8, sequence: 2, code: 10045474, alreadySelected: true}
+            ]}
+            waitForRendering(board)
+            compare(board.control.selected, [])
+            verify(board.control.chosen(53))
+            mouseClick(findChild(board, "card-53"))
+            compare(testSession.answeredSerial, 64)
+            compare(testSession.answeredChoices, [1])
         }
         function test_pointerSelectionAndConfirmation() {
             mouseClick(item("beginSelectionButton"))
@@ -75,6 +183,16 @@ Item {
             compare(dialog.selected.length, 0)
             compare(dialog.requestSerial, 42)
             testSession.request = ({})
+            tryCompare(dialog, "opened", false)
+        }
+        function test_effectQuestionSingleClick() {
+            const dialog = createTemporaryObject(responseComponent, ui.contentItem, {session: testSession})
+            testSession.request = {serial: 90, message: 12, title: "是否发动这张卡的效果？", min: 1, max: 1, options: [{label: "是"}, {label: "否"}]}
+            tryCompare(dialog, "opened", true)
+            verify(dialog.height < 300)
+            mouseClick(findChild(dialog.contentItem, "effectAnswer-1"))
+            compare(testSession.answeredSerial, 90)
+            compare(testSession.answeredChoices, [1])
             tryCompare(dialog, "opened", false)
         }
         function test_hiddenCardDetails() {

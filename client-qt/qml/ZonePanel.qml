@@ -8,7 +8,8 @@ Rectangle {
     property string subtitle: ""
     property var cards: []
     readonly property int columns: width < 190 ? 2 : 3
-    signal cardActivated(int instance)
+    property var interaction: null
+    signal cardActivated(int instance, var anchor)
     color: "#121c29"
     radius: 8
     border.color: "#263747"
@@ -39,8 +40,10 @@ Rectangle {
                         width: (panel.width - 28 - 7 * (panel.columns - 1)) / panel.columns
                         height: width * 254 / 177
                         compact: true
+                        chosen: !!panel.interaction && panel.interaction.chosen(modelData.instance)
+                        selectable: !!panel.interaction && panel.interaction.selectable(modelData.instance)
                         cardData: modelData
-                        onClicked: panel.cardActivated(modelData.instance)
+                        onClicked: panel.cardActivated(modelData.instance, this)
                     }
                 }
             }

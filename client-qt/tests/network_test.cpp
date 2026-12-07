@@ -152,6 +152,31 @@ private slots:
         QVERIFY(session.answer(session.request()["serial"].toInt(),{0}));
         QCOMPARE(sent.last()[1].toByteArray(),QByteArray::fromHex("010400"));
     }
+    void commandIdentityDoesNotDependOnCardName() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester","",false));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(1)+wire::packet(1,start(1))+wire::packet(1,draw(1,89631139))+wire::packet(1,draw(1,89631139)));
+        QTRY_COMPARE(s.state().scene()["ownHand"].toList().size(),2);
+        const auto hand=s.state().scene()["ownHand"].toList();
+        QByteArray cmd=QByteArray::fromHex("0b0102");
+        for(int seq:{1,0}) {wire::u32(cmd,89631139);wire::u8(cmd,1);wire::u8(cmd,2);wire::u8(cmd,seq);}
+        cmd+=QByteArray::fromHex("0000000000000100"); // 其他动作为空，仅允许结束回合。
+        peer->write(wire::packet(1,cmd));QTRY_VERIFY(!s.request().isEmpty());
+        QCOMPARE(s.request()["message"].toInt(),11);
+        const auto options=s.request()["options"].toList();QCOMPARE(options.size(),3);
+        QCOMPARE(options[0].toMap()["instance"],hand[1].toMap()["instance"]);
+        QCOMPARE(options[1].toMap()["instance"],hand[0].toMap()["instance"]);
+        QCOMPARE(options[0].toMap()["relativePlayer"].toInt(),0);
+        QSignalSpy sent(&s,&DuelSession::packetSent);
+        QVERIFY(s.answer(s.request()["serial"].toInt(),{options[1].toMap()["index"]}));
+        QCOMPARE(sent.last()[1].toByteArray(),wire::integer(1<<16));
+        QByteArray place=QByteArray::fromHex("120101");wire::u32(place,~quint32(1<<16));
+        peer->write(wire::packet(1,place));QTRY_VERIFY(!s.request().isEmpty());
+        const auto target=s.request()["options"].toList()[0].toMap();
+        QCOMPARE(target["player"].toInt(),0);QCOMPARE(target["relativePlayer"].toInt(),1);
+        QCOMPARE(target["location"].toInt(),4);QCOMPARE(target["sequence"].toInt(),0);
+    }
     void malformedFramesAndUnsupportedRequestStopConnection() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession session;
         QVERIFY(session.join("127.0.0.1",server.serverPort(),"tester","",false));

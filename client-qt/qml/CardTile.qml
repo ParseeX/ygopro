@@ -28,6 +28,7 @@ AbstractButton {
     padding: 0
     enabled: !emptySlot
     hoverEnabled: true
+    onHoveredChanged: if(hovered && cardData.instance && !emptySlot) client.hoverCard(cardData.instance)
     focusPolicy: Qt.StrongFocus
     Accessible.name: cardData.name || "空卡位"
     Accessible.description: concealed ? "身份未公开" : (cardData.faceDown ? "盖放，身份已知" : "")
@@ -37,9 +38,9 @@ AbstractButton {
     background: Rectangle {
         radius: 2
         color: tile.emptySlot ? "#151e29" : (tile.concealed ? "#202c3a" : "#283240")
-        border.width: tile.chosen || tile.activeFocus ? 2 : 1
+        border.width: tile.chosen || tile.activeFocus || tile.selectable ? 2 : 1
         border.color: tile.chosen || tile.activeFocus ? "#71dfc7"
-                    : tile.selectable ? "#477b75" : tile.hovered ? "#8b9db1" : "#354254"
+                    : tile.selectable ? "#63bca9" : tile.hovered ? "#8b9db1" : "#354254"
     }
     contentItem: Item {
         clip: true

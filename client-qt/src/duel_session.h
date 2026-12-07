@@ -61,6 +61,7 @@ private:
     void clearRequest();
     void publishRequest(QString title, QVariantList options, int min=1, int max=1, bool cancel=false, QString mode="single");
     QVariantMap option(const QString& label, const QByteArray& response, quint32 code=0, quint32 desc=0);
+    QVariantMap located(QVariantMap option, int p, int l, int s, int sub=0) const;
     QString name(quint32 code) const;
     QString desc(quint32 code) const;
     QTcpSocket socket_;

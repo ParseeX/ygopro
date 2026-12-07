@@ -21,6 +21,7 @@ public:
     QVariantMap scene() const;
     QVariantMap info() const;
     QVariantMap card(int id) const;
+    int instanceAt(int player, int location, int sequence, int sub = 0) const;
     int perspectivePlayer = 0;
     bool started = false;
     int turn = 0, turnPlayer = 0, phase = 0, rule = 5;

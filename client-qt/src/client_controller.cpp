@@ -135,6 +135,18 @@ void ClientController::activateCard(int instance) {
     }
 }
 
+void ClientController::hoverCard(int instance) {
+    if(liveMode_) {
+        const auto card=session_.state().card(instance);
+        if(!card.isEmpty()) {detail_=enrich(card);emit detailChanged();}
+        return;
+    }
+    for(const auto& zone:zones_) for(const auto& card:zone) if(card.id==instance) {
+        if(card.known&&!card.code) return;
+        detail_=present(card);emit detailChanged();return;
+    }
+}
+
 void ClientController::beginSelection() {
     if(liveMode_||zones_.isEmpty()) return;
     std::vector<int> candidates;
