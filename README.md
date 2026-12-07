@@ -69,3 +69,9 @@ Xyz materials:
 Export native two-player YRP1/YRP2 recordings to a Chinese line-by-line duel log
 with a headless engine and diagnostic trace. See [the replay exporter guide](tools/replay_log/README.md)
 for building, matching historical card/script versions, and running regression checks.
+
+### Qt Quick client development
+
+An independent Windows-first Qt Quick client is being developed alongside the existing client.
+The current milestone is a local card browser and interaction preview, not a playable network client.
+See [the Qt Quick client guide](client-qt/README.md) for building, testing and current limitations.

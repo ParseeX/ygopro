@@ -1,0 +1,141 @@
+#include "card_catalog.h"
+#include "client_controller.h"
+#include "selection_session.h"
+#include <QtTest>
+#include <QFile>
+#include <QSqlDatabase>
+#include <QSqlQuery>
+#include <QTemporaryDir>
+
+using namespace ygo::quick;
+
+class ModelTest : public QObject {
+    Q_OBJECT
+private:
+    static void makeDatabase(const QString& path, const QString& name = QStringLiteral("青眼白龙")) {
+        const QString connection = path;
+        {
+            auto db = QSqlDatabase::addDatabase("QSQLITE", connection);
+            db.setDatabaseName(path);
+            QVERIFY(db.open());
+            QSqlQuery q(db);
+            QVERIFY(q.exec("CREATE TABLE datas(id INTEGER,type INTEGER,atk INTEGER,def INTEGER,level INTEGER,race INTEGER,attribute INTEGER)"));
+            QVERIFY(q.exec("CREATE TABLE texts(id INTEGER,name TEXT,desc TEXT)"));
+            QVERIFY(q.exec("INSERT INTO datas VALUES(89631139,17,3000,2500,8,8192,16)"));
+            q.prepare("INSERT INTO texts VALUES(89631139,?,?)");
+            q.addBindValue(name);
+            q.addBindValue(QStringLiteral("中文效果文本\n第二行"));
+            QVERIFY(q.exec());
+        }
+        QSqlDatabase::removeDatabase(connection);
+    }
+private slots:
+    void selectionBoundsAndInstances() {
+        SelectionSession s;
+        QVERIFY(s.begin({11, 12, 13}, 2, 2));
+        QVERIFY(!s.canConfirm());
+        QVERIFY(!s.toggle(99));
+        QVERIFY(!s.confirm());
+        QVERIFY(s.toggle(12));
+        QVERIFY(!s.canConfirm());
+        QVERIFY(s.toggle(11));
+        QVERIFY(s.canConfirm());
+        QVERIFY(!s.toggle(13));
+        const auto result = s.confirm();
+        QVERIFY(result.has_value());
+        QVERIFY(*result == std::vector<int>({11, 12}));
+        QVERIFY(!s.active());
+        QVERIFY(!s.confirm());
+    }
+    void selectionCancellationAndInvalidRequests() {
+        SelectionSession s;
+        QVERIFY(s.begin({1, 2}, 1, 2));
+        QVERIFY(s.toggle(1));
+        QVERIFY(s.toggle(1));
+        QCOMPARE(s.count(), 0);
+        QVERIFY(!s.begin({1, 1}, 1, 2));
+        QVERIFY(!s.active());
+        QVERIFY(!s.begin({1}, 2, 2));
+        QVERIFY(!s.begin({1}, -1, 1));
+        QVERIFY(s.begin({}, 0, 0));
+        QVERIFY(s.confirm().has_value());
+    }
+    void missingDatabaseIsNotCreated() {
+        QTemporaryDir dir;
+        CardCatalog catalog;
+        QString error;
+        QVERIFY(!catalog.load(dir.path(), &error));
+        QVERIFY(!error.isEmpty());
+        QVERIFY(!QFile::exists(dir.filePath("cards.cdb")));
+    }
+    void catalogReadOnlyAndSearch() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("cards.cdb");
+        makeDatabase(path);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto original = file.readAll();
+        file.close();
+        CardCatalog catalog;
+        QString error;
+        QVERIFY2(catalog.load(dir.path(), &error), qPrintable(error));
+        QCOMPARE(catalog.size(), 1);
+        QCOMPARE(catalog.card(89631139).value("name").toString(), QStringLiteral("青眼白龙"));
+        QCOMPARE(catalog.search(QStringLiteral("白龙")).size(), 1);
+        QCOMPARE(catalog.search("89631139").size(), 1);
+        QCOMPARE(catalog.search("' OR 1=1 --").size(), 0);
+        QCOMPARE(catalog.search("", 0).size(), 0);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), original);
+    }
+    void expansionOverridesAndMalformedDatabase() {
+        QTemporaryDir dir;
+        makeDatabase(dir.filePath("cards.cdb"));
+        QVERIFY(QDir(dir.path()).mkdir("expansions"));
+        makeDatabase(dir.filePath("expansions/update.cdb"), QStringLiteral("更新名称"));
+        CardCatalog catalog;
+        QString error;
+        QVERIFY(catalog.load(dir.path(), &error));
+        QCOMPARE(catalog.card(89631139).value("name").toString(), QStringLiteral("更新名称"));
+        QFile malformed(dir.filePath("expansions/broken.cdb"));
+        QVERIFY(malformed.open(QIODevice::WriteOnly));
+        malformed.write("not sqlite");
+        malformed.close();
+        QVERIFY(!catalog.load(dir.path(), &error));
+        QCOMPARE(catalog.size(), 0);
+        QVERIFY(!error.isEmpty());
+    }
+    void controllerHiddenCardsAndSameNameSelection() {
+        QTemporaryDir dir;
+        makeDatabase(dir.filePath("cards.cdb"));
+        ClientController c;
+        QVERIFY(c.loadData(QUrl::fromLocalFile(dir.path())));
+        c.activateCard(105);
+        QCOMPARE(c.detail().value("code").toUInt(), 0u);
+        QVERIFY(c.detail().value("image").toString().isEmpty());
+        QCOMPARE(c.detail().value("known").toBool(), false);
+        const auto hidden = c.scene().value("opponentHand").toList();
+        for(const auto& entry : hidden) {
+            QCOMPARE(entry.toMap().value("code").toUInt(), 0u);
+            QVERIFY(entry.toMap().value("image").toString().isEmpty());
+        }
+        c.beginSelection();
+        c.activateCard(33);
+        QCOMPARE(c.selectedCount(), 0);
+        c.activateCard(12);
+        c.activateCard(11);
+        QCOMPARE(c.selectedCount(), 2);
+        QVERIFY(c.canConfirm());
+        QVERIFY(c.confirmSelection());
+        QVERIFY(!c.selecting());
+        QVERIFY(c.feedback().contains(QStringLiteral("青眼白龙、青眼白龙")));
+        c.beginSelection();
+        c.activateCard(11);
+        c.cancelSelection();
+        QCOMPARE(c.selectedCount(), 0);
+        QVERIFY(!c.canConfirm());
+    }
+};
+
+QTEST_GUILESS_MAIN(ModelTest)
+#include "model_test.moc"

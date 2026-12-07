@@ -1,0 +1,109 @@
+import QtQuick
+import QtQuick.Controls
+
+AbstractButton {
+    id: tile
+    objectName: "card-" + (cardData.instance || 0)
+    property var cardData: ({})
+    property bool compact: false
+    property bool showName: true
+    property bool chosen: false
+    property bool selectable: false
+    readonly property bool emptySlot: cardData.empty === true
+    readonly property bool concealed: cardData.kind === "hidden"
+    readonly property color cardColor: {
+        switch (cardData.kind) {
+        case "spell": return "#4da99b"
+        case "trap": return "#be87b7"
+        case "fusion": return "#a78ed0"
+        case "synchro": return "#c8d2d6"
+        case "xyz": return "#8992a0"
+        case "link": return "#729bd8"
+        default: return "#c6a376"
+        }
+    }
+    implicitWidth: 68
+    implicitHeight: 94
+    enabled: !emptySlot
+    hoverEnabled: true
+    focusPolicy: Qt.StrongFocus
+    Accessible.name: cardData.name || "空卡位"
+    Accessible.description: concealed ? "身份未公开" : (cardData.faceDown ? "盖放，身份已知" : "")
+    ToolTip.visible: hovered && !emptySlot
+    ToolTip.delay: 450
+    ToolTip.text: (cardData.name || "") + (cardData.faceDown && !concealed ? " · 盖放" : "")
+    background: Rectangle {
+        radius: 5
+        color: tile.emptySlot ? "#151e29" : (tile.concealed ? "#202c3a" : "#283240")
+        border.width: tile.chosen || tile.activeFocus ? 2 : 1
+        border.color: tile.chosen || tile.activeFocus ? "#71dfc7"
+                    : tile.selectable ? "#477b75" : tile.hovered ? "#8b9db1" : "#354254"
+    }
+    contentItem: Item {
+        clip: true
+        opacity: tile.cardData.faceDown && !tile.concealed ? 0.6 : 1
+        Rectangle {
+            visible: !tile.emptySlot && !tile.concealed
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 4 }
+            height: 3
+            radius: 1
+            color: tile.cardColor
+        }
+        Image {
+            id: artwork
+            anchors.fill: parent
+            anchors.margins: 5
+            source: tile.cardData.image || ""
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            visible: status === Image.Ready
+        }
+        Column {
+            visible: !tile.emptySlot && artwork.status !== Image.Ready
+            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 6 }
+            anchors.verticalCenterOffset: tile.cardData.faceDown === true && !tile.concealed ? -5 : 0
+            spacing: 5
+            Text {
+                visible: tile.concealed || !tile.compact || tile.height >= 60
+                width: parent.width
+                text: tile.concealed ? "?" : (tile.cardData.typeLabel || "卡片")
+                color: tile.concealed ? "#687b92" : tile.cardColor
+                font.pixelSize: tile.compact ? 11 : 13
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+            }
+            Text {
+                visible: !tile.concealed && tile.showName
+                width: parent.width
+                text: tile.cardData.name || ""
+                color: "#edf2f7"
+                font.pixelSize: tile.compact ? 11 : 12
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                maximumLineCount: tile.compact ? (tile.height < 60 ? 2 : 3) : 4
+                elide: Text.ElideRight
+            }
+        }
+        Text {
+            visible: tile.emptySlot
+            anchors.centerIn: parent
+            text: "+"
+            color: "#334252"
+            font.pixelSize: 18
+        }
+    }
+    Rectangle {
+        visible: tile.chosen
+        anchors { right: parent.right; top: parent.top; margins: -3 }
+        width: 20; height: 20; radius: 10
+        color: "#71dfc7"
+        Text { anchors.centerIn: parent; text: "✓"; color: "#122720"; font.pixelSize: 13 }
+    }
+    Text {
+        visible: tile.cardData.faceDown === true && !tile.concealed
+        anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 3 }
+        text: "盖放"
+        color: "#e2ebf4"
+        font.pixelSize: 10
+    }
+}

@@ -1,0 +1,151 @@
+#include "card_catalog.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QRegularExpression>
+#include <QSqlDatabase>
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QTextStream>
+#include <QUuid>
+#include <QUrl>
+#include <algorithm>
+
+namespace ygo::quick {
+
+bool CardCatalog::load(const QString& root, QString* error) {
+    root_ = QDir(root).absolutePath();
+    cards_.clear();
+    order_.clear();
+    strings_.clear();
+    if(error) error->clear();
+    if(!readDatabase(QDir(root_).filePath("cards.cdb"), error)) {
+        cards_.clear();
+        return false;
+    }
+    const QDir expansions(QDir(root_).filePath("expansions"));
+    for(const auto& name : expansions.entryList({"*.cdb"}, QDir::Files, QDir::Name)) {
+        if(!readDatabase(expansions.filePath(name), error)) {
+            cards_.clear();
+            return false;
+        }
+    }
+    // 基础字符串与扩展字符串按相同覆盖顺序加载，不改写原文件。
+    for(const QString& path : {QDir(root_).filePath("strings.conf"), expansions.filePath("strings.conf")}) {
+        QFile file(path);
+        if(!file.open(QIODevice::ReadOnly | QIODevice::Text)) continue;
+        QTextStream stream(&file);
+        const QRegularExpression pattern("^!system\\s+(\\d+)\\s+(.+)$");
+        while(!stream.atEnd()) {
+            const auto match = pattern.match(stream.readLine());
+            if(match.hasMatch()) strings_.insert(match.captured(1).toInt(), match.captured(2));
+        }
+    }
+    order_ = cards_.keys().toVector();
+    std::sort(order_.begin(), order_.end());
+    return true;
+}
+
+bool CardCatalog::readDatabase(const QString& path, QString* error) {
+    if(!QFileInfo::exists(path)) {
+        if(error) *error = QStringLiteral("找不到卡库：%1").arg(path);
+        return false;
+    }
+    const QString connection = QUuid::createUuid().toString();
+    bool success = false;
+    {
+        auto db = QSqlDatabase::addDatabase("QSQLITE", connection);
+        db.setDatabaseName(path);
+        db.setConnectOptions("QSQLITE_OPEN_READONLY");
+        if(!db.open()) {
+            if(error) *error = QStringLiteral("无法读取卡库 %1：%2").arg(path, db.lastError().text());
+        } else {
+            QSqlQuery query(db);
+            if(query.exec("SELECT d.id,t.name,t.desc,d.type,d.atk,d.def,d.level,d.race,d.attribute "
+                          "FROM datas d INNER JOIN texts t ON d.id=t.id")) {
+                while(query.next()) {
+                    CardRecord record;
+                    record.code = query.value(0).toUInt();
+                    record.name = query.value(1).toString();
+                    record.text = query.value(2).toString();
+                    record.type = query.value(3).toULongLong();
+                    record.attack = query.value(4).toInt();
+                    record.defense = query.value(5).toInt();
+                    record.level = query.value(6).toInt() & 0xff;
+                    record.race = query.value(7).toULongLong();
+                    record.attribute = query.value(8).toULongLong();
+                    cards_.insert(record.code, record);
+                }
+                success = !query.lastError().isValid();
+            }
+            if(!success && error)
+                *error = QStringLiteral("卡库格式或查询错误 %1：%2").arg(path, query.lastError().text());
+        }
+    }
+    QSqlDatabase::removeDatabase(connection);
+    return success;
+}
+
+QString CardCatalog::flags(quint64 value, int firstString) const {
+    QStringList result;
+    for(int bit = 0; bit < 63; ++bit) {
+        if(value & (quint64(1) << bit)) {
+            const auto label = strings_.value(firstString + bit);
+            if(!label.isEmpty()) result.append(label);
+        }
+    }
+    return result.join(QStringLiteral(" / "));
+}
+
+QString CardCatalog::imagePath(quint32 code) const {
+    for(const auto& folder : {"pics", "expansions/pics"}) {
+        for(const auto& extension : {"jpg", "png"}) {
+            const auto path = QDir(root_).filePath(QString("%1/%2.%3").arg(folder).arg(code).arg(extension));
+            if(QFileInfo::exists(path)) return QUrl::fromLocalFile(path).toString();
+        }
+    }
+    return {};
+}
+
+QVariantMap CardCatalog::card(quint32 code) const {
+    const auto found = cards_.constFind(code);
+    if(found == cards_.cend())
+        return {{"code", code}, {"name", QStringLiteral("未收录卡片 %1").arg(code)},
+                {"text", QStringLiteral("当前卡库没有这张卡的资料。")}, {"kind", "unknown"}, {"image", ""}};
+    const auto& c = found.value();
+    QString kind = "monster";
+    QString type = QStringLiteral("怪兽");
+    if(c.type & 0x2) { kind = "spell"; type = QStringLiteral("魔法"); }
+    else if(c.type & 0x4) { kind = "trap"; type = QStringLiteral("陷阱"); }
+    else if(c.type & 0x4000000) { kind = "link"; type = QStringLiteral("连接怪兽"); }
+    else if(c.type & 0x800000) { kind = "xyz"; type = QStringLiteral("超量怪兽"); }
+    else if(c.type & 0x2000) { kind = "synchro"; type = QStringLiteral("同调怪兽"); }
+    else if(c.type & 0x40) { kind = "fusion"; type = QStringLiteral("融合怪兽"); }
+    const QString attack = c.attack < 0 ? "?" : QString::number(c.attack);
+    const QString defense = c.defense < 0 ? "?" : QString::number(c.defense);
+    const QString stats = (c.type & 1) ? ((c.type & 0x4000000)
+        ? QString("ATK %1 · LINK %2").arg(attack).arg(c.level)
+        : QString("ATK %1 / DEF %2").arg(attack, defense)) : QString();
+    return {{"code", c.code}, {"name", c.name}, {"text", c.text}, {"kind", kind}, {"typeLabel", type},
+            {"attribute", flags(c.attribute, 1010)}, {"race", flags(c.race, 1020)},
+            {"level", c.level}, {"stats", stats}, {"image", imagePath(code)}};
+}
+
+QVariantList CardCatalog::search(const QString& text, int limit) const {
+    QVariantList result;
+    const QString needle = text.trimmed();
+    if(limit <= 0) return result;
+    bool isCode = false;
+    const auto code = needle.toUInt(&isCode);
+    if(isCode && cards_.contains(code)) result.append(card(code));
+    for(auto id : order_) {
+        if(result.size() >= limit) break;
+        if(isCode && id == code) continue;
+        const auto& c = cards_[id];
+        if(needle.isEmpty() || c.name.contains(needle, Qt::CaseInsensitive)) result.append(card(id));
+    }
+    return result;
+}
+
+}
