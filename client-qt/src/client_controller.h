@@ -2,6 +2,7 @@
 
 #include "card_catalog.h"
 #include "selection_session.h"
+#include "duel_session.h"
 #include <QObject>
 #include <QUrl>
 
@@ -20,8 +21,14 @@ class ClientController : public QObject {
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
     Q_PROPERTY(QVariantList selectedInstances READ selectedInstances NOTIFY selectionChanged)
     Q_PROPERTY(QString feedback READ feedback NOTIFY feedbackChanged)
+    Q_PROPERTY(QObject* session READ session CONSTANT)
+    Q_PROPERTY(bool liveMode READ liveMode NOTIFY sceneChanged)
 public:
-    explicit ClientController(QObject* parent = nullptr) : QObject(parent) {}
+    explicit ClientController(QObject* parent = nullptr);
+    QObject* session() { return &session_; }
+    DuelSession& duelSession() { return session_; }
+    bool liveMode() const { return liveMode_; }
+    Q_INVOKABLE QVariantMap cardInfo(quint32 code) const { return catalog_.card(code); }
     Q_INVOKABLE bool loadData(const QUrl& directory);
     Q_INVOKABLE QVariantList search(const QString& text) const { return catalog_.search(text); }
     Q_INVOKABLE void inspectCode(quint32 code);
@@ -50,12 +57,15 @@ private:
     struct Instance { int id; quint32 code; bool known; bool faceDown; };
     void createPreview();
     QVariantMap present(const Instance& card) const;
+    QVariantMap enrich(QVariantMap raw) const;
     void setFeedback(const QString& value);
     CardCatalog catalog_;
     QString root_, error_, feedback_;
     QVariantMap detail_;
     QHash<QString, QVector<Instance>> zones_;
     SelectionSession selection_;
+    DuelSession session_;
+    bool liveMode_ = false;
 };
 
 }

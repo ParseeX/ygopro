@@ -1,0 +1,42 @@
+#pragma once
+#include "duel_protocol.h"
+#include <QMap>
+#include <QVariantMap>
+#include <QVector>
+
+namespace ygo::quick {
+struct DuelCard {
+    int id = 0;
+    quint32 code = 0;
+    int position = 8;
+    QVariantMap values;
+    QVector<DuelCard> overlays;
+};
+
+// 仅保存服务器授予当前连接的状态；不从卡组顺序推测未公开卡片。
+class DuelState {
+public:
+    using Zone = QVector<DuelCard>;
+    void apply(const QByteArray& message);
+    QVariantMap scene() const;
+    QVariantMap info() const;
+    QVariantMap card(int id) const;
+    int perspectivePlayer = 0;
+    bool started = false;
+    int turn = 0, turnPlayer = 0, phase = 0, rule = 5;
+    int lp[2] = {0, 0};
+    int chainCount = 0;
+private:
+    void parse(wire::Reader& r);
+    Zone& zone(int player, int location);
+    const Zone& zone(int player, int location) const;
+    DuelCard& at(int p, int l, int s, int sub = 0);
+    DuelCard remove(int p, int l, int s, int sub);
+    void insert(int p, int l, int s, int sub, DuelCard card);
+    DuelCard create();
+    void query(DuelCard& card, const QByteArray& bytes);
+    static QVariantMap present(const DuelCard& card);
+    QMap<int, Zone> zones_;
+    int nextId_ = 1000;
+};
+}

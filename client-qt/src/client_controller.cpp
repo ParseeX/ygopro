@@ -3,6 +3,30 @@
 
 namespace ygo::quick {
 
+ClientController::ClientController(QObject* parent):QObject(parent),session_(this) {
+    session_.cardName=[this](quint32 id){return catalog_.card(id).value("name").toString();};
+    session_.description=[this](quint32 id){return catalog_.description(id);};
+    connect(&session_,&DuelSession::stateChanged,this,[this]{
+        if(session_.active()) liveMode_=true;
+        selection_.clear();
+        const int instance=detail_.value("instance").toInt();
+        if(instance) {
+            const auto card=session_.state().card(instance);
+            detail_=card.isEmpty()?QVariantMap{}:enrich(card);
+            emit detailChanged();
+        }
+        emit sceneChanged(); emit selectionChanged();
+    });
+}
+
+QVariantMap ClientController::enrich(QVariantMap raw) const {
+    const auto code=raw.value("code").toUInt();
+    QVariantMap result=present({raw.value("instance").toInt(),code,raw.value("known").toBool(),raw.value("faceDown").toBool()});
+    for(auto i=raw.begin();i!=raw.end();++i) result.insert(i.key(),i.value());
+    if(raw.contains("attack")) result.insert("stats",QString("ATK %1 / DEF %2").arg(raw.value("attack").toInt()).arg(raw.value("defense").toInt()));
+    return result;
+}
+
 bool ClientController::loadData(const QUrl& directory) {
     root_ = QDir(directory.isLocalFile() ? directory.toLocalFile() : directory.toString()).absolutePath();
     const bool loaded = catalog_.load(root_, &error_);
@@ -64,6 +88,15 @@ QVariantList ClientController::selectedInstances() const {
 
 QVariantMap ClientController::scene() const {
     QVariantMap result;
+    if(liveMode_) {
+        const auto raw=session_.state().scene();
+        for(auto i=raw.begin();i!=raw.end();++i) {
+            QVariantList cards;
+            for(const auto& card:i.value().toList()) cards.append(enrich(card.toMap()));
+            result.insert(i.key(),cards);
+        }
+        return result;
+    }
     for(auto zone = zones_.cbegin(); zone != zones_.cend(); ++zone) {
         QVariantList cards;
         for(const auto& c : zone.value()) cards.append(present(c));
@@ -78,6 +111,11 @@ void ClientController::inspectCode(quint32 code) {
 }
 
 void ClientController::activateCard(int instance) {
+    if(liveMode_) {
+        const auto card=session_.state().card(instance);
+        if(!card.isEmpty()) {detail_=enrich(card);emit detailChanged();}
+        return;
+    }
     for(const auto& zone : zones_) {
         for(const auto& card : zone) {
             if(card.id != instance) continue;
@@ -98,7 +136,7 @@ void ClientController::activateCard(int instance) {
 }
 
 void ClientController::beginSelection() {
-    if(zones_.isEmpty()) return;
+    if(liveMode_||zones_.isEmpty()) return;
     std::vector<int> candidates;
     for(const auto& card : zones_.value("ownHand")) candidates.push_back(card.id);
     selection_.begin(std::move(candidates), 2, 2);

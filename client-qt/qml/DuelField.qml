@@ -66,7 +66,7 @@ Item {
                                     height: 116; width: height * 177 / 254
                                     visible: !cardData.empty
                                     cardData: modelData
-                                    rotation: zoneRow.modelData.opponent ? 180 : 0
+                                    rotation: (zoneRow.modelData.opponent ? 180 : 0) + (modelData.defensePosition ? 90 : 0)
                                     compact: true
                                     onClicked: field.cardActivated(modelData.instance)
                                 }
@@ -76,10 +76,10 @@ Item {
                 }
                 Repeater {
                     model: [
-                        {x: 38, y: 40, name: "卡组", back: true},
-                        {x: 858, y: 40, name: "额外", back: true},
-                        {x: 38, y: 616, name: "额外", back: true},
-                        {x: 858, y: 616, name: "卡组", back: true},
+                        {x: 38, y: 40, name: "卡组", back: true, count: (field.scene.opponentDeck || []).length},
+                        {x: 858, y: 40, name: "额外", back: true, count: (field.scene.opponentExtra || []).length},
+                        {x: 38, y: 616, name: "额外", back: true, count: (field.scene.ownExtra || []).length},
+                        {x: 858, y: 616, name: "卡组", back: true, count: (field.scene.ownDeck || []).length},
                         {x: 38, y: 184, name: "墓地", count: (field.scene.opponentGrave || []).length},
                         {x: 38, y: 328, name: "除外", count: (field.scene.opponentBanished || []).length},
                         {x: 858, y: 328, name: "除外", count: (field.scene.ownBanished || []).length},
@@ -112,6 +112,25 @@ Item {
                     anchors.centerIn: parent
                     text: "DUEL FIELD"
                     color: "#708d9a"; font.pixelSize: 16; font.letterSpacing: 5
+                }
+                Repeater {
+                    model: [
+                        {x: 38, y: 472, cards: field.scene.ownSpecialSpells || [], opponent: false},
+                        {x: 858, y: 184, cards: field.scene.opponentSpecialSpells || [], opponent: true}
+                    ]
+                    delegate: Rectangle {
+                        required property var modelData
+                        x: modelData.x; y: modelData.y; width: 104; height: 128
+                        color: "#65142230"; border.color: "#50687c"
+                        Text { anchors.centerIn: parent; text: "场地"; color: "#8b9eaf"; font.pixelSize: 14 }
+                        CardTile {
+                            anchors.centerIn: parent; height: 116; width: height * 177 / 254
+                            cardData: modelData.cards.length ? modelData.cards[0] : ({empty: true})
+                            visible: !cardData.empty; compact: true
+                            rotation: modelData.opponent ? 180 : 0
+                            onClicked: field.cardActivated(cardData.instance)
+                        }
+                    }
                 }
             }
         }

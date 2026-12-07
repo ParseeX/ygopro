@@ -26,6 +26,7 @@ public:
     QVariantMap card(quint32 code) const;
     QVariantList search(const QString& text, int limit = 100) const;
     QString texture(const QString& name) const;
+    QString description(quint32 id) const;
 private:
     bool readDatabase(const QString& path, QString* error);
     QString flags(quint64 value, int firstString) const;
@@ -34,6 +35,7 @@ private:
     QHash<quint32, CardRecord> cards_;
     QVector<quint32> order_;
     QHash<int, QString> strings_;
+    QHash<quint32, QStringList> effects_;
 };
 
 }

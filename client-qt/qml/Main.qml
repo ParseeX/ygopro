@@ -23,6 +23,7 @@ ApplicationWindow {
     palette.highlight: "#71dfc7"
     palette.highlightedText: "#10251f"
     readonly property var scene: client.scene
+    readonly property var session: client.session
 
     component ActionButton: Button {
         id: action
@@ -55,11 +56,12 @@ ApplicationWindow {
             spacing: 14
             Label { text: "YGOPro"; font.pixelSize: 24; font.weight: Font.DemiBold; color: "#edf5fc" }
             Rectangle { width: 1; height: 20; color: "#354254" }
-            Label { text: "对战界面 · 交互预览"; color: "#a2b4c8" }
+            Label { text: client.liveMode ? "对战界面" : "交互预览"; color: "#a2b4c8" }
             Item { Layout.fillWidth: true }
-            Label { text: "●  未连接服务器"; color: "#9aafc5"; font.pixelSize: 12 }
+            Label { text: "●  " + window.session.status; color: "#9aafc5"; font.pixelSize: 12 }
+            ActionButton { objectName: "connectButton"; text: "联机"; onClicked: connectionDialog.open() }
             ActionButton { objectName: "searchButton"; text: "查找卡片"; enabled: client.cardCount > 0; onClicked: searchDialog.open() }
-            ActionButton { text: "资源目录"; onClicked: folderDialog.open() }
+            ActionButton { text: "资源目录"; enabled: !window.session.active; onClicked: folderDialog.open() }
         }
 
         Rectangle {
@@ -120,10 +122,10 @@ ApplicationWindow {
                     spacing: 4
                     RowLayout {
                         Layout.fillWidth: true
-                        Label { text: "对方"; color: "#d3dce5"; font.weight: Font.DemiBold }
-                        Label { text: "LP —"; color: "#e6b5ad"; font.pixelSize: 20 }
+                        Label { text: window.session.info.opponentName || "对方"; color: "#d3dce5"; font.weight: Font.DemiBold }
+                        Label { text: client.liveMode ? "LP " + window.session.info.opponentLP : "LP —"; color: "#e6b5ad"; font.pixelSize: 20 }
                         Item { Layout.fillWidth: true }
-                        Label { text: "本地示例场面"; color: "#a0b4c7"; font.pixelSize: 11 }
+                        Label { text: client.liveMode ? "回合 " + window.session.info.turn + " · " + window.session.info.phaseName + " · 连锁 " + window.session.info.chains : "本地示例场面"; color: "#a0b4c7"; font.pixelSize: 11 }
                     }
                     FieldRow {
                         Layout.fillWidth: true; Layout.preferredHeight: Math.min(70, window.height * 0.065)
@@ -148,8 +150,8 @@ ApplicationWindow {
                     }
                     RowLayout {
                         Layout.fillWidth: true
-                        Label { text: "我方"; color: "#d3dce5"; font.weight: Font.DemiBold }
-                        Label { text: "LP —"; color: "#8cdcc6"; font.pixelSize: 20 }
+                        Label { text: window.session.info.ownName || "我方"; color: "#d3dce5"; font.weight: Font.DemiBold }
+                        Label { text: client.liveMode ? "LP " + window.session.info.ownLP : "LP —"; color: "#8cdcc6"; font.pixelSize: 20 }
                         Item { Layout.fillWidth: true }
                         Label { text: "手牌 " + (window.scene.ownHand || []).length; color: "#a0b4c7"; font.pixelSize: 11 }
                     }
@@ -232,16 +234,18 @@ ApplicationWindow {
                 ColumnLayout {
                     Layout.preferredWidth: 252; Layout.fillHeight: true
                     spacing: 10
-                    Label { text: client.selecting ? "选择手牌  ·  " + client.selectedCount + " / 2" : "选卡交互"; color: "#71dfc7"; font.weight: Font.DemiBold }
+                    Label { text: client.liveMode ? window.session.status : client.selecting ? "选择手牌  ·  " + client.selectedCount + " / 2" : "选卡交互"; color: "#71dfc7"; font.weight: Font.DemiBold }
                     Label {
                         Layout.fillWidth: true
-                        text: client.feedback
+                        text: client.liveMode ? (window.session.error || window.session.request.title || "等待服务器消息") : client.feedback
                         wrapMode: Text.Wrap
                         color: "#b7c8d9"
                         font.pixelSize: 12
                     }
                     Item { Layout.fillHeight: true }
+                    ActionButton { visible: client.liveMode && window.session.request.serial !== undefined; text: "处理当前操作"; primary: true; onClicked: responseDialog.open() }
                     RowLayout {
+                        visible: !client.liveMode
                         ActionButton {
                             objectName: "beginSelectionButton"
                             visible: !client.selecting
@@ -267,12 +271,14 @@ ApplicationWindow {
         }
         RowLayout {
             Layout.fillWidth: true
-            Label { text: "开发版  ·  场面为示例，尚未接入对战"; color: "#8195ab"; font.pixelSize: 11 }
+            Label { text: client.liveMode ? (window.session.observer ? "观战连接" : "测试版对战连接") : "开发版  ·  本地示例场面"; color: "#8195ab"; font.pixelSize: 11 }
             Item { Layout.fillWidth: true }
             Label { text: "本地卡库 " + client.cardCount + " 张"; color: "#8195ab"; font.pixelSize: 11 }
         }
     }
 
+    ConnectionDialog { id: connectionDialog; anchors.centerIn: parent }
+    ResponseDialog { id: responseDialog; anchors.centerIn: parent }
     FolderDialog {
         id: folderDialog
         title: "选择 YGOPro 资源目录"

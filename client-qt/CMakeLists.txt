@@ -3,7 +3,7 @@ project(YGOProQuick VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Sql)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Sql Network)
 qt_standard_project_setup(REQUIRES 6.8)
 if(MSVC)
     add_compile_options(/utf-8 /W4)
@@ -12,8 +12,9 @@ endif()
 qt_add_library(quick_client_model STATIC
     src/card_catalog.cpp src/card_catalog.h
     src/client_controller.cpp src/client_controller.h
-    src/selection_session.h)
-target_link_libraries(quick_client_model PUBLIC Qt6::Core Qt6::Sql)
+    src/selection_session.h src/duel_protocol.h
+    src/duel_session.cpp src/duel_session.h src/duel_state.cpp src/duel_state.h)
+target_link_libraries(quick_client_model PUBLIC Qt6::Core Qt6::Sql Qt6::Network)
 target_include_directories(quick_client_model PUBLIC src)
 
 qt_add_executable(YGOProQuick src/main.cpp)
@@ -21,7 +22,8 @@ target_link_libraries(YGOProQuick PRIVATE quick_client_model Qt6::Quick Qt6::Qui
 qt_add_qml_module(YGOProQuick
     URI YGOPro.Client
     VERSION 1.0
-    QML_FILES qml/Main.qml qml/CardTile.qml qml/ZonePanel.qml qml/FieldRow.qml qml/DuelField.qml)
+    QML_FILES qml/Main.qml qml/CardTile.qml qml/ZonePanel.qml qml/FieldRow.qml qml/DuelField.qml
+    qml/ConnectionDialog.qml qml/ResponseDialog.qml)
 set_target_properties(YGOProQuick PROPERTIES WIN32_EXECUTABLE TRUE)
 
 include(CTest)
@@ -30,6 +32,10 @@ if(BUILD_TESTING)
     qt_add_executable(quick_client_tests tests/model_test.cpp)
     target_link_libraries(quick_client_tests PRIVATE quick_client_model Qt6::Test)
     add_test(NAME quick_client_model COMMAND quick_client_tests)
+    qt_add_executable(quick_client_network_tests tests/network_test.cpp)
+    target_link_libraries(quick_client_network_tests PRIVATE quick_client_model Qt6::Test)
+    add_test(NAME quick_client_network COMMAND quick_client_network_tests -o -,txt -o "${CMAKE_CURRENT_BINARY_DIR}/network-test-results.txt,txt")
+    set_tests_properties(quick_client_network PROPERTIES TIMEOUT 45)
     qt_add_executable(quick_client_ui_tests tests/ui_test.cpp)
     target_link_libraries(quick_client_ui_tests PRIVATE quick_client_model Qt6::QuickTest Qt6::QuickControls2)
     target_compile_definitions(quick_client_ui_tests PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/qml")

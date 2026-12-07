@@ -19,6 +19,7 @@ bool CardCatalog::load(const QString& root, QString* error) {
     cards_.clear();
     order_.clear();
     strings_.clear();
+    effects_.clear();
     if(error) error->clear();
     if(!readDatabase(QDir(root_).filePath("cards.cdb"), error)) {
         cards_.clear();
@@ -81,6 +82,14 @@ bool CardCatalog::readDatabase(const QString& path, QString* error) {
             }
             if(!success && error)
                 *error = QStringLiteral("卡库格式或查询错误 %1：%2").arg(path, query.lastError().text());
+            QSqlQuery effects(db);
+            if(success && effects.exec("SELECT id,str1,str2,str3,str4,str5,str6,str7,str8,str9,str10,str11,str12,str13,str14,str15,str16 FROM texts")) {
+                while(effects.next()) {
+                    QStringList texts;
+                    for(int i=1;i<=16;++i) texts.append(effects.value(i).toString());
+                    effects_.insert(effects.value(0).toUInt(),texts);
+                }
+            }
         }
     }
     QSqlDatabase::removeDatabase(connection);
@@ -111,6 +120,13 @@ QString CardCatalog::imagePath(quint32 code) const {
 QString CardCatalog::texture(const QString& name) const {
     const auto path = QDir(root_).filePath("textures/" + name);
     return QFileInfo(path).isFile() ? QUrl::fromLocalFile(path).toString() : QString();
+}
+
+QString CardCatalog::description(quint32 id) const {
+    if(strings_.contains(int(id))) return strings_.value(int(id));
+    const auto effects=effects_.value(id>>4);
+    if(int(id&15)<effects.size()&&!effects[int(id&15)].isEmpty()) return effects[int(id&15)];
+    return QStringLiteral("效果选项 %1").arg(id);
 }
 
 QVariantMap CardCatalog::card(quint32 code) const {

@@ -1,0 +1,278 @@
+#include "duel_state.h"
+#include <algorithm>
+
+namespace ygo::quick {
+using wire::Reader;
+using wire::Error;
+namespace {
+int key(int p, int l) {
+    if(p < 0 || p > 1 || (l != 1 && l != 2 && l != 4 && l != 8 && l != 16 && l != 32 && l != 64))
+        throw Error("不支持的玩家或区域");
+    return p * 256 + l;
+}
+}
+DuelState::Zone& DuelState::zone(int p, int l) {
+    auto& z = zones_[key(p,l)];
+    if(l == 4 && z.size() != 7) z.resize(7);
+    if(l == 8 && z.size() != 8) z.resize(8);
+    return z;
+}
+const DuelState::Zone& DuelState::zone(int p, int l) const {
+    static const Zone empty;
+    const auto it = zones_.constFind(key(p,l));
+    return it == zones_.cend() ? empty : it.value();
+}
+DuelCard DuelState::create() { DuelCard c; c.id = nextId_++; return c; }
+DuelCard& DuelState::at(int p, int l, int s, int sub) {
+    auto& z = zone(p, l & 0x7f);
+    if(s < 0 || s >= z.size() || !z[s].id) throw Error("卡片区域索引与服务器状态不一致");
+    if(l & 0x80) {
+        if(sub < 0 || sub >= z[s].overlays.size()) throw Error("素材索引无效");
+        return z[s].overlays[sub];
+    }
+    return z[s];
+}
+DuelCard DuelState::remove(int p, int l, int s, int sub) {
+    auto c = at(p,l,s,sub);
+    if(l & 0x80) at(p,l & 0x7f,s).overlays.removeAt(sub);
+    else if(l == 4 || l == 8) zone(p,l)[s] = {};
+    else zone(p,l).removeAt(s);
+    return c;
+}
+void DuelState::insert(int p, int l, int s, int sub, DuelCard c) {
+    if(l & 0x80) {
+        auto& parent = at(p,l & 0x7f,s);
+        if(sub > parent.overlays.size()) throw Error("素材插入位置无效");
+        parent.overlays.insert(sub,c);
+    } else {
+        auto& z = zone(p,l);
+        if(s < 0 || s > z.size() || z.size() > 255) throw Error("卡片数量或插入位置无效");
+        if(l == 4 || l == 8) {
+            if(s >= z.size() || z[s].id) throw Error("场上卡位已占用");
+            z[s] = c;
+        } else z.insert(s,c);
+    }
+}
+QVariantMap DuelState::present(const DuelCard& c) {
+    auto v = c.values;
+    v.insert("instance", c.id); v.insert("code", c.code);
+    v.insert("empty", !c.id); v.insert("known", c.code != 0 || !c.id);
+    v.insert("faceDown", bool(c.position & 0xA));
+    v.insert("defensePosition", bool(c.position & 0xC));
+    v.insert("overlayCount", c.overlays.size());
+    return v;
+}
+QVariantMap DuelState::scene() const {
+    QVariantMap result;
+    const QList<QPair<QString,int>> fields = {{"Hand",2},{"Monsters",4},{"Spells",8},{"Grave",16},{"Banished",32},{"Deck",1},{"Extra",64}};
+    for(int relative = 0; relative < 2; ++relative) {
+        int p = relative ^ perspectivePlayer;
+        for(const auto& f : fields) {
+            QVariantList cards;
+            const auto& z = zone(p,f.second);
+            const int count = f.second == 4 ? 5 : f.second == 8 ? 5 : int(z.size());
+            for(int i = 0; i < count; ++i) cards.append(present(i < z.size() ? z[i] : DuelCard{}));
+            result.insert((relative ? "opponent" : "own") + f.first,cards);
+        }
+        QVariantList special;
+        const auto& spells = zone(p,8);
+        for(int s = 5; s < 8; ++s) special.append(present(s < spells.size() ? spells[s] : DuelCard{}));
+        result.insert(relative ? "opponentSpecialSpells" : "ownSpecialSpells", special);
+    }
+    QVariantList extra;
+    const auto& own = zone(perspectivePlayer,4);
+    const auto& opponent = zone(perspectivePlayer ^ 1,4);
+    for(int i = 0; i < 2; ++i) {
+        DuelCard c = own.size() > i+5 ? own[i+5] : DuelCard{};
+        if(!c.id && opponent.size() > 6-i) c = opponent[6-i];
+        extra.append(present(c));
+    }
+    result.insert("extraMonsters",extra);
+    return result;
+}
+QVariantMap DuelState::info() const {
+    const QMap<int,QString> phases={{1,QStringLiteral("抽卡阶段")},{2,QStringLiteral("准备阶段")},{4,QStringLiteral("主要阶段 1")},
+        {8,QStringLiteral("战斗开始")},{16,QStringLiteral("战斗阶段")},{32,QStringLiteral("伤害步骤")},{64,QStringLiteral("伤害计算")},
+        {128,QStringLiteral("战斗结束")},{256,QStringLiteral("主要阶段 2")},{512,QStringLiteral("结束阶段")}};
+    return {{"started",started},{"ownLP",lp[perspectivePlayer]},{"opponentLP",lp[perspectivePlayer^1]},
+            {"turn",turn},{"turnPlayer",turnPlayer ^ perspectivePlayer},{"phase",phase},{"phaseName",phases.value(phase)},{"chains",chainCount}};
+}
+QVariantMap DuelState::card(int id) const {
+    for(const auto& z : zones_) for(const auto& c : z) {
+        if(c.id == id) return present(c);
+        for(const auto& o : c.overlays) if(o.id == id) return present(o);
+    }
+    return {};
+}
+void DuelState::query(DuelCard& c, const QByteArray& bytes) {
+    Reader r(bytes);
+    // RefreshSingle 的默认掩码含 0x100000 保留位，core 原样返回但不写字段。
+    auto flags = r.u32() & ~quint32(0x100000);
+    // 旧版服务端隐藏卡片时会清零整条记录，但保留原来的记录长度。
+    if(!flags) { c.code = 0; c.values.clear(); return; }
+    if(flags & ~quint32(0xEFFFFF)) throw Error(QString("未支持的卡片查询字段 0x%1").arg(flags,0,16).toUtf8().constData());
+    for(quint32 bit = 1; bit <= 0x800000; bit <<= 1) {
+        if(!(flags & bit)) continue;
+        if(bit == 0x8000 || bit == 0x10000 || bit == 0x20000) {
+            const auto count = r.u32(); if(count > 255) throw Error("查询列表过长");
+            if(bit == 0x10000) {
+                while(c.overlays.size() < int(count)) c.overlays.append(create());
+                c.overlays.resize(count);
+                for(auto& o : c.overlays) o.code = r.u32() & 0x7fffffff;
+            } else r.skip(count * 4);
+        } else {
+            auto value = r.u32();
+            if(bit == 1) { c.code = value & 0x7fffffff; if(!value) c.values.clear(); }
+            else if(bit == 2) c.position = int(value >> 24);
+            else if(bit == 0x100) c.values.insert("attack",qint32(value));
+            else if(bit == 0x200) c.values.insert("defense",qint32(value));
+            else if(bit == 0x40) c.values.insert("currentAttribute",value);
+            else if(bit == 0x80) c.values.insert("currentRace",value);
+            else if(bit == 0x800000) { c.values.insert("link",value); r.u32(); }
+        }
+    }
+    if(flags==1 && !c.code) {
+        const auto padding=r.take(r.left());
+        if(padding!=QByteArray(padding.size(),'\0')) throw Error("隐藏卡片填充字段无效");
+    }
+    r.end();
+}
+void DuelState::apply(const QByteArray& b) {
+    auto next = *this;
+    Reader r(b); next.parse(r); r.end();
+    *this = std::move(next);
+}
+void DuelState::parse(Reader& r) {
+    const int msg = r.u8();
+    switch(msg) {
+    case 4: {
+        *this = DuelState{};
+        const int player = r.u8(); perspectivePlayer = player & 1; rule = r.u8();
+        started = true; lp[0] = r.i32(); lp[1] = r.i32();
+        for(int p = 0; p < 2; ++p) for(int l : {1,64}) {
+            int count = r.u16(); if(count > 255) throw Error("初始卡组数量无效");
+            for(int i = 0; i < count; ++i) zone(p,l).append(create());
+        }
+        break;
+    }
+    case 6: case 7: {
+        int p = r.u8(), l = r.u8(), seq = msg == 7 ? r.u8() : 0;
+        auto& z = zone(p,l);
+        if(msg == 6 && !r.left()) break;
+        do {
+            const int size = int(r.u32()); if(size < 4) throw Error("查询记录长度无效");
+            auto bytes = r.take(size - 4);
+            if(seq >= z.size()) throw Error("查询超出区域长度");
+            if(size > 4) {
+                if(!z[seq].id) z[seq] = create();
+                query(z[seq],bytes);
+            }
+            ++seq;
+        } while(msg == 6 && r.left());
+        break;
+    }
+    case 50: {
+        auto code = r.u32() & 0x7fffffff;
+        int p = r.u8(), l = r.u8(), s = r.u8(), pos = r.u8();
+        int np = r.u8(), nl = r.u8(), ns = r.u8(), npos = r.u8(); r.u32();
+        auto c = l ? remove(p,l,s,pos) : create();
+        c.code = code; c.position = npos;
+        if(nl) insert(np,nl,ns,npos,c);
+        break;
+    }
+    case 53: {
+        auto code = r.u32(); int p=r.u8(),l=r.u8(),s=r.u8(); r.u8(); int pos=r.u8();
+        auto& c=at(p,l,s); c.code=code; c.position=pos; break;
+    }
+    case 54: case 60: case 62: case 64: {
+        auto code=r.u32(); int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();
+        auto& c=at(p,l,s); c.code=code; c.position=pos; break;
+    }
+    case 55: {
+        auto code1=r.u32(); int p1=r.u8(),l1=r.u8(),s1=r.u8(),pos1=r.u8();
+        auto code2=r.u32(); int p2=r.u8(),l2=r.u8(),s2=r.u8(),pos2=r.u8();
+        auto& a=at(p1,l1,s1); auto& b=at(p2,l2,s2);
+        a.code=code1; b.code=code2; a.position=pos1; b.position=pos2; std::swap(a,b); break;
+    }
+    case 90: {
+        int p=r.u8(), count=r.u8();
+        for(int i=0;i<count;++i) {
+            auto code=r.u32() & 0x7fffffff;
+            auto c=remove(p,1,int(zone(p,1).size())-1,0); c.code=code; c.position=1;
+            zone(p,2).append(c);
+        }
+        break;
+    }
+    case 91: case 92: case 94: case 100: {
+        int p=r.u8(); key(p,1); int value=r.i32();
+        if(value < 0) throw Error("生命值变更无效");
+        qint64 next = msg==94 ? value : qint64(lp[p]) + (msg==92 ? qint64(value) : -qint64(value));
+        lp[p]=int(std::clamp<qint64>(next,0,2147483647)); break;
+    }
+    case 40: turnPlayer=r.u8(); key(turnPlayer,1); ++turn; break;
+    case 41: phase=r.u16(); break;
+    case 5: r.skip(2); started=false; break;
+    case 32: {
+        int p=r.u8(); for(auto& c:zone(p,1)) { c.code=0; c.values.clear(); } break;
+    }
+    case 33: case 39: {
+        int p=r.u8(), count=r.u8(); auto& z=zone(p,msg==33?2:64);
+        if(count > z.size() || (msg==33 && count!=z.size())) throw Error("洗牌数量与区域不一致");
+        int read=0;
+        for(auto& c:z) {
+            if(msg==39 && (c.position & 5)) continue;
+            if(read==count) break;
+            c.code=r.u32() & 0x7fffffff; c.values.clear(); ++read;
+        }
+        if(read!=count) throw Error("洗额外卡组数量与里侧卡片不一致");
+        break;
+    }
+    case 30: case 42: {
+        int p=r.u8(), count=r.u8(); auto& z=zone(p,msg==30?1:64);
+        for(int i=0;i<count;++i) { auto code=r.u32(); r.skip(3); if(i>=z.size()) throw Error("确认牌顶数量无效"); z[z.size()-1-i].code=code; } break;
+    }
+    case 31: {
+        r.u8(); r.u8(); int count=r.u8();
+        for(int i=0;i<count;++i) { auto code=r.u32(); int p=r.u8(),l=r.u8(),s=r.u8(); if(l) at(p,l,s).code=code; }
+        break;
+    }
+    case 38: {
+        int p=r.u8(), offset=r.u8(); auto code=r.u32(); at(p,1,int(zone(p,1).size())-1-offset).code=code & 0x7fffffff; break;
+    }
+    case 70: r.skip(16); ++chainCount; break;
+    case 74: chainCount=0; break;
+    case 162: {
+        zones_.clear(); started=true; rule=r.u8(); chainCount=0;
+        for(int p=0;p<2;++p) {
+            lp[p]=r.i32();
+            for(int l:{4,8}) for(int s=0;s<(l==4?7:8);++s) {
+                if(!r.u8()) { zone(p,l); continue; }
+                auto c=create(); c.position=r.u8();
+                if(l==4) { int n=r.u8(); for(int i=0;i<n;++i) c.overlays.append(create()); }
+                zone(p,l)[s]=c;
+            }
+            for(int l:{1,2,16,32,64}) { int n=r.u8(); for(int i=0;i<n;++i) zone(p,l).append(create()); }
+            const int faceup=r.u8();auto& extra=zone(p,64);
+            if(faceup>extra.size()) throw Error("表侧额外卡片数量无效");
+            for(int i=0;i<faceup;++i) extra[extra.size()-1-i].position=1;
+        }
+        chainCount=r.u8(); r.skip(chainCount*15); break;
+    }
+    // 这些事件只影响动画或提示，不改变上述区域、卡片身份与生命值。
+    case 2: r.skip(6); break;
+    case 3: case 37: case 61: case 63: case 65: case 112: case 113: case 114: break;
+    case 34: r.u8(); break;
+    case 56: case 95: case 170: r.skip(4); break;
+    case 71: case 72: case 73: case 75: case 76: case 133: r.skip(1); break;
+    case 93: case 96: case 97: case 110: case 120: r.skip(8); break;
+    case 101: case 102: r.skip(7); break;
+    case 111: r.skip(26); break;
+    case 160: r.skip(9); break;
+    case 165: r.skip(6); break;
+    case 81: { r.u8(); int n=r.u8(); r.skip(n*4); break; }
+    case 80: case 83: { int n=r.u8(); r.skip(n*4); break; }
+    case 130: case 131: { r.u8(); int n=r.u8(); r.skip(n); break; }
+    default: throw Error("收到尚未支持的决斗消息，已停止同步以避免错误场面");
+    }
+}
+}

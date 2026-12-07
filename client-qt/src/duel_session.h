@@ -1,0 +1,82 @@
+#pragma once
+#include "duel_state.h"
+#include <QObject>
+#include <QTcpSocket>
+#include <QTimer>
+#include <QUrl>
+#include <functional>
+
+namespace ygo::quick {
+class DuelSession : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool active READ active NOTIFY changed)
+    Q_PROPERTY(bool joined READ joined NOTIFY changed)
+    Q_PROPERTY(bool inDuel READ inDuel NOTIFY changed)
+    Q_PROPERTY(bool observer READ observer NOTIFY changed)
+    Q_PROPERTY(bool host READ host NOTIFY changed)
+    Q_PROPERTY(bool ready READ ready NOTIFY changed)
+    Q_PROPERTY(QString status READ status NOTIFY changed)
+    Q_PROPERTY(QString error READ error NOTIFY changed)
+    Q_PROPERTY(QVariantList players READ players NOTIFY changed)
+    Q_PROPERTY(QStringList messages READ messages NOTIFY changed)
+    Q_PROPERTY(QVariantMap info READ info NOTIFY changed)
+    Q_PROPERTY(QVariantMap request READ request NOTIFY requestChanged)
+public:
+    explicit DuelSession(QObject* parent=nullptr);
+    Q_INVOKABLE bool join(const QString& address, int port, const QString& name, const QString& password, bool spectate=true, int version=0x1362);
+    Q_INVOKABLE void leave();
+    Q_INVOKABLE void setReady(bool value);
+    Q_INVOKABLE void startDuel();
+    Q_INVOKABLE void setObserver(bool value);
+    Q_INVOKABLE bool submitDeck(const QUrl& file);
+    Q_INVOKABLE bool answer(int serial, const QVariantList& choices);
+    Q_INVOKABLE void cancelRequest(int serial);
+    bool active() const { return active_; }
+    bool joined() const { return joined_; }
+    bool inDuel() const { return inDuel_; }
+    bool observer() const { return seat_>=2; }
+    bool host() const { return host_; }
+    bool ready() const { return ready_; }
+    QString status() const { return status_; }
+    QString error() const { return error_; }
+    QVariantList players() const;
+    QStringList messages() const { return messages_; }
+    QVariantMap info() const;
+    QVariantMap request() const { return request_; }
+    const DuelState& state() const { return state_; }
+    std::function<QString(quint32)> cardName;
+    std::function<QString(quint32)> description;
+signals:
+    void changed();
+    void stateChanged();
+    void requestChanged();
+    void packetSent(quint8 opcode, const QByteArray& payload);
+private:
+    void receive();
+    void handle(quint8 opcode, const QByteArray& body);
+    bool prompt(const QByteArray& body);
+    void send(quint8 opcode, const QByteArray& body={});
+    void fail(const QString& message);
+    void log(const QString& message);
+    void clearRequest();
+    void publishRequest(QString title, QVariantList options, int min=1, int max=1, bool cancel=false, QString mode="single");
+    QVariantMap option(const QString& label, const QByteArray& response, quint32 code=0, quint32 desc=0);
+    QString name(quint32 code) const;
+    QString desc(quint32 code) const;
+    QTcpSocket socket_;
+    QTimer timeout_;
+    QByteArray incoming_;
+    QString address_, nickname_, password_;
+    QString status_=QStringLiteral("未连接"), error_;
+    QString names_[4];
+    bool readiness_[4]={false,false,false,false};
+    int seat_=7, version_=0x1362, watchers_=0, roomMode_=0;
+    bool active_=false,joined_=false,inDuel_=false,host_=false,ready_=false,wantObserver_=true,deckSent_=false;
+    DuelState state_;
+    QStringList messages_;
+    QVariantMap request_;
+    QVector<QByteArray> responses_;
+    int serial_=0, responseOpcode_=1, requestMessage_=0;
+    QByteArray lastPrompt_;
+};
+}

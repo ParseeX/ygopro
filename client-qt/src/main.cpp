@@ -11,6 +11,7 @@
 #include <QImage>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 
 int main(int argc, char* argv[]) {
     // 截图或显卡兼容性诊断时可选择软件渲染；正常启动仍使用 Qt 默认后端。
@@ -26,14 +27,29 @@ int main(int argc, char* argv[]) {
     QCoreApplication::setOrganizationName("YGOPro");
     QQuickStyle::setStyle("Basic");
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("YGOPro Qt Quick 客户端 · 第一阶段交互验证"));
-    parser.addHelpOption();
-    parser.addOptions({{{"d", "data-root"}, QStringLiteral("包含 cards.cdb 的 YGOPro 资源目录"), "directory"},
+    parser.setApplicationDescription(QStringLiteral("YGOPro Qt Quick 客户端"));
+    parser.addOptions({{"help", QStringLiteral("显示帮助")},
+                       {"data-root", QStringLiteral("包含 cards.cdb 的 YGOPro 资源目录"), "directory"},
+                       {{"h", "host"}, QStringLiteral("服务器地址"), "host"},
+                       {{"p", "port"}, QStringLiteral("服务器端口"), "port", "7911"},
+                       {{"n", "nickname"}, QStringLiteral("玩家昵称"), "name", "Player"},
+                       {{"w", "password"}, QStringLiteral("房间入房参数"), "password"},
+                       {{"d", "deck"}, QStringLiteral("卡组名称或文件"), "deck"},
+                       {"deck-category", QStringLiteral("卡组子目录"), "category"},
+                       {{"j", "join"}, QStringLiteral("启动后加入服务器")},
+                       {{"k", "keep"}, QStringLiteral("离开房间后保留窗口（默认行为）")},
+                       {"spectate", QStringLiteral("请求以观战身份加入")},
+                       {"protocol-version", QStringLiteral("服务器协议版本，支持 0x 前缀"), "version", "0x1362"},
+                       {"connection-check", QStringLiteral("验证入房后退出，仅供测试房间使用")},
                        {"smoke-test", QStringLiteral("载入窗口并执行本地交互检查后退出")},
                        {"software", QStringLiteral("使用软件渲染兼容模式")},
                        {"capture", QStringLiteral("保存窗口截图，仅供本地验证"), "path"},
                        {"window-size", QStringLiteral("初始窗口大小，如 1280x800"), "size"}});
     parser.process(app);
+    if(parser.isSet("help")) parser.showHelp();
+    if(parser.isSet("join") && (parser.value("host").isEmpty() || parser.isSet("smoke-test"))) {
+        qWarning("连接需要指定服务器，且不能同时运行示例场面测试"); return 2;
+    }
     QString root = parser.value("data-root");
     if(root.isEmpty()) {
         QString databaseOnly;
@@ -64,6 +80,46 @@ int main(int argc, char* argv[]) {
     if(parser.isSet("window-size")) {
         const auto dimensions = parser.value("window-size").split('x');
         if(dimensions.size() == 2) window->resize(dimensions[0].toInt(), dimensions[1].toInt());
+    }
+    if(parser.isSet("join")) {
+        auto& session=controller.duelSession();
+        if(parser.isSet("deck")) {
+            QString deck=parser.value("deck");
+            if(!deck.endsWith(".ydk",Qt::CaseInsensitive)) deck+=".ydk";
+            if(!QFileInfo(deck).isAbsolute()) deck=QDir(root).filePath("deck/"+parser.value("deck-category")+"/"+deck);
+            auto submitted=std::make_shared<bool>(false);
+            QObject::connect(&session,&ygo::quick::DuelSession::changed,&app,[&,deck,submitted]{
+                if(session.joined()&&!session.observer()&&!*submitted) {
+                    *submitted=true; session.submitDeck(QUrl::fromLocalFile(deck));
+                }
+            });
+        }
+        if(parser.isSet("connection-check")) {
+            auto scheduled=std::make_shared<bool>(false);
+            auto finished=std::make_shared<bool>(false);
+            QObject::connect(&session,&ygo::quick::DuelSession::changed,&app,[&,scheduled,finished]{
+                if(*finished) return;
+                if(!session.error().isEmpty()) {*finished=true;qWarning("Connection check: FAIL; %s",qPrintable(session.error()));app.exit(3);}
+                else if(session.joined()&&!*scheduled) {
+                    *scheduled=true;
+                    QTimer::singleShot(1000,&app,[&,finished]{
+                        if(*finished) return;
+                        *finished=true;
+                        const bool ok=session.joined()&&session.error().isEmpty();
+                        qInfo("Connection check: %s; observer=%d",ok?"PASS":"FAIL",session.observer());
+                        session.leave(); app.exit(ok?0:3);
+                    });
+                }
+            });
+            QTimer::singleShot(15000,&app,[&]{qWarning("Connection check: TIMEOUT");app.exit(3);});
+        }
+        QTimer::singleShot(0,&app,[&]{
+            bool validPort=false,validVersion=false;
+            const int port=parser.value("port").toInt(&validPort);
+            const int version=parser.value("protocol-version").toInt(&validVersion,0);
+            if(!validPort||!validVersion) {qWarning("端口或协议版本无效");app.exit(2);return;}
+            session.join(parser.value("host"),port,parser.value("nickname"),parser.value("password"),parser.isSet("spectate"),version);
+        });
     }
     if(parser.isSet("smoke-test")) {
         QTimer::singleShot(1200, &app, [&] {
