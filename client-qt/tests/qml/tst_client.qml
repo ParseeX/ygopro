@@ -92,7 +92,8 @@ Item {
             const tr = plane.mapToItem(ui.contentItem, plane.width, 0)
             const bl = plane.mapToItem(ui.contentItem, 0, plane.height)
             const br = plane.mapToItem(ui.contentItem, plane.width, plane.height)
-            verify(tr.x - tl.x < (br.x - bl.x) * 0.75, "场地应近大远小")
+            const farNearRatio = (tr.x - tl.x) / (br.x - bl.x)
+            verify(farNearRatio > 0.75 && farNearRatio < 0.85, "保留温和透视，避免场地两侧过度内收")
             verify(tl.y < bl.y && tl.x > bl.x && tr.x < br.x)
             // 必须能点击投影后的卡面，不能只画出倾斜效果。
             mouseClick(item("card-33"))

@@ -9,7 +9,9 @@ Item {
     // 所有场地区域共用一个投影，卡片先保持实体比例，再投影到桌面。
     readonly property real cameraDepth: Math.hypot(8, 7.8)
     readonly property real tiltSine: 7.8 / cameraDepth
-    readonly property real depthRatio: 8 * 3.6 / (cameraDepth * cameraDepth)
+    // 保留俯视角，将视点拉远以减轻两侧向内收拢，窗口大小不改变透视强度。
+    readonly property real cameraDistanceScale: 1.8
+    readonly property real depthRatio: 8 * 3.6 / (cameraDepth * cameraDepth * cameraDistanceScale)
     readonly property real perspective: 2 * depthRatio / (1 - depthRatio)
     readonly property real projectedHeight: 760 * tiltSine / (1 + depthRatio)
     readonly property real fitScale: Math.min(width / 1000, height / projectedHeight)
