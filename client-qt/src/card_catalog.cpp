@@ -108,6 +108,11 @@ QString CardCatalog::imagePath(quint32 code) const {
     return {};
 }
 
+QString CardCatalog::texture(const QString& name) const {
+    const auto path = QDir(root_).filePath("textures/" + name);
+    return QFileInfo(path).isFile() ? QUrl::fromLocalFile(path).toString() : QString();
+}
+
 QVariantMap CardCatalog::card(quint32 code) const {
     const auto found = cards_.constFind(code);
     if(found == cards_.cend())

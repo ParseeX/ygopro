@@ -25,6 +25,7 @@ public:
     int size() const { return cards_.size(); }
     QVariantMap card(quint32 code) const;
     QVariantList search(const QString& text, int limit = 100) const;
+    QString texture(const QString& name) const;
 private:
     bool readDatabase(const QString& path, QString* error);
     QString flags(quint64 value, int firstString) const;

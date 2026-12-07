@@ -7,7 +7,8 @@ Item {
     property string label: ""
     property var selectedInstances: []
     property bool selectionActive: false
-    property bool alignExtraZones: false
+    property real maximumCardHeight: 170
+    property bool reverseCards: false
     signal cardActivated(int instance)
     implicitHeight: 80
     RowLayout {
@@ -26,13 +27,14 @@ Item {
             Layout.fillHeight: true
             Row {
                 anchors.centerIn: parent
-                spacing: Math.max(8, parent.width * (row.alignExtraZones ? 2 : 1) / 5 - Math.min(61, parent.height * 0.72))
+                spacing: 10
                 Repeater {
                     model: row.cards
                     delegate: CardTile {
                         required property var modelData
-                        width: Math.max(20, Math.min(61, row.height * 0.72))
-                        height: Math.max(28, row.height)
+                        height: Math.min(row.maximumCardHeight, row.height, (row.width - 96) / Math.max(1, row.cards.length) * 254 / 177 - 14)
+                        width: height * 177 / 254
+                        rotation: row.reverseCards ? 180 : 0
                         compact: true
                         cardData: modelData
                         chosen: row.selectedInstances.indexOf(modelData.instance) >= 0

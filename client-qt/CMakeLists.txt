@@ -21,7 +21,7 @@ target_link_libraries(YGOProQuick PRIVATE quick_client_model Qt6::Quick Qt6::Qui
 qt_add_qml_module(YGOProQuick
     URI YGOPro.Client
     VERSION 1.0
-    QML_FILES qml/Main.qml qml/CardTile.qml qml/ZonePanel.qml qml/FieldRow.qml)
+    QML_FILES qml/Main.qml qml/CardTile.qml qml/ZonePanel.qml qml/FieldRow.qml qml/DuelField.qml)
 set_target_properties(YGOProQuick PROPERTIES WIN32_EXECUTABLE TRUE)
 
 include(CTest)

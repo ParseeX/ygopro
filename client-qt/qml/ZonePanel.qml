@@ -7,10 +7,11 @@ Rectangle {
     property string title: ""
     property string subtitle: ""
     property var cards: []
+    readonly property int columns: width < 190 ? 2 : 3
     signal cardActivated(int instance)
-    color: "#18212e"
-    radius: 10
-    border.color: "#2a3748"
+    color: "#121c29"
+    radius: 8
+    border.color: "#263747"
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 14
@@ -35,8 +36,8 @@ Rectangle {
                     model: panel.cards
                     delegate: CardTile {
                         required property var modelData
-                        width: Math.max(36, (panel.width - 44) / 3)
-                        height: width * 1.4
+                        width: (panel.width - 28 - 7 * (panel.columns - 1)) / panel.columns
+                        height: width * 254 / 177
                         compact: true
                         cardData: modelData
                         onClicked: panel.cardActivated(modelData.instance)

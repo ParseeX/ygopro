@@ -11,6 +11,7 @@ class ClientController : public QObject {
     Q_OBJECT
     Q_PROPERTY(int cardCount READ cardCount NOTIFY catalogChanged)
     Q_PROPERTY(QString dataRoot READ dataRoot NOTIFY catalogChanged)
+    Q_PROPERTY(QVariantMap assets READ assets NOTIFY catalogChanged)
     Q_PROPERTY(QString error READ error NOTIFY catalogChanged)
     Q_PROPERTY(QVariantMap detail READ detail NOTIFY detailChanged)
     Q_PROPERTY(QVariantMap scene READ scene NOTIFY sceneChanged)
@@ -30,6 +31,7 @@ public:
     Q_INVOKABLE void cancelSelection();
     int cardCount() const { return catalog_.size(); }
     QString dataRoot() const { return root_; }
+    QVariantMap assets() const { return {{"cover", catalog_.texture("cover.jpg")}, {"background", catalog_.texture("bg.jpg")}}; }
     QString error() const { return error_; }
     QVariantMap detail() const { return detail_; }
     QVariantMap scene() const;

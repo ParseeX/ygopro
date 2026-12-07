@@ -36,11 +36,20 @@ int main(int argc, char* argv[]) {
     parser.process(app);
     QString root = parser.value("data-root");
     if(root.isEmpty()) {
+        QString databaseOnly;
         QDir candidate(QCoreApplication::applicationDirPath());
         do {
-            if(candidate.exists("cards.cdb")) { root = candidate.absolutePath(); break; }
+            if(candidate.exists("cards.cdb")) {
+                if(databaseOnly.isEmpty()) databaseOnly = candidate.absolutePath();
+                if(candidate.exists("pics")) { root = candidate.absolutePath(); break; }
+            }
         } while(candidate.cdUp());
-        if(root.isEmpty()) root = QDir::currentPath();
+        // 开发仓库通常只有卡库；优先发现本机 MyCard 的完整资源，不复制或修改安装目录。
+        const auto roaming = qEnvironmentVariable("APPDATA");
+        const QDir mycard(QDir(roaming).filePath("MyCardLibrary/ygopro"));
+        if(root.isEmpty() && !roaming.isEmpty() && mycard.exists("cards.cdb") && mycard.exists("pics"))
+            root = mycard.absolutePath();
+        if(root.isEmpty()) root = databaseOnly.isEmpty() ? QDir::currentPath() : databaseOnly;
     }
     ygo::quick::ClientController controller;
     controller.loadData(QUrl::fromLocalFile(root));

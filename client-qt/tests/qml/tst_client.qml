@@ -49,8 +49,11 @@ Item {
             compare(item("detailName").text, "未公开卡片")
         }
         function test_keyboardActivation() {
+            ui.requestActivate()
+            tryCompare(ui, "active", true)
             const begin = item("beginSelectionButton")
             begin.forceActiveFocus()
+            tryCompare(begin, "activeFocus", true)
             keyClick(Qt.Key_Space)
             compare(client.selecting, true)
         }
@@ -67,7 +70,35 @@ Item {
             compare(client.detail.code, 89631139)
         }
         function test_layout_data() {
-            return [{tag: "minimum", w: 1100, h: 760}, {tag: "standard", w: 1440, h: 940}]
+            return [{tag: "minimum", w: 1100, h: 760}, {tag: "standard", w: 1440, h: 940},
+                    {tag: "maximized", w: 2560, h: 1360}, {tag: "wide", w: 1920, h: 800}]
+        }
+        function test_cardAspect_data() { return test_layout_data() }
+        function test_cardAspect(data) {
+            ui.width = data.w
+            ui.height = data.h
+            waitForRendering(ui.contentItem)
+            for(const id of [11, 33, 42, 53, 101, 105]) {
+                const card = item("card-" + id)
+                verify(Math.abs(card.width / card.height - 177 / 254) < 0.001,
+                       "卡片 " + id + " 在 " + data.tag + " 下比例错误：" + card.width + "×" + card.height)
+            }
+        }
+        function test_artworkAndPerspective() {
+            for(const id of [11, 33, 42, 53, 101, 105])
+                tryCompare(item("card-" + id), "artworkReady", true)
+            const plane = item("duelPlane")
+            const tl = plane.mapToItem(ui.contentItem, 0, 0)
+            const tr = plane.mapToItem(ui.contentItem, plane.width, 0)
+            const bl = plane.mapToItem(ui.contentItem, 0, plane.height)
+            const br = plane.mapToItem(ui.contentItem, plane.width, plane.height)
+            verify(tr.x - tl.x < (br.x - bl.x) * 0.75, "场地应近大远小")
+            verify(tl.y < bl.y && tl.x > bl.x && tr.x < br.x)
+            // 必须能点击投影后的卡面，不能只画出倾斜效果。
+            mouseClick(item("card-33"))
+            compare(client.detail.code, 46986414)
+            mouseClick(item("card-53"))
+            compare(client.detail.code, 10045474)
         }
         function test_layout(data) {
             ui.width = data.w

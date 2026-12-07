@@ -6,6 +6,8 @@
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QTemporaryDir>
+#include <QImage>
+#include <QDir>
 
 class UiSetup : public QObject {
     Q_OBJECT
@@ -31,6 +33,15 @@ public slots:
             }
         }
         QSqlDatabase::removeDatabase("ui-fixture");
+        // 使用独立测试图片验证实际 Image 加载，不依赖开发机 MyCard 安装。
+        QDir(directory_.path()).mkpath("pics");
+        QDir(directory_.path()).mkpath("textures");
+        QImage artwork(177, 254, QImage::Format_RGB32);
+        artwork.fill(QColor("#ad956c"));
+        for(quint32 id : {89631139u, 10045474u, 14558127u, 46986414u, 23434538u, 83764718u, 53129443u})
+            if(!artwork.save(directory_.filePath(QString("pics/%1.png").arg(id)))) qFatal("Cannot create test artwork");
+        artwork.fill(QColor("#493222"));
+        if(!artwork.save(directory_.filePath("textures/cover.jpg"))) qFatal("Cannot create test cover");
         if(!controller_.loadData(QUrl::fromLocalFile(directory_.path()))) qFatal("Cannot load test fixture");
     }
     void qmlEngineAvailable(QQmlEngine* engine) {

@@ -1,7 +1,8 @@
 param(
     [string]$QtPath,
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release',
-    [switch]$Deploy
+    [switch]$Deploy,
+    [string]$DeployPath
 )
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -20,7 +21,8 @@ try {
     & ctest --test-dir $buildPath -C $Configuration --output-on-failure
     if ($LASTEXITCODE -ne 0) { throw 'Qt 客户端测试失败；详情见 build/qt-client/Testing/Temporary/LastTest.log 和 ui-test-results.txt' }
     if ($Deploy) {
-        $deployPath = Join-Path $repoRoot 'build/qt-client-portable'
+        if (-not $DeployPath) { $DeployPath = Join-Path $repoRoot 'build/qt-client-portable' }
+        $deployPath = [System.IO.Path]::GetFullPath($DeployPath)
         New-Item -ItemType Directory -Path $deployPath -Force | Out-Null
         Copy-Item -LiteralPath (Join-Path $buildPath "$Configuration/YGOProQuick.exe") -Destination $deployPath
         & (Join-Path $QtPath 'bin/windeployqt.exe') "--$($Configuration.ToLowerInvariant())" --no-translations --verbose 0 --qmldir (Join-Path $PSScriptRoot 'qml') --dir $deployPath (Join-Path $deployPath 'YGOProQuick.exe')
@@ -34,6 +36,28 @@ try {
         if (-not $redistVersion) { throw '找不到 MSVC 运行库，不能生成独立运行目录' }
         $crtPath = Join-Path $redistVersion.FullName 'x64/Microsoft.VC143.CRT'
         Get-ChildItem -LiteralPath $crtPath -Filter '*.dll' | Copy-Item -Destination $deployPath
+        # 用独立进程和干净的 DLL/插件搜索环境检查完整运行包，防止 SDK 掩盖漏打包。
+        $probe = [System.Diagnostics.ProcessStartInfo]::new()
+        $probe.FileName = Join-Path $deployPath 'YGOProQuick.exe'
+        $probe.WorkingDirectory = $deployPath
+        $probe.UseShellExecute = $false
+        $probe.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
+        $probe.CreateNoWindow = $true
+        $probe.RedirectStandardError = $true
+        $probe.Arguments = '--smoke-test --data-root "' + $repoRoot + '"'
+        $probe.EnvironmentVariables['PATH'] = "$env:SystemRoot\System32;$env:SystemRoot"
+        foreach ($name in @('QT_PLUGIN_PATH', 'QT_QPA_PLATFORM_PLUGIN_PATH', 'QML_IMPORT_PATH', 'QML2_IMPORT_PATH')) {
+            $probe.EnvironmentVariables.Remove($name)
+        }
+        $process = [System.Diagnostics.Process]::Start($probe)
+        if (-not $process.WaitForExit(30000)) {
+            $process.Kill()
+            throw '独立运行包启动检查超时'
+        }
+        $probeOutput = $process.StandardError.ReadToEnd()
+        $probeOutput | Set-Content -LiteralPath (Join-Path $deployPath 'deployment-smoke.log') -Encoding utf8
+        if ($process.ExitCode -ne 0) { throw "独立运行包启动失败：$probeOutput" }
+        Write-Output $probeOutput
         Write-Output "可运行程序：$deployPath/YGOProQuick.exe"
     }
 } finally {

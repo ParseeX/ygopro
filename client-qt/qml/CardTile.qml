@@ -9,6 +9,7 @@ AbstractButton {
     property bool showName: true
     property bool chosen: false
     property bool selectable: false
+    readonly property bool artworkReady: artwork.status === Image.Ready
     readonly property bool emptySlot: cardData.empty === true
     readonly property bool concealed: cardData.kind === "hidden"
     readonly property color cardColor: {
@@ -22,8 +23,9 @@ AbstractButton {
         default: return "#c6a376"
         }
     }
-    implicitWidth: 68
-    implicitHeight: 94
+    implicitWidth: 70
+    implicitHeight: implicitWidth * 254 / 177
+    padding: 0
     enabled: !emptySlot
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
@@ -33,7 +35,7 @@ AbstractButton {
     ToolTip.delay: 450
     ToolTip.text: (cardData.name || "") + (cardData.faceDown && !concealed ? " · 盖放" : "")
     background: Rectangle {
-        radius: 5
+        radius: 2
         color: tile.emptySlot ? "#151e29" : (tile.concealed ? "#202c3a" : "#283240")
         border.width: tile.chosen || tile.activeFocus ? 2 : 1
         border.color: tile.chosen || tile.activeFocus ? "#71dfc7"
@@ -43,7 +45,7 @@ AbstractButton {
         clip: true
         opacity: tile.cardData.faceDown && !tile.concealed ? 0.6 : 1
         Rectangle {
-            visible: !tile.emptySlot && !tile.concealed
+            visible: !tile.emptySlot && !tile.concealed && !tile.artworkReady
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 4 }
             height: 3
             radius: 1
@@ -52,10 +54,11 @@ AbstractButton {
         Image {
             id: artwork
             anchors.fill: parent
-            anchors.margins: 5
-            source: tile.cardData.image || ""
+            anchors.margins: 1
+            source: tile.concealed ? (client.assets.cover || "") : (tile.cardData.image || "")
             fillMode: Image.PreserveAspectFit
             asynchronous: true
+            mipmap: true
             visible: status === Image.Ready
         }
         Column {
@@ -99,11 +102,10 @@ AbstractButton {
         color: "#71dfc7"
         Text { anchors.centerIn: parent; text: "✓"; color: "#122720"; font.pixelSize: 13 }
     }
-    Text {
+    Rectangle {
         visible: tile.cardData.faceDown === true && !tile.concealed
         anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 3 }
-        text: "盖放"
-        color: "#e2ebf4"
-        font.pixelSize: 10
+        width: 34; height: 15; radius: 3; color: "#c01a2533"
+        Text { anchors.centerIn: parent; text: "盖放"; color: "#e2ebf4"; font.pixelSize: 9 }
     }
 }

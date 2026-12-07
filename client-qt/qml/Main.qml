@@ -48,8 +48,8 @@ ApplicationWindow {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 18
-        spacing: 12
+        anchors.margins: 14
+        spacing: 10
         RowLayout {
             Layout.fillWidth: true
             spacing: 14
@@ -80,7 +80,7 @@ ApplicationWindow {
             Layout.fillHeight: true
             spacing: 14
             ColumnLayout {
-                Layout.preferredWidth: Math.max(170, window.width * 0.145)
+                Layout.preferredWidth: Math.max(166, Math.min(252, window.width * 0.145))
                 Layout.minimumWidth: Layout.preferredWidth
                 Layout.maximumWidth: Layout.preferredWidth
                 Layout.fillHeight: true
@@ -104,55 +104,43 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 700
                 Layout.fillHeight: true
-                color: "#131d29"
-                radius: 12
-                border.color: "#293a4c"
+                color: "#101a27"
+                radius: 8
+                border.color: "#2e4153"
+                clip: true
+                Image {
+                    anchors.fill: parent
+                    source: client.assets.background || ""
+                    fillMode: Image.PreserveAspectCrop
+                    opacity: 0.3
+                }
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 12
-                    spacing: 7
+                    spacing: 4
                     RowLayout {
                         Layout.fillWidth: true
-                        Label { text: "对方"; color: "#bed0e0"; font.weight: Font.DemiBold }
-                        Label { text: "LP —"; color: "#9aadc2"; font.pixelSize: 18 }
+                        Label { text: "对方"; color: "#d3dce5"; font.weight: Font.DemiBold }
+                        Label { text: "LP —"; color: "#e6b5ad"; font.pixelSize: 20 }
                         Item { Layout.fillWidth: true }
-                        Label { text: "本地示例场面"; color: "#6e879c"; font.pixelSize: 11 }
+                        Label { text: "本地示例场面"; color: "#a0b4c7"; font.pixelSize: 11 }
                     }
                     FieldRow {
-                        Layout.fillWidth: true; Layout.preferredHeight: 48
+                        Layout.fillWidth: true; Layout.preferredHeight: Math.min(70, window.height * 0.065)
                         label: "手牌"; cards: window.scene.opponentHand || []
+                        reverseCards: true
                         onCardActivated: instance => client.activateCard(instance)
                     }
-                    FieldRow {
+                    DuelField {
+                        objectName: "duelField"
                         Layout.fillWidth: true; Layout.fillHeight: true
-                        label: "魔陷"; cards: window.scene.opponentSpells || []
+                        Layout.minimumHeight: 180
+                        scene: window.scene
                         onCardActivated: instance => client.activateCard(instance)
                     }
-                    FieldRow {
-                        Layout.fillWidth: true; Layout.fillHeight: true
-                        label: "怪兽"; cards: window.scene.opponentMonsters || []
-                        onCardActivated: instance => client.activateCard(instance)
-                    }
-                    FieldRow {
-                        Layout.fillWidth: true; Layout.fillHeight: true
-                        label: "额外\n怪兽"; cards: window.scene.extraMonsters || []
-                        alignExtraZones: true
-                        onCardActivated: instance => client.activateCard(instance)
-                    }
-                    FieldRow {
-                        Layout.fillWidth: true; Layout.fillHeight: true
-                        label: "怪兽"; cards: window.scene.ownMonsters || []
-                        onCardActivated: instance => client.activateCard(instance)
-                    }
-                    FieldRow {
-                        Layout.fillWidth: true; Layout.fillHeight: true
-                        label: "魔陷"; cards: window.scene.ownSpells || []
-                        onCardActivated: instance => client.activateCard(instance)
-                    }
-                    Rectangle { Layout.fillWidth: true; height: 1; color: "#293849" }
                     FieldRow {
                         objectName: "ownHandRow"
-                        Layout.fillWidth: true; Layout.preferredHeight: Math.min(90, window.height * 0.095)
+                        Layout.fillWidth: true; Layout.preferredHeight: Math.min(164, window.height * 0.13)
                         label: "手牌"; cards: window.scene.ownHand || []
                         selectedInstances: client.selectedInstances
                         selectionActive: client.selecting
@@ -160,15 +148,15 @@ ApplicationWindow {
                     }
                     RowLayout {
                         Layout.fillWidth: true
-                        Label { text: "我方"; color: "#bed0e0"; font.weight: Font.DemiBold }
-                        Label { text: "LP —"; color: "#9aadc2"; font.pixelSize: 18 }
+                        Label { text: "我方"; color: "#d3dce5"; font.weight: Font.DemiBold }
+                        Label { text: "LP —"; color: "#8cdcc6"; font.pixelSize: 20 }
                         Item { Layout.fillWidth: true }
-                        Label { text: "点击卡片查看详情"; color: "#91a9bc"; font.pixelSize: 11 }
+                        Label { text: "手牌 " + (window.scene.ownHand || []).length; color: "#a0b4c7"; font.pixelSize: 11 }
                     }
                 }
             }
             ColumnLayout {
-                Layout.preferredWidth: Math.max(170, window.width * 0.145)
+                Layout.preferredWidth: Math.max(166, Math.min(252, window.width * 0.145))
                 Layout.minimumWidth: Layout.preferredWidth
                 Layout.maximumWidth: Layout.preferredWidth
                 Layout.fillHeight: true
@@ -193,7 +181,7 @@ ApplicationWindow {
         Rectangle {
             objectName: "cardInformationPanel"
             Layout.fillWidth: true
-            Layout.preferredHeight: 206
+            Layout.preferredHeight: Math.max(164, Math.min(196, window.height * 0.21))
             color: "#1a2533"
             radius: 10
             border.color: "#314054"
@@ -202,7 +190,8 @@ ApplicationWindow {
                 anchors.margins: 16
                 spacing: 18
                 CardTile {
-                    Layout.preferredWidth: 106; Layout.preferredHeight: 150
+                    Layout.preferredHeight: Math.max(132, Math.min(164, window.height * 0.21 - 32))
+                    Layout.preferredWidth: Layout.preferredHeight * 177 / 254
                     cardData: client.detail
                     enabled: false
                 }
@@ -280,7 +269,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             Label { text: "开发版  ·  场面为示例，尚未接入对战"; color: "#8195ab"; font.pixelSize: 11 }
             Item { Layout.fillWidth: true }
-            Label { text: "本地卡库 " + client.cardCount + " 张  ·  缺失卡图以文字显示"; color: "#8195ab"; font.pixelSize: 11 }
+            Label { text: "本地卡库 " + client.cardCount + " 张"; color: "#8195ab"; font.pixelSize: 11 }
         }
     }
 

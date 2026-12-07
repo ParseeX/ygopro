@@ -1,0 +1,117 @@
+import QtQuick
+import QtQuick.Controls
+
+Item {
+    id: field
+    property var scene: ({})
+    signal cardActivated(int instance)
+    // 原版 game.cpp：相机高度 7.8、后退 8.0，俯视角约 44.3°。
+    // 所有场地区域共用一个投影，卡片先保持实体比例，再投影到桌面。
+    readonly property real cameraDepth: Math.hypot(8, 7.8)
+    readonly property real tiltSine: 7.8 / cameraDepth
+    readonly property real depthRatio: 8 * 3.6 / (cameraDepth * cameraDepth)
+    readonly property real perspective: 2 * depthRatio / (1 - depthRatio)
+    readonly property real projectedHeight: 760 * tiltSine / (1 + depthRatio)
+    readonly property real fitScale: Math.min(width / 1000, height / projectedHeight)
+
+    Item {
+        width: 1000 * field.fitScale
+        height: field.projectedHeight * field.fitScale
+        anchors.centerIn: parent
+        Item {
+            width: 1000; height: field.projectedHeight
+            scale: field.fitScale
+            transformOrigin: Item.TopLeft
+            Item {
+                id: plane
+                objectName: "duelPlane"
+                width: 1000; height: 760
+                transform: Matrix4x4 {
+                    matrix: Qt.matrix4x4(1, -500 * field.perspective / 760, 0, 500 * field.perspective,
+                                         0, field.projectedHeight / 760, 0, 0,
+                                         0, 0, 1, 0,
+                                         0, -field.perspective / 760, 0, 1 + field.perspective)
+                }
+                Rectangle {
+                    x: 7; y: 10; width: 986; height: 740
+                    radius: 10; color: "#81101c2a"; border.color: "#456078"; border.width: 2
+                }
+                Repeater {
+                    model: [
+                        {cards: field.scene.opponentSpells || [], y: 40, opponent: true},
+                        {cards: field.scene.opponentMonsters || [], y: 184, opponent: true},
+                        {cards: field.scene.extraMonsters || [], y: 328, extra: true},
+                        {cards: field.scene.ownMonsters || [], y: 472},
+                        {cards: field.scene.ownSpells || [], y: 616}
+                    ]
+                    delegate: Item {
+                        id: zoneRow
+                        required property var modelData
+                        y: modelData.y
+                        width: plane.width; height: 128
+                        Repeater {
+                            model: zoneRow.modelData.cards
+                            delegate: Rectangle {
+                                required property var modelData
+                                required property int index
+                                x: 180 + (zoneRow.modelData.extra ? index * 2 + 1 : index) * 128
+                                width: 128; height: 128
+                                color: "#321a2b3a"
+                                border.color: zoneRow.modelData.extra ? "#84969e" : "#677f92"
+                                border.width: 1.5
+                                CardTile {
+                                    anchors.centerIn: parent
+                                    height: 116; width: height * 177 / 254
+                                    visible: !cardData.empty
+                                    cardData: modelData
+                                    rotation: zoneRow.modelData.opponent ? 180 : 0
+                                    compact: true
+                                    onClicked: field.cardActivated(modelData.instance)
+                                }
+                            }
+                        }
+                    }
+                }
+                Repeater {
+                    model: [
+                        {x: 38, y: 40, name: "卡组", back: true},
+                        {x: 858, y: 40, name: "额外", back: true},
+                        {x: 38, y: 616, name: "额外", back: true},
+                        {x: 858, y: 616, name: "卡组", back: true},
+                        {x: 38, y: 184, name: "墓地", count: (field.scene.opponentGrave || []).length},
+                        {x: 38, y: 328, name: "除外", count: (field.scene.opponentBanished || []).length},
+                        {x: 858, y: 328, name: "除外", count: (field.scene.ownBanished || []).length},
+                        {x: 858, y: 472, name: "墓地", count: (field.scene.ownGrave || []).length}
+                    ]
+                    delegate: Rectangle {
+                        required property var modelData
+                        x: modelData.x; y: modelData.y
+                        width: 104; height: 128
+                        color: "#65142230"; border.color: "#50687c"; border.width: 1.5
+                        Image {
+                            visible: modelData.back === true
+                            anchors.centerIn: parent
+                            height: 113; width: height * 177 / 254
+                            source: client.assets.cover || ""
+                            fillMode: Image.PreserveAspectFit; mipmap: true
+                        }
+                        Rectangle {
+                            anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 7 }
+                            width: 82; height: 25; radius: 3; color: "#d0111e2b"
+                            Text {
+                                anchors.centerIn: parent
+                                text: modelData.name + (modelData.count !== undefined ? "  " + modelData.count : "")
+                                color: "#c3d1dc"; font.pixelSize: 14
+                            }
+                        }
+                    }
+                }
+                Text {
+                    anchors.centerIn: parent
+                    text: "DUEL FIELD"
+                    color: "#708d9a"; font.pixelSize: 16; font.letterSpacing: 5
+                }
+            }
+        }
+    }
+}
