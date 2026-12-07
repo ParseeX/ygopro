@@ -47,11 +47,8 @@ ApplicationWindow {
         }
     }
 
-    onActiveChanged: if(!active) timingControls.releaseKeys()
-    FocusScope {
+    Item {
     anchors.fill: parent
-    focus: true
-    Keys.forwardTo: [timingControls]
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 14
@@ -328,7 +325,6 @@ ApplicationWindow {
     ConnectionDialog { id: connectionDialog; anchors.centerIn: parent }
     DuelInteraction { id: duelInteraction; objectName: "duelInteraction"; anchors.fill: parent; z: 100 }
     TapHandler { acceptedButtons: Qt.RightButton; onTapped: duelInteraction.cancelOrFinish() }
-    Shortcut { sequence: "Escape"; enabled: duelInteraction.handlesRequest; onActivated: duelInteraction.cancelOrFinish() }
     ResponseDialog {
         autoOpen: !duelInteraction.handlesRequest
         id: responseDialog; anchors.centerIn: parent
@@ -341,6 +337,7 @@ ApplicationWindow {
     Dialog {
         id: searchDialog
         objectName: "cardSearchDialog"
+        closePolicy: Popup.CloseOnPressOutside
         title: "查找卡片"
         anchors.centerIn: parent
         width: Math.min(720, window.width - 80)
@@ -382,6 +379,7 @@ ApplicationWindow {
     Dialog {
         id: duelResult
         objectName: "duelResultDialog"
+        closePolicy: Popup.CloseOnPressOutside
         anchors.centerIn: parent
         title: window.session.info.winner === 2 ? "平局" : window.session.observer
             ? ((window.session.info.winner === 0 ? window.session.info.ownName : window.session.info.opponentName) || "获胜方") + " 获胜"

@@ -93,5 +93,4 @@ Dialog {
         }
         TapHandler { acceptedButtons: Qt.RightButton; onTapped: if(dialog.effectQuestion) dialog.session.answer(dialog.requestSerial, [1]) }
     }
-    Shortcut { sequence: "Escape"; enabled: dialog.opened && dialog.effectQuestion; onActivated: dialog.session.answer(dialog.requestSerial, [1]) }
 }

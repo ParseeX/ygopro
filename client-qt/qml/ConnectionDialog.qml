@@ -6,6 +6,7 @@ import QtQuick.Dialogs
 Dialog {
     id: dialog
     objectName: "connectionDialog"
+    closePolicy: Popup.CloseOnPressOutside
     title: "服务器与房间"
     modal: true
     width: 620; height: 560

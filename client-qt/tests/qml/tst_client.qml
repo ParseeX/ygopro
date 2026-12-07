@@ -62,18 +62,20 @@ Item {
             ui.height = 760
             waitForRendering(ui.contentItem)
         }
-        function test_timingButtonsAndHeldKeys() {
+        function test_timingButtonsIgnoreLetterKeys() {
             const controls = createTemporaryObject(timingComponent, ui.contentItem, {x: 30, y: 30, z: 300})
             testSession.chainMode = 0
             mouseClick(findChild(controls, "timingMode-2")); compare(testSession.chainMode, 2)
             mouseClick(findChild(controls, "timingMode-1")); compare(testSession.chainMode, 1)
             mouseClick(findChild(controls, "timingMode-1")); compare(testSession.chainMode, 0)
             controls.forceActiveFocus()
-            keyPress(Qt.Key_D); compare(testSession.chainMode, 3)
-            keyRelease(Qt.Key_D); compare(testSession.chainMode, 0)
-            keyPress(Qt.Key_A); compare(testSession.chainMode, 2)
-            controls.releaseKeys(); compare(testSession.chainMode, 0)
-            keyRelease(Qt.Key_A)
+            for(const key of [Qt.Key_A, Qt.Key_S, Qt.Key_D]) {
+                keyPress(key); compare(testSession.chainMode, 0)
+                keyRelease(key); compare(testSession.chainMode, 0)
+            }
+            mouseClick(findChild(controls, "timingMode-3")); compare(testSession.chainMode, 3)
+            controls.forceActiveFocus()
+            keyClick(Qt.Key_A); compare(testSession.chainMode, 3)
         }
         function test_statusValuesAndHiddenCards() {
             const status = createTemporaryObject(statusComponent, ui.contentItem,
@@ -320,6 +322,10 @@ Item {
             testSession.request = {serial: 90, message: 12, title: "是否发动这张卡的效果？", min: 1, max: 1, options: [{label: "是"}, {label: "否"}]}
             tryCompare(dialog, "opened", true)
             verify(dialog.height < 300)
+            dialog.contentItem.forceActiveFocus()
+            keyClick(Qt.Key_Escape)
+            compare(testSession.answeredSerial, -1)
+            verify(dialog.opened)
             mouseClick(findChild(dialog.contentItem, "effectAnswer-1"))
             compare(testSession.answeredSerial, 90)
             compare(testSession.answeredChoices, [1])

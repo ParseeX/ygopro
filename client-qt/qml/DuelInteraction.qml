@@ -175,7 +175,7 @@ Item {
         parent: interaction
         width: 240
         padding: 5
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        closePolicy: Popup.CloseOnPressOutside
         contentItem: Column {
             spacing: 2
             Repeater {
