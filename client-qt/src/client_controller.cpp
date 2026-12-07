@@ -7,7 +7,11 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
     session_.cardName=[this](quint32 id){return catalog_.card(id).value("name").toString();};
     session_.description=[this](quint32 id){return catalog_.description(id);};
     connect(&session_,&DuelSession::stateChanged,this,[this]{
-        if(session_.active()) liveMode_=true;
+        if(session_.active() && !liveMode_) {
+            liveMode_=true;
+            detail_.clear();
+            emit detailChanged();
+        }
         selection_.clear();
         const int instance=detail_.value("instance").toInt();
         if(instance) {
@@ -23,7 +27,33 @@ QVariantMap ClientController::enrich(QVariantMap raw) const {
     const auto code=raw.value("code").toUInt();
     QVariantMap result=present({raw.value("instance").toInt(),code,raw.value("known").toBool(),raw.value("faceDown").toBool()});
     for(auto i=raw.begin();i!=raw.end();++i) result.insert(i.key(),i.value());
-    if(raw.contains("attack")) result.insert("stats",QString("ATK %1 / DEF %2").arg(raw.value("attack").toInt()).arg(raw.value("defense").toInt()));
+    if(code && result.value("known").toBool()) {
+        QStringList changes;
+        if(raw.contains("currentRace")) {
+            const auto race=catalog_.raceName(raw.value("currentRace").toULongLong());
+            if(raw.value("currentRace").toULongLong()!=result.value("baseRace").toULongLong())
+                changes.append(QStringLiteral("种族：%1 → %2").arg(result.value("race").toString(),race));
+            result.insert("race",race);
+        }
+        if(raw.contains("currentAttribute")) {
+            const auto attribute=catalog_.attributeName(raw.value("currentAttribute").toULongLong());
+            if(raw.value("currentAttribute").toULongLong()!=result.value("baseAttribute").toULongLong())
+                changes.append(QStringLiteral("属性：%1 → %2").arg(result.value("attribute").toString(),attribute));
+            result.insert("attribute",attribute);
+        }
+        result.insert("changesText",changes.join("\n"));
+        QStringList counters;
+        const auto values=raw.value("counters").toMap();
+        for(auto it=values.cbegin();it!=values.cend();++it)
+            if(it.value().toInt()>0) counters.append(QStringLiteral("%1：%2").arg(catalog_.counterName(it.key().toUInt())).arg(it.value().toInt()));
+        result.insert("counterText",counters.join("\n"));
+    }
+    if(code && (result.value("type").toUInt() & 1)) {
+        const auto number=[](const QVariant& v){return v.toInt()<0?QStringLiteral("?"):QString::number(v.toInt());};
+        result.insert("stats",(result.value("type").toUInt() & 0x4000000)
+            ? QString("ATK %1 · LINK %2").arg(number(result.value("attack")),number(result.value("link")))
+            : QString("ATK %1 / DEF %2").arg(number(result.value("attack")),number(result.value("defense"))));
+    }
     return result;
 }
 

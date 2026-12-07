@@ -5,6 +5,9 @@ Item {
     id: field
     property var scene: ({})
     property var interaction: null
+    property int phase: 0
+    property bool live: false
+    function phaseLabel(value) { return ({1:"DP",2:"SP",4:"M1",8:"BP",16:"BP",32:"BP",64:"BP",128:"BP",256:"M2",512:"EP"})[value] || "" }
     signal cardActivated(int instance, var anchor)
     function placeIndex(p, l, s) { return interaction ? interaction.placeOption(p, l, s) : -1 }
     // 原版 game.cpp：相机高度 7.8、后退 8.0，俯视角约 44.3°。
@@ -67,7 +70,7 @@ Item {
                                 x: 180 + (zoneRow.modelData.extra ? index * 2 + 1 : zoneRow.modelData.opponent ? 4 - index : index) * 128
                                 width: 128; height: 128
                                 color: picked ? "#9663bca9" : pick >= 0 ? "#505cbaa4" : "#321a2b3a"
-                                border.color: pick >= 0 ? "#8ee4cd" : zoneRow.modelData.extra ? "#84969e" : "#677f92"
+                                border.color: pick >= 0 ? "#ffff00" : zoneRow.modelData.extra ? "#84969e" : "#677f92"
                                 border.width: 1.5
                                 CardTile {
                                     anchors.centerIn: parent
@@ -86,8 +89,33 @@ Item {
                                     enabled: parent.pick >= 0
                                     onClicked: field.interaction.activatePlace(parent.placePlayer, zoneRow.modelData.location, parent.placeSequence)
                                 }
+                                CardStatus {
+                                    anchors.fill: parent; cardData: modelData; monsterZone: zoneRow.modelData.location === 4
+                                    opponent: zoneRow.modelData.opponent === true || (zoneRow.modelData.extra === true && modelData.relativePlayer === 1)
+                                    pendulumSide: index === 0 ? 0 : index === 4 ? 1 : -1
+                                }
                             }
                         }
+                    }
+                }
+                Label {
+                    objectName: "currentPhase"
+                    visible: field.live && field.phase > 0
+                    x: 180; y: 369; width: 100; height: 43
+                    text: field.phaseLabel(field.phase); horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                    font.pixelSize: 22; color: "#ffffff"
+                    background: Rectangle { color: "#bb233447"; border.color: "#7893a8" }
+                }
+                Repeater {
+                    model: field.interaction ? field.interaction.phaseOptions : []
+                    delegate: Button {
+                        required property var modelData
+                        required property int index
+                        objectName: "phaseAction-" + modelData.index
+                        x: index === 0 ? 448 : 716; y: 369; width: 100; height: 43
+                        text: field.phaseLabel(modelData.phase); font.pixelSize: 22
+                        ToolTip.visible: hovered; ToolTip.text: modelData.label
+                        onClicked: field.interaction.send(modelData.index, field.interaction.request.serial)
                     }
                 }
                 Repeater {

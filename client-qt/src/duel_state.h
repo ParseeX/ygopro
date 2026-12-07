@@ -27,6 +27,7 @@ public:
     int turn = 0, turnPlayer = 0, phase = 0, rule = 5;
     int lp[2] = {0, 0};
     int chainCount = 0;
+    int winner = -1, winReason = 0;
 private:
     void parse(wire::Reader& r);
     Zone& zone(int player, int location);

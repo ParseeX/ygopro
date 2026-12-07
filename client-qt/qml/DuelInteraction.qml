@@ -23,7 +23,8 @@ Item {
             other.location === 4 && other.relativePlayer !== o.relativePlayer && other.sequence === 11 - o.sequence))
     readonly property bool handlesRequest: commandRequest || chainRequest || cardRequest || placeRequest
     readonly property bool needsGallery: cardRequest && (request.message === 25 || options.some(o => !onBoard(o)))
-    readonly property var phaseOptions: commandRequest ? options.filter(o => !o.location) : []
+    readonly property var phaseOptions: commandRequest ? options.filter(o => o.phase !== undefined) : []
+    readonly property var utilityOptions: commandRequest ? options.filter(o => !o.location && o.phase === undefined) : []
     readonly property bool canConfirm: (cardRequest || placeRequest) && request.message !== 26 && selected.length >= request.min && selected.length <= request.max
     property var selected: []
     property var menuOptions: []

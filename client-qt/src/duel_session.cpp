@@ -3,6 +3,7 @@
 #include <QTextStream>
 #include <QUrl>
 #include <QSet>
+#include <QRegularExpression>
 
 namespace ygo::quick {
 using wire::Reader;
@@ -11,10 +12,11 @@ namespace {
 // 原版 strings.conf 使用 %ls。按顺序替换字符串占位符，不把卡名当成格式串。
 QString formatQuestion(const QString& pattern, const QStringList& values) {
     QString result; int at=0;
+    static const QRegularExpression placeholder(QStringLiteral("%ls|%[du]"));
     for(const auto& value:values) {
-        const int next=pattern.indexOf(QStringLiteral("%ls"),at);
-        if(next<0) break;
-        result+=pattern.mid(at,next-at)+value; at=next+3;
+        const auto match=placeholder.match(pattern,at);
+        if(!match.hasMatch()) break;
+        result+=pattern.mid(at,match.capturedStart()-at)+value; at=int(match.capturedEnd());
     }
     return result+pattern.mid(at);
 }
@@ -54,6 +56,10 @@ DuelSession::~DuelSession() {
     QObject::disconnect(&socket_,nullptr,this,nullptr);
     socket_.abort();
 }
+void DuelSession::setChainMode(int mode) {
+    if(mode<0 || mode>3 || mode==chainMode_) return;
+    chainMode_=mode;emit changed();
+}
 bool DuelSession::join(const QString& address,int port,const QString& nickname,const QString& password,bool spectate,int version) {
     if(active_) return false;
     try {
@@ -63,6 +69,7 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
         wire::utf16(nickname,20); wire::utf16(password,20);
     } catch(const Error& e) { error_=QString::fromUtf8(e.what()); emit changed(); return false; }
     socket_.abort(); incoming_.clear(); state_=DuelState{}; clearRequest(); messages_.clear(); lastPrompt_.clear();
+    eventText_.clear();selectionHint_.clear();summoning_=false;chainCode_=0;
     for(int i=0;i<4;++i) {names_[i].clear(); readiness_[i]=false;}
     address_=address.trimmed(); nickname_=nickname; password_=password; version_=version;
     active_=true; joined_=inDuel_=host_=ready_=deckSent_=false; seat_=7; watchers_=0; wantObserver_=spectate;
@@ -105,7 +112,10 @@ QVariantList DuelSession::players() const {
 }
 QVariantMap DuelSession::info() const {
     auto data=state_.info();
-    data.insert("ownName",names_[state_.perspectivePlayer]); data.insert("opponentName",names_[state_.perspectivePlayer^1]);
+    // 先后攻会交换 core 玩家编号；房间昵称仍按入房座位排列。
+    // 观战 MSG_START 的 0x10/0x11 已将场面转为房间 0 号玩家的视角。
+    const int ownSeat=seat_==1?1:0;
+    data.insert("ownName",names_[ownSeat]); data.insert("opponentName",names_[ownSeat^1]);
     data.insert("watchers",watchers_); return data;
 }
 void DuelSession::setObserver(bool value) {if(joined_&&!inDuel_) send(value?0x21:0x20);}
@@ -175,6 +185,7 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
         if(msg==1) { if(lastPrompt_.isEmpty()) throw Error("无法恢复服务器重试请求"); prompt(lastPrompt_); log(QStringLiteral("服务器拒绝了上次响应，请重新选择")); }
         else if(!prompt(body)) {
             try {state_.apply(body);} catch(const Error& e) {throw Error(QString("决斗消息 %1：%2").arg(msg).arg(QString::fromUtf8(e.what())).toUtf8().constData());}
+            updateEvent(body);
             emit stateChanged();
         }
         break;
@@ -190,6 +201,36 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
 }
 QString DuelSession::name(quint32 code) const {return cardName?cardName(code):QString::number(code);}
 QString DuelSession::desc(quint32 code) const {return description?description(code):QStringLiteral("选项 %1").arg(code);}
+void DuelSession::updateEvent(const QByteArray& message) {
+    Reader r(message);const int msg=r.u8();
+    if(msg==4 || msg==40) {eventText_.clear();selectionHint_.clear();summoning_=false;}
+    if(msg==2) {
+        const int type=r.u8();r.u8();const auto id=r.u32();
+        if(type==1) eventText_=desc(id);
+        else if(type==3) selectionHint_=desc(id);
+        else if(type==2) log(desc(id));
+    } else if(msg==53 || msg==54 || msg==55) eventText_=desc(1600+msg-53);
+    else if(msg==60 || msg==62 || msg==64) {
+        eventText_=formatQuestion(desc(1603+msg-60),{name(r.u32())});summoning_=true;
+    } else if(msg==61 || msg==63 || msg==65) {
+        eventText_=desc(1604+msg-61);summoning_=false;
+    } else if(msg==70) chainCode_=r.u32();
+    else if(msg==71) eventText_=formatQuestion(desc(1609),{name(chainCode_)});
+    else if(msg==74 || msg==41 || msg==5) summoning_=false;
+    else if(msg==90 || msg==91 || msg==92) {
+        const bool opponent=r.u8()!=state_.perspectivePlayer;
+        const auto value=msg==90?r.u8():r.u32();
+        eventText_=formatQuestion(desc((msg==90?1611:msg==91?1613:1615)+opponent),{QString::number(value)});
+    } else if(msg==110) {
+        QStringList names;
+        for(int i=0;i<2;++i) {
+            int p=r.u8(),l=r.u8(),s=r.u8();r.u8();
+            names.append(l?name(state_.card(state_.instanceAt(p,l,s)).value("code").toUInt()):QString());
+        }
+        eventText_=formatQuestion(desc(names[1].isEmpty()?1620:1619),names);
+    } else if(msg==112) eventText_=QStringLiteral("伤害步骤开始");
+    else if(msg==113) eventText_=QStringLiteral("伤害步骤结束");
+}
 void DuelSession::clearRequest() {request_.clear();responses_.clear();++serial_;emit requestChanged();}
 QVariantMap DuelSession::option(const QString& label,const QByteArray& response,quint32 code,quint32 descriptionId) {
     const int index=int(responses_.size());
@@ -203,6 +244,9 @@ QVariantMap DuelSession::located(QVariantMap item,int p,int l,int s,int sub) con
 }
 void DuelSession::publishRequest(QString title,QVariantList options,int min,int max,bool cancel,QString mode) {
     if(min<0||max<min||max>255||min>options.size()) throw Error("服务器选择范围无效");
+    if(!selectionHint_.isEmpty() && (requestMessage_==14 || requestMessage_==15 || requestMessage_==20 || requestMessage_==26)) {
+        title=selectionHint_+"\n"+title;selectionHint_.clear();
+    }
     request_={{"serial",serial_},{"message",requestMessage_},{"title",title},{"options",options},{"min",min},{"max",max},{"cancelable",cancel},{"mode",mode}};
     emit requestChanged();
 }
@@ -227,8 +271,8 @@ bool DuelSession::prompt(const QByteArray& body) {
                 item.insert("action",labels[group]);options.append(item);
             }
         }
-        if(r.u8()) options.append(option(msg==11?QStringLiteral("进入战斗阶段"):QStringLiteral("进入主要阶段 2"),wire::integer(msg==11?6:2)));
-        if(r.u8()) options.append(option(QStringLiteral("结束回合"),wire::integer(msg==11?7:3)));
+        if(r.u8()) {auto item=option(msg==11?QStringLiteral("进入战斗阶段"):QStringLiteral("进入主要阶段 2"),wire::integer(msg==11?6:2));item.insert("phase",msg==11?8:256);options.append(item);}
+        if(r.u8()) {auto item=option(QStringLiteral("结束回合"),wire::integer(msg==11?7:3));item.insert("phase",512);options.append(item);}
         if(msg==11&&r.u8()) options.append(option(QStringLiteral("整理手牌"),wire::integer(8)));
         publishRequest(QStringLiteral("请选择操作"),options);
     } else if(msg==12||msg==13) {
@@ -241,6 +285,7 @@ bool DuelSession::prompt(const QByteArray& body) {
             const int locationId=locationString(location,sequence);
             title=formatQuestion(desc(d?d:200),{locationId?desc(locationId):QStringLiteral("未知区域"),name(code)});
             if(d==221) title+="\n"+desc(223);
+            if(!eventText_.isEmpty()) title=eventText_+"\n"+title;
         } else title=formatQuestion(desc(d),{name(code)});
         publishRequest(title,options);
     } else if(msg==14||msg==143) {
@@ -259,8 +304,14 @@ bool DuelSession::prompt(const QByteArray& body) {
             options.append(item);
         }
         if(!forced) {auto decline=option(QStringLiteral("不连锁"),wire::integer(-1));decline.insert("decline",true);options.append(decline);}
-        publishRequest(forced?QStringLiteral("请选择必须发动的效果"):n==0?QStringLiteral("此时没有可以发动的效果，是否要确认场上的情况？")
-            :specount==0x7f?desc(222)+"\n"+desc(223):QStringLiteral("是否要进行连锁？"),options);
+        // 沿用原版 specount 判定；诱发与强制效果始终交给玩家选择。
+        const bool skip=specount!=0x7f && !forced && ((summoning_ && n==0)
+            || ((chainMode_==1 || ((n==0 || specount==0) && chainMode_!=2)) && (n==0 || chainMode_!=3)));
+        if(skip) {r.end();send(1,wire::integer(-1));clearRequest();return true;}
+        QString title=forced?QStringLiteral("请选择必须发动的效果"):n==0?QStringLiteral("此时没有可以发动的效果，是否要确认场上的情况？")
+            :specount==0x7f?desc(222)+"\n"+desc(223):QStringLiteral("是否要进行连锁？");
+        if(n && !eventText_.isEmpty()) title=eventText_+"\n"+title;
+        publishRequest(title,options);
     } else if(msg==18||msg==24) {
         int count=r.u8();auto allowed=~r.u32();
         for(int bit=0;bit<32;++bit) if(allowed&(quint32(1)<<bit)) {

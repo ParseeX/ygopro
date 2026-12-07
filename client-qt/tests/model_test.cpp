@@ -6,6 +6,7 @@
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QTemporaryDir>
+#include <QTcpServer>
 
 using namespace ygo::quick;
 
@@ -30,6 +31,55 @@ private:
         QSqlDatabase::removeDatabase(connection);
     }
 private slots:
+    void liveDetailsUseCurrentValuesAndCounterNames() {
+        QTemporaryDir dir;
+        makeDatabase(dir.filePath("cards.cdb"));
+        QFile strings(dir.filePath("strings.conf"));
+        QVERIFY(strings.open(QIODevice::WriteOnly));
+        strings.write(QStringLiteral("!system 1014 光\n!system 1015 暗\n!system 1020 战士\n!system 1033 龙\n!counter 10 基础指示物\n").toUtf8());
+        strings.close();
+        QVERIFY(QDir(dir.path()).mkdir("expansions"));
+        QFile expansion(dir.filePath("expansions/strings.conf"));
+        QVERIFY(expansion.open(QIODevice::WriteOnly));
+        expansion.write(QStringLiteral("!counter 10 测试指示物\n").toUtf8());
+        expansion.close();
+        CardCatalog catalog;QString error;
+        QVERIFY(catalog.load(dir.path(),&error));
+        QCOMPARE(catalog.counterName(0x10),QStringLiteral("测试指示物"));
+        QCOMPARE(catalog.counterName(0x11),QStringLiteral("指示物 0x11"));
+        ClientController c;
+        QVERIFY(c.loadData(QUrl::fromLocalFile(dir.path())));
+        c.inspectCode(89631139);
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        QVERIFY(c.duelSession().join("127.0.0.1",server.serverPort(),"tester","",false));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        QByteArray start=QByteArray::fromHex("040005");
+        wire::u32(start,8000);wire::u32(start,8000);
+        for(int i=0;i<4;++i)wire::u16(start,0);
+        peer->write(wire::packet(0x12,QByteArray(20,'\0'))+wire::packet(0x13,QByteArray(1,'\0'))+wire::packet(1,start));
+        QTRY_VERIFY(c.liveMode());
+        QVERIFY(c.detail().isEmpty()); // 联机后不残留预览/搜索卡片。
+        QByteArray move(1,char(50));wire::u32(move,89631139);
+        move+=QByteArray::fromHex("0000000000040001");wire::u32(move,0);
+        QByteArray record;wire::u32(record,0x40|0x80|0x100|0x200|0x20000);
+        for(quint32 value:{32u,1u,3500u,2000u,1u,0x00030010u})wire::u32(record,value);
+        QByteArray query=QByteArray::fromHex("07000400");wire::u32(query,record.size()+4);query+=record;
+        peer->write(wire::packet(1,move)+wire::packet(1,query));
+        QTRY_COMPARE(c.scene()["ownMonsters"].toList()[0].toMap()["attack"].toInt(),3500);
+        const auto card=c.scene()["ownMonsters"].toList()[0].toMap();
+        c.hoverCard(card["instance"].toInt());
+        QCOMPARE(c.detail()["race"].toString(),QStringLiteral("战士"));
+        QCOMPARE(c.detail()["attribute"].toString(),QStringLiteral("暗"));
+        QCOMPARE(c.detail()["stats"].toString(),QStringLiteral("ATK 3500 / DEF 2000"));
+        QCOMPARE(c.detail()["changesText"].toString(),QStringLiteral("种族：龙 → 战士\n属性：光 → 暗"));
+        QCOMPARE(c.detail()["counterText"].toString(),QStringLiteral("测试指示物：3"));
+        // 隐藏更新必须一并清除数值、指示物和已悬停的详情。
+        peer->write(wire::packet(1,QByteArray::fromHex("070004000800000000000000")));
+        QTRY_COMPARE(c.detail()["code"].toUInt(),0u);
+        QVERIFY(!c.detail().contains("counterText"));
+        QVERIFY(!c.detail().contains("changesText"));
+        QVERIFY(!c.detail().contains("stats"));
+    }
     void selectionBoundsAndInstances() {
         SelectionSession s;
         QVERIFY(s.begin({11, 12, 13}, 2, 2));

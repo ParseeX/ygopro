@@ -21,6 +21,8 @@ class DuelSession : public QObject {
     Q_PROPERTY(QStringList messages READ messages NOTIFY changed)
     Q_PROPERTY(QVariantMap info READ info NOTIFY changed)
     Q_PROPERTY(QVariantMap request READ request NOTIFY requestChanged)
+    Q_PROPERTY(int chainMode READ chainMode WRITE setChainMode NOTIFY changed)
+    Q_PROPERTY(QString eventText READ eventText NOTIFY changed)
 public:
     explicit DuelSession(QObject* parent=nullptr);
     ~DuelSession() override;
@@ -32,6 +34,9 @@ public:
     Q_INVOKABLE bool submitDeck(const QUrl& file);
     Q_INVOKABLE bool answer(int serial, const QVariantList& choices);
     Q_INVOKABLE void cancelRequest(int serial);
+    int chainMode() const { return chainMode_; }
+    void setChainMode(int mode);
+    QString eventText() const { return eventText_; }
     bool active() const { return active_; }
     bool joined() const { return joined_; }
     bool inDuel() const { return inDuel_; }
@@ -65,6 +70,7 @@ private:
     QVariantMap located(QVariantMap option, int p, int l, int s, int sub=0) const;
     QString name(quint32 code) const;
     QString desc(quint32 code) const;
+    void updateEvent(const QByteArray& message);
     QTcpSocket socket_;
     QTimer timeout_;
     QByteArray incoming_;
@@ -80,5 +86,9 @@ private:
     QVector<QByteArray> responses_;
     int serial_=0, responseOpcode_=1, requestMessage_=0;
     QByteArray lastPrompt_;
+    int chainMode_=0; // 原版：默认、忽略、显示、可用。
+    bool summoning_=false;
+    quint32 chainCode_=0;
+    QString eventText_, selectionHint_;
 };
 }

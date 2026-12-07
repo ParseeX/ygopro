@@ -98,7 +98,8 @@ QVariantMap DuelState::info() const {
         {8,QStringLiteral("战斗开始")},{16,QStringLiteral("战斗阶段")},{32,QStringLiteral("伤害步骤")},{64,QStringLiteral("伤害计算")},
         {128,QStringLiteral("战斗结束")},{256,QStringLiteral("主要阶段 2")},{512,QStringLiteral("结束阶段")}};
     return {{"started",started},{"ownLP",lp[perspectivePlayer]},{"opponentLP",lp[perspectivePlayer^1]},
-            {"turn",turn},{"turnPlayer",turnPlayer ^ perspectivePlayer},{"phase",phase},{"phaseName",phases.value(phase)},{"chains",chainCount}};
+            {"turn",turn},{"turnPlayer",turnPlayer ^ perspectivePlayer},{"phase",phase},{"phaseName",phases.value(phase)},{"chains",chainCount},
+            {"finished",winner>=0},{"winner",winner>=0 && winner<2?winner ^ perspectivePlayer:winner},{"winReason",winReason}};
 }
 QVariantMap DuelState::card(int id) const {
     for(auto z=zones_.cbegin();z!=zones_.cend();++z) for(const auto& c : z.value()) {
@@ -129,13 +130,26 @@ void DuelState::query(DuelCard& c, const QByteArray& bytes) {
                 while(c.overlays.size() < int(count)) c.overlays.append(create());
                 c.overlays.resize(count);
                 for(auto& o : c.overlays) o.code = r.u32() & 0x7fffffff;
+            } else if(bit==0x20000) {
+                QVariantMap counters;
+                for(quint32 i=0;i<count;++i) {auto value=r.u32();counters.insert(QString::number(value&0xffff),int(value>>16));}
+                c.values.insert("counters",counters);
             } else r.skip(count * 4);
         } else {
             auto value = r.u32();
             if(bit == 1) { c.code = value & 0x7fffffff; if(!value) c.values.clear(); }
             else if(bit == 2) c.position = int(value >> 24);
+            else if(bit == 8) c.values.insert("type",value);
+            else if(bit == 0x10) c.values.insert("level",value);
+            else if(bit == 0x20) c.values.insert("rank",value);
             else if(bit == 0x100) c.values.insert("attack",qint32(value));
             else if(bit == 0x200) c.values.insert("defense",qint32(value));
+            else if(bit == 0x400) c.values.insert("baseAttack",qint32(value));
+            else if(bit == 0x800) c.values.insert("baseDefense",qint32(value));
+            else if(bit == 0x4000) c.values.insert("equipped",value!=0);
+            else if(bit == 0x80000) c.values.insert("status",value);
+            else if(bit == 0x200000) c.values.insert("lscale",value);
+            else if(bit == 0x400000) c.values.insert("rscale",value);
             else if(bit == 0x40) c.values.insert("currentAttribute",value);
             else if(bit == 0x80) c.values.insert("currentRace",value);
             else if(bit == 0x800000) { c.values.insert("link",value); r.u32(); }
@@ -187,6 +201,7 @@ void DuelState::parse(Reader& r) {
         int np = r.u8(), nl = r.u8(), ns = r.u8(), npos = r.u8(); r.u32();
         auto c = l ? remove(p,l,s,pos) : create();
         c.code = code; c.position = npos;
+        if(l!=nl) c.values.remove("equipped");
         if(nl) insert(np,nl,ns,npos,c);
         break;
     }
@@ -221,7 +236,7 @@ void DuelState::parse(Reader& r) {
     }
     case 40: turnPlayer=r.u8(); key(turnPlayer,1); ++turn; break;
     case 41: phase=r.u16(); break;
-    case 5: r.skip(2); started=false; break;
+    case 5: winner=r.u8();winReason=r.u8();started=false;break;
     case 32: {
         int p=r.u8(); for(auto& c:zone(p,1)) { c.code=0; c.values.clear(); } break;
     }
@@ -251,6 +266,14 @@ void DuelState::parse(Reader& r) {
     }
     case 70: r.skip(16); ++chainCount; break;
     case 74: chainCount=0; break;
+    case 93: {
+        int p=r.u8(),l=r.u8(),s=r.u8();r.u8();r.skip(4);
+        at(p,l,s).values.insert("equipped",true);break;
+    }
+    case 95: {
+        int p=r.u8(),l=r.u8(),s=r.u8();r.u8();
+        at(p,l,s).values.insert("equipped",false);break;
+    }
     case 162: {
         zones_.clear(); started=true; rule=r.u8(); chainCount=0;
         for(int p=0;p<2;++p) {
@@ -272,10 +295,16 @@ void DuelState::parse(Reader& r) {
     case 2: r.skip(6); break;
     case 3: case 37: case 61: case 63: case 65: case 112: case 113: case 114: break;
     case 34: r.u8(); break;
-    case 56: case 95: case 170: r.skip(4); break;
+    case 56: case 170: r.skip(4); break;
     case 71: case 72: case 73: case 75: case 76: case 133: r.skip(1); break;
-    case 93: case 96: case 97: case 110: case 120: r.skip(8); break;
-    case 101: case 102: r.skip(7); break;
+    case 96: case 97: case 110: case 120: r.skip(8); break;
+    case 101: case 102: {
+        const auto type=r.u16();int p=r.u8(),l=r.u8(),s=r.u8();int count=r.u16();
+        auto& c=at(p,l,s);auto counters=c.values.value("counters").toMap();const auto id=QString::number(type);
+        const int next=counters.value(id).toInt()+(msg==101?count:-count);
+        if(next>0) counters.insert(id,next);else counters.remove(id);
+        c.values.insert("counters",counters);break;
+    }
     case 111: r.skip(26); break;
     case 160: r.skip(9); break;
     case 165: r.skip(6); break;

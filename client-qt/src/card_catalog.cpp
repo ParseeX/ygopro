@@ -19,6 +19,7 @@ bool CardCatalog::load(const QString& root, QString* error) {
     cards_.clear();
     order_.clear();
     strings_.clear();
+    counterNames_.clear();
     effects_.clear();
     if(error) error->clear();
     if(!readDatabase(QDir(root_).filePath("cards.cdb"), error)) {
@@ -38,9 +39,17 @@ bool CardCatalog::load(const QString& root, QString* error) {
         if(!file.open(QIODevice::ReadOnly | QIODevice::Text)) continue;
         QTextStream stream(&file);
         const QRegularExpression pattern("^!system\\s+(\\d+)\\s+(.+)$");
+        const QRegularExpression counterPattern("^!counter\\s+([0-9a-fA-FxX]+)\\s+(.+)$");
         while(!stream.atEnd()) {
-            const auto match = pattern.match(stream.readLine());
+            const auto line = stream.readLine();
+            const auto match = pattern.match(line);
             if(match.hasMatch()) strings_.insert(match.captured(1).toInt(), match.captured(2));
+            const auto counter = counterPattern.match(line);
+            if(counter.hasMatch()) {
+                bool valid = false;
+                const auto type = counter.captured(1).toUInt(&valid, 16);
+                if(valid) counterNames_.insert(type, counter.captured(2));
+            }
         }
     }
     order_ = cards_.keys().toVector();
@@ -129,6 +138,10 @@ QString CardCatalog::description(quint32 id) const {
     return QStringLiteral("效果选项 %1").arg(id);
 }
 
+QString CardCatalog::counterName(quint32 type) const {
+    return counterNames_.value(type, QStringLiteral("指示物 0x%1").arg(type, 0, 16));
+}
+
 QVariantMap CardCatalog::card(quint32 code) const {
     const auto found = cards_.constFind(code);
     if(found == cards_.cend())
@@ -150,7 +163,9 @@ QVariantMap CardCatalog::card(quint32 code) const {
         : QString("ATK %1 / DEF %2").arg(attack, defense)) : QString();
     return {{"code", c.code}, {"name", c.name}, {"text", c.text}, {"kind", kind}, {"typeLabel", type},
             {"attribute", flags(c.attribute, 1010)}, {"race", flags(c.race, 1020)},
-            {"level", c.level}, {"stats", stats}, {"image", imagePath(code)}};
+            {"baseRace",c.race},{"baseAttribute",c.attribute},
+            {"type",c.type},{"attack",c.attack},{"defense",c.defense},{"baseAttack",c.attack},{"baseDefense",c.defense},
+            {"level", c.level}, {"rank",c.level},{"link",c.level},{"stats", stats}, {"image", imagePath(code)}};
 }
 
 QVariantList CardCatalog::search(const QString& text, int limit) const {

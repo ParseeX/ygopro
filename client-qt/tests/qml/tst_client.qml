@@ -7,6 +7,8 @@ Item {
     height: 1
     App.Main { id: ui; width: 1100; height: 760 }
     Component { id: responseComponent; App.ResponseDialog {} }
+    Component { id: timingComponent; App.TimingControls { session: testSession } }
+    Component { id: statusComponent; App.CardStatus { width: 128; height: 128 } }
     Component {
         id: boardFixture
         Item {
@@ -31,6 +33,7 @@ Item {
     QtObject {
         id: testSession
         property var request: ({})
+        property int chainMode: 0
         property string error: ""
         property int answeredSerial: -1
         property var answeredChoices: []
@@ -58,6 +61,63 @@ Item {
             ui.width = 1100
             ui.height = 760
             waitForRendering(ui.contentItem)
+        }
+        function test_timingButtonsAndHeldKeys() {
+            const controls = createTemporaryObject(timingComponent, ui.contentItem, {x: 30, y: 30, z: 300})
+            testSession.chainMode = 0
+            mouseClick(findChild(controls, "timingMode-2")); compare(testSession.chainMode, 2)
+            mouseClick(findChild(controls, "timingMode-1")); compare(testSession.chainMode, 1)
+            mouseClick(findChild(controls, "timingMode-1")); compare(testSession.chainMode, 0)
+            controls.forceActiveFocus()
+            keyPress(Qt.Key_D); compare(testSession.chainMode, 3)
+            keyRelease(Qt.Key_D); compare(testSession.chainMode, 0)
+            keyPress(Qt.Key_A); compare(testSession.chainMode, 2)
+            controls.releaseKeys(); compare(testSession.chainMode, 0)
+            keyRelease(Qt.Key_A)
+        }
+        function test_statusValuesAndHiddenCards() {
+            const status = createTemporaryObject(statusComponent, ui.contentItem,
+                {cardData: {code: 1, instance: 91, type: 0x800001, attack: 3300, defense: 2000, baseAttack: 3000, baseDefense: 2500, rank: 4, counterText: "魔力指示物：3", changesText: "属性：光 → 暗"}})
+            compare(findChild(status, "fieldAttack-91").text, "3300")
+            compare(findChild(status, "fieldAttack-91").color, "#ffff00")
+            compare(findChild(status, "fieldDefense-91").color, "#ff2090")
+            compare(findChild(status, "fieldLevel-91").text, "R4")
+            compare(findChild(status, "fieldCounters-91").text, "魔力指示物：3")
+            compare(findChild(status, "fieldChanges-91").text, "属性：光 → 暗")
+            status.cardData = Object.assign({}, status.cardData, {faceDown: true})
+            verify(findChild(status, "fieldAttack-91").visible)
+            status.opponent = true
+            verify(!findChild(status, "fieldAttack-91").visible)
+            verify(!findChild(status, "fieldCounters-91").visible)
+            verify(!findChild(status, "fieldChanges-91").visible)
+            status.opponent = false
+            status.cardData = {code: 1, instance: 91, type: 0x4000001, attack: -1, link: 3}
+            compare(findChild(status, "fieldAttack-91").text, "?")
+            compare(findChild(status, "fieldDefense-91").text, "L3")
+            status.cardData = {code: 0, instance: 91, known: false, type: 17, attack: 3000}
+            verify(!findChild(status, "fieldAttack-91").visible)
+        }
+        function test_pendulumScaleUsesItsZone() {
+            const status = createTemporaryObject(statusComponent, ui.contentItem,
+                {monsterZone: false, pendulumSide: 0, cardData: {code: 1, instance: 92, type: 0x1000001, lscale: 2, rscale: 8}})
+            const scale = findChild(status, "fieldScale-92")
+            verify(scale.visible);compare(scale.text, "2")
+            status.pendulumSide = 1
+            compare(scale.text, "8")
+            status.pendulumSide = -1
+            verify(!scale.visible)
+            status.pendulumSide = 0
+            status.cardData = Object.assign({}, status.cardData, {equipped: true})
+            verify(!scale.visible)
+        }
+        function test_phaseButtonsStayOnField() {
+            const board = createTemporaryObject(boardFixture, ui.contentItem)
+            testSession.request = {serial: 89, message: 11, min: 1, max: 1, options: [
+                {index: 4, phase: 8, label: "进入战斗阶段"}, {index: 5, phase: 512, label: "结束回合"}]}
+            waitForRendering(board)
+            const button = findChild(board.field, "phaseAction-4")
+            verify(button !== null);compare(button.text, "BP")
+            mouseClick(button);compare(testSession.answeredChoices, [4])
         }
         function test_chainQuestionReturnsToBoard() {
             const board = createTemporaryObject(boardFixture, ui.contentItem)

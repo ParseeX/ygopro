@@ -37,12 +37,16 @@ AbstractButton {
     ToolTip.visible: hovered && !emptySlot
     ToolTip.delay: 450
     ToolTip.text: (cardData.name || "") + (setOnField && !concealed ? " · 盖放" : "")
+        + (!concealed && cardData.stats ? "\n" + cardData.stats : "")
+        + (!concealed && cardData.race ? "\n" + cardData.race + " / " + (cardData.attribute || "") : "")
+        + (!concealed && cardData.changesText ? "\n" + cardData.changesText : "")
+        + (!concealed && cardData.counterText ? "\n" + cardData.counterText : "")
     background: Rectangle {
         radius: 2
         color: tile.emptySlot ? "#151e29" : (tile.concealed ? "#202c3a" : "#283240")
         border.width: tile.chosen || tile.activeFocus || tile.selectable ? 2 : 1
         border.color: tile.chosen || tile.activeFocus ? "#71dfc7"
-                    : tile.selectable ? "#63bca9" : tile.hovered ? "#8b9db1" : "#354254"
+                    : tile.selectable ? "#ffff00" : tile.hovered ? "#8b9db1" : "#354254"
     }
     contentItem: Item {
         clip: true

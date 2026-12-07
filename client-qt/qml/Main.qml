@@ -47,6 +47,11 @@ ApplicationWindow {
         }
     }
 
+    onActiveChanged: if(!active) timingControls.releaseKeys()
+    FocusScope {
+    anchors.fill: parent
+    focus: true
+    Keys.forwardTo: [timingControls]
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 14
@@ -129,6 +134,12 @@ ApplicationWindow {
                         Item { Layout.fillWidth: true }
                         Label { text: client.liveMode ? "回合 " + window.session.info.turn + " · " + window.session.info.phaseName + " · 连锁 " + window.session.info.chains : "本地示例场面"; color: "#a0b4c7"; font.pixelSize: 11 }
                     }
+                    RowLayout {
+                        visible: client.liveMode
+                        Layout.fillWidth: true
+                        TimingControls { id: timingControls; enabled: window.session.inDuel && !window.session.observer }
+                        Label { Layout.fillWidth: true; text: window.session.eventText; elide: Text.ElideRight; color: "#d7e5f1"; font.pixelSize: 12 }
+                    }
                     FieldRow {
                         Layout.fillWidth: true; Layout.preferredHeight: Math.min(70, window.height * 0.065)
                         label: "手牌"; cards: window.scene.opponentHand || []
@@ -142,6 +153,8 @@ ApplicationWindow {
                         Layout.minimumHeight: 180
                         scene: window.scene
                         interaction: duelInteraction
+                        phase: window.session.info.phase || 0
+                        live: client.liveMode
                         onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
                     }
                     FieldRow {
@@ -159,10 +172,10 @@ ApplicationWindow {
                         Label { text: client.liveMode ? "LP " + window.session.info.ownLP : "LP —"; color: "#8cdcc6"; font.pixelSize: 20 }
                         Item { Layout.fillWidth: true }
                         Repeater {
-                            model: duelInteraction.phaseOptions
+                            model: duelInteraction.utilityOptions
                             delegate: ActionButton {
                                 required property var modelData
-                                objectName: "phaseAction-" + modelData.index
+                                objectName: "utilityAction-" + modelData.index
                                 text: modelData.label
                                 onClicked: duelInteraction.send(modelData.index, window.session.request.serial)
                             }
@@ -365,5 +378,28 @@ ApplicationWindow {
                 }
             }
         }
+    }
+    Dialog {
+        id: duelResult
+        objectName: "duelResultDialog"
+        anchors.centerIn: parent
+        title: window.session.info.winner === 2 ? "平局" : window.session.observer
+            ? ((window.session.info.winner === 0 ? window.session.info.ownName : window.session.info.opponentName) || "获胜方") + " 获胜"
+            : window.session.info.winner === 0 ? "我方胜利" : "对方胜利"
+        width: 360
+        Label { text: "本局决斗已结束。" }
+        footer: DialogButtonBox {
+            ActionButton { text: "确定"; DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
+            onAccepted: duelResult.close()
+        }
+        Connections {
+            target: window.session
+            function onChanged() {
+                if(window.session.info.finished && !duelResult.shown) { duelResult.shown = true; duelResult.open() }
+                else if(!window.session.info.finished) { duelResult.shown = false; duelResult.close() }
+            }
+        }
+        property bool shown: false
+    }
     }
 }

@@ -21,6 +21,71 @@ QByteArray room(int type) {return wire::packet(0x12,QByteArray(20,'\0'))+wire::p
 class NetworkTest:public QObject {
     Q_OBJECT
 private slots:
+    void turnOrderDoesNotSwapDisplayedNames() {
+        for(int seat:{0,1,7}) {
+            QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+            QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester","",seat==7));
+            QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+            auto a=wire::utf16("Alice",20);a.append(char(0));auto b=wire::utf16("Bob",20);b.append(char(1));
+            peer->write(room(seat)+wire::packet(0x20,a)+wire::packet(0x20,b)
+                +wire::packet(1,start(seat==7?0x11:seat^1)));
+            QTRY_VERIFY(s.state().started);
+            QCOMPARE(s.info()["ownName"].toString(),seat==1?QStringLiteral("Bob"):QStringLiteral("Alice"));
+            QCOMPARE(s.info()["opponentName"].toString(),seat==1?QStringLiteral("Alice"):QStringLiteral("Bob"));
+        }
+    }
+    void timingModesMatchLegacyRules() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester","",false));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(0));QTRY_VERIFY(s.joined());QSignalSpy sent(&s,&DuelSession::packetSent);
+        struct Case {int mode,count,special;bool forced,ask;};
+        const Case cases[]={{0,0,0,false,false},{0,1,0,false,false},{0,1,1,false,true},
+            {1,1,1,false,false},{2,0,0,false,true},{2,1,0,false,true},{3,0,0,false,false},{3,1,0,false,true},
+            {1,1,0x7f,false,true},{1,1,0,true,true},{0,1,0,true,true}};
+        for(const auto& c:cases) {
+            s.setChainMode(c.mode);sent.clear();
+            QByteArray b;for(int v:{16,0,c.count,c.special})wire::u8(b,v);b.append(8,'\0');
+            for(int i=0;i<c.count;++i) {wire::u8(b,0);wire::u8(b,c.forced);wire::u32(b,89631139);b+=QByteArray::fromHex("00020000");wire::u32(b,0);}
+            peer->write(wire::packet(1,b));
+            if(c.ask) {QTRY_VERIFY(!s.request().isEmpty());QCOMPARE(sent.size(),0);QVERIFY(s.answer(s.request()["serial"].toInt(),{0}));}
+            else {QTRY_COMPARE(sent.size(),1);QVERIFY(s.request().isEmpty());QCOMPARE(sent[0][1].toByteArray(),wire::integer(-1));}
+        }
+        // 显示时点也不在召唤无效窗口显示无可发动卡片的空询问。
+        peer->write(wire::packet(1,start())+wire::packet(1,move(0,0,0,0,4,0,1,89631139)));
+        QByteArray summoning(1,char(60));wire::u32(summoning,89631139);summoning+=QByteArray::fromHex("00040001");
+        peer->write(wire::packet(1,summoning));s.setChainMode(2);sent.clear();
+        peer->write(wire::packet(1,QByteArray::fromHex("10000000")+QByteArray(8,'\0')));
+        QTRY_COMPARE(sent.size(),1);QCOMPARE(sent[0][1].toByteArray(),wire::integer(-1));QVERIFY(s.request().isEmpty());
+    }
+    void eventContextAndRealtimeCardValues() {
+        DuelState state;state.apply(start(1));state.apply(move(0,0,0,1,4,0,1,89631139));
+        QCOMPARE(state.info()["winner"].toInt(),-1);
+        state.apply(move(0,0,0,1,8,0,1,123));
+        state.apply(QByteArray::fromHex("5d0108000001040000"));
+        QVERIFY(state.scene()["ownSpells"].toList()[0].toMap()["equipped"].toBool());
+        state.apply(QByteArray::fromHex("5f01080000"));
+        QVERIFY(!state.scene()["ownSpells"].toList()[0].toMap()["equipped"].toBool());
+        QByteArray record;wire::u32(record,0x80000|0x10|0x20|0x100|0x200|0x400|0x800|0x20000|0x200000|0x400000|0x800000);
+        for(quint32 v:{7u,4u,3300u,2000u,3000u,2500u,1u,0x30001u,1u,2u,8u,3u,0x42u})wire::u32(record,v);
+        QByteArray query=QByteArray::fromHex("07010400");wire::u32(query,record.size()+4);query+=record;state.apply(query);
+        const auto card=state.scene()["ownMonsters"].toList()[0].toMap();
+        QCOMPARE(card["attack"].toInt(),3300);QCOMPARE(card["baseAttack"].toInt(),3000);QCOMPARE(card["level"].toInt(),7);
+        QCOMPARE(card["rank"].toInt(),4);QCOMPARE(card["link"].toInt(),3);QCOMPARE(card["lscale"].toInt(),2);
+        QCOMPARE(card["counters"].toMap()["1"].toInt(),3);
+        state.apply(QByteArray::fromHex("6601000104000100"));
+        QCOMPARE(state.scene()["ownMonsters"].toList()[0].toMap()["counters"].toMap()["1"].toInt(),2);
+        state.apply(QByteArray::fromHex("050101"));QVERIFY(state.info()["finished"].toBool());QCOMPARE(state.info()["winner"].toInt(),0);
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        s.description=[](quint32 id){return id==777?QStringLiteral("战斗阶段结束时"):QString::number(id);};s.setChainMode(2);
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester","",false));QTRY_VERIFY(server.hasPendingConnections());
+        auto peer=server.nextPendingConnection();peer->write(room(0));QTRY_VERIFY(s.joined());
+        QByteArray hint=QByteArray::fromHex("020100");wire::u32(hint,777);
+        QByteArray chain=QByteArray::fromHex("10000101")+QByteArray(8,'\0')+QByteArray::fromHex("0000");
+        wire::u32(chain,89631139);chain+=QByteArray::fromHex("00020000");wire::u32(chain,0);
+        peer->write(wire::packet(1,hint)+wire::packet(1,chain));QTRY_VERIFY(!s.request().isEmpty());
+        QVERIFY(s.request()["title"].toString().startsWith(QStringLiteral("战斗阶段结束时\n")));
+    }
     void destroyingConnectedSessionDoesNotPublishState() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
         auto s=new DuelSession;
@@ -67,7 +132,7 @@ private slots:
         peer->write(room(0)+wire::packet(0x15,{})+wire::packet(1,start())+wire::packet(1,draw(0,89631139)));
         QTRY_VERIFY(s.inDuel());QSignalSpy sent(&s,&DuelSession::packetSent);
         for(bool forced:{false,true}) {
-            QByteArray chain=QByteArray::fromHex("10000200");chain.append(8,'\0');
+            QByteArray chain=QByteArray::fromHex("10000201");chain.append(8,'\0');
             for(int i=0;i<2;++i) {
                 wire::u8(chain,0);wire::u8(chain,forced);wire::u32(chain,89631139);
                 chain+=QByteArray::fromHex("00020000");wire::u32(chain,0);
@@ -83,10 +148,43 @@ private slots:
         }
     }
     // 只在显式指定隔离旧版房间时运行，不访问线上服务或用户账号。
+    void legacyGuiOpponent() {
+        if(!qEnvironmentVariableIsSet("YGO_GUI_OPPONENT")) QSKIP("未启用可见客户端对手夹具");
+        const int port=qEnvironmentVariableIntValue("YGO_TEST_PORT");QVERIFY(port>0);
+        DuelSession s;QVERIFY(s.join("127.0.0.1",port,"QtOpponent","",false));
+        QTRY_VERIFY_WITH_TIMEOUT(s.joined()&&!s.observer(),5000);
+        QVERIFY(s.submitDeck(QUrl::fromLocalFile(qEnvironmentVariable("YGO_TEST_OPPONENT_DECK"))));s.setReady(true);
+        QTRY_VERIFY_WITH_TIMEOUT(s.ready(),5000);qInfo("GUI opponent ready");
+        QTRY_VERIFY_WITH_TIMEOUT(s.inDuel(),120000);
+        bool summoned=false;int actions=0;QElapsedTimer timer;timer.start();
+        while(timer.elapsed()<420000 && s.state().winner<0) {
+            QTest::qWait(20);QVERIFY2(s.active(),qPrintable(s.error()));
+            const auto request=s.request();if(request.isEmpty()) continue;
+            const auto options=request["options"].toList();int chosen=0;
+            if(request["title"]==QStringLiteral("选择猜拳")) chosen=1;
+            else {
+                const QStringList priorities=summoned?QStringList{QStringLiteral("结束回合"),QStringLiteral("不连锁")}
+                    :QStringList{QStringLiteral("通常召唤"),QStringLiteral("结束回合"),QStringLiteral("不连锁")};
+                bool found=false;
+                for(const auto& priority:priorities) {
+                    for(int i=0;i<options.size();++i) if(options[i].toMap()["label"].toString().startsWith(priority)) {chosen=i;found=true;break;}
+                    if(found) break;
+                }
+            }
+            QVariantList choices;for(int i=0;i<request["min"].toInt();++i)choices.append(i?i:chosen);
+            QVERIFY2(s.answer(request["serial"].toInt(),choices),qPrintable(s.error()));++actions;
+            if(options[chosen].toMap()["label"].toString().startsWith(QStringLiteral("通常召唤")))summoned=true;
+        }
+        QVERIFY(s.state().winner>=0);QVERIFY(s.info()["finished"].toBool());
+        qInfo("GUI GAME PASS: turn=%d, winner=%d, LP=%d/%d, opponent actions=%d",s.state().turn,s.state().winner,s.state().lp[0],s.state().lp[1],actions);
+        QTest::qWait(15000);s.leave();
+    }
     void legacyRoomIntegration() {
         const int port=qEnvironmentVariableIntValue("YGO_TEST_PORT");
         if(!port) QSKIP("未指定隔离旧版房间");
         const QUrl deck=QUrl::fromLocalFile(qEnvironmentVariable("YGO_TEST_DECK"));
+        const auto opponentPath=qEnvironmentVariable("YGO_TEST_OPPONENT_DECK");
+        const QUrl opponentDeck=opponentPath.isEmpty()?deck:QUrl::fromLocalFile(opponentPath);
         DuelSession a,b,watch;
         QVERIFY(a.join("127.0.0.1",port,"QtTestA","",false));
         QTRY_VERIFY_WITH_TIMEOUT(a.joined()&&!a.observer(),5000);
@@ -94,14 +192,14 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(b.joined()&&!b.observer(),5000);
         QVERIFY(watch.join("127.0.0.1",port,"QtWatch","",true));
         QTRY_VERIFY_WITH_TIMEOUT(watch.joined()&&watch.observer(),5000);
-        QVERIFY(a.submitDeck(deck)); QVERIFY(b.submitDeck(deck));
+        QVERIFY(a.submitDeck(deck)); QVERIFY(b.submitDeck(opponentDeck));
         a.setReady(true); b.setReady(true);
         QTRY_VERIFY_WITH_TIMEOUT(a.ready()&&b.ready(),5000);
         qInfo("测试玩家已准备，请在隔离旧版房间点击开始");
         QTRY_VERIFY_WITH_TIMEOUT(a.inDuel()&&b.inDuel(),120000);
-        int actions=0; bool sawSummon=false;
+        int actions=0; bool sawSummon=false, sawGrave=false, bSummoned=false;
         QElapsedTimer timer; timer.start();
-        while(timer.elapsed()<120000) {
+        while(timer.elapsed()<180000) {
             QTest::qWait(30);
             QVERIFY2(a.active(),qPrintable(a.error())); QVERIFY2(b.active(),qPrintable(b.error()));
             for(auto* s:{&a,&b}) {
@@ -110,7 +208,9 @@ private slots:
                 int chosen=0;
                 if(request["title"].toString()==QStringLiteral("选择猜拳")) chosen=s==&a?0:1;
                 else {
-                    const QStringList priorities={QStringLiteral("通常召唤"),QStringLiteral("攻击 ·"),QStringLiteral("进入战斗阶段"),QStringLiteral("结束回合"),QStringLiteral("不连锁")};
+                    const QStringList priorities=s==&b && bSummoned
+                        ? QStringList{QStringLiteral("结束回合"),QStringLiteral("不连锁")}
+                        : QStringList{QStringLiteral("通常召唤"),QStringLiteral("攻击 ·"),QStringLiteral("进入战斗阶段"),QStringLiteral("结束回合"),QStringLiteral("不连锁")};
                     bool found=false;
                     for(const auto& label:priorities) {
                         for(int i=0;i<options.size();++i) if(options[i].toMap()["label"].toString().startsWith(label)) {chosen=i;found=true;break;}
@@ -120,18 +220,22 @@ private slots:
                 QVariantList choices;
                 for(int i=0;i<request["min"].toInt();++i) choices.append(i?i:chosen);
                 QVERIFY2(s->answer(request["serial"].toInt(),choices),qPrintable(request["title"].toString()));
+                if(s==&b && options[chosen].toMap()["label"].toString().startsWith(QStringLiteral("通常召唤"))) bSummoned=true;
                 ++actions;
             }
             for(const auto& c:a.state().scene()["ownMonsters"].toList()) if(!c.toMap()["empty"].toBool()) sawSummon=true;
+            if(!a.state().scene()["opponentGrave"].toList().isEmpty()) sawGrave=true;
             QVERIFY2(watch.active(),qPrintable(watch.error()));
-            if(a.state().turn>=4&&watch.state().started&&sawSummon) break;
+            if(a.state().winner>=0 && b.state().winner>=0 && watch.state().winner>=0) break;
         }
-        QVERIFY(a.state().turn>=4); QVERIFY(sawSummon); QVERIFY(actions>12);
-        QVERIFY2(watch.active(),qPrintable(watch.error())); QVERIFY(watch.state().started);
+        QVERIFY(a.state().turn>=4); QVERIFY(sawSummon); QVERIFY(sawGrave); QVERIFY(actions>12);
+        QVERIFY(a.state().winner>=0);QCOMPARE(a.state().winner,b.state().winner);QCOMPARE(a.state().winner,watch.state().winner);
+        QVERIFY(!a.state().started);QVERIFY(!b.state().started);QVERIFY(!watch.state().started);
+        QVERIFY2(watch.active(),qPrintable(watch.error()));
         QCOMPARE(watch.state().lp[0],a.state().lp[0]); QCOMPARE(watch.state().lp[1],a.state().lp[1]);
         for(const auto& card:watch.state().scene()["ownHand"].toList()) QCOMPARE(card.toMap()["code"].toUInt(),0u);
         for(const auto& card:watch.state().scene()["opponentHand"].toList()) QCOMPARE(card.toMap()["code"].toUInt(),0u);
-        qInfo("真实旧版联机通过：%d 次响应，%d 回合，召唤、战斗和观战同步",actions,a.state().turn);
+        qInfo("真实旧版整局通过：%d 次响应，%d 回合，胜者座位 %d，胜负原因 %d；召唤、战斗、墓地、观战与胜负同步",actions,a.state().turn,a.state().winner,a.state().winReason);
         const int hold=qBound(0,qEnvironmentVariableIntValue("YGO_TEST_HOLD_SECONDS"),60);
         if(hold) QTest::qWait(hold*1000);
         watch.leave(); a.leave(); b.leave();
