@@ -23,6 +23,7 @@ class DuelSession : public QObject {
     Q_PROPERTY(QVariantMap request READ request NOTIFY requestChanged)
 public:
     explicit DuelSession(QObject* parent=nullptr);
+    ~DuelSession() override;
     Q_INVOKABLE bool join(const QString& address, int port, const QString& name, const QString& password, bool spectate=true, int version=0x1362);
     Q_INVOKABLE void leave();
     Q_INVOKABLE void setReady(bool value);

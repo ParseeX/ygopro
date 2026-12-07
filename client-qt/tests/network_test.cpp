@@ -21,6 +21,67 @@ QByteArray room(int type) {return wire::packet(0x12,QByteArray(20,'\0'))+wire::p
 class NetworkTest:public QObject {
     Q_OBJECT
 private slots:
+    void destroyingConnectedSessionDoesNotPublishState() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        auto s=new DuelSession;
+        QVERIFY(s->join("127.0.0.1",server.serverPort(),"tester","",false));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(0));QTRY_VERIFY(s->joined());
+        int teardownSignals=0;
+        connect(s,&DuelSession::changed,this,[&]{++teardownSignals;});
+        connect(s,&DuelSession::requestChanged,this,[&]{++teardownSignals;});
+        delete s;
+        QCOMPARE(teardownSignals,0);
+    }
+    void handQueryDoesNotMeanSetCard() {
+        DuelState s; s.apply(start()); s.apply(draw(0,89631139));
+        // core 可以给手牌写入里侧位置；它不是场上的盖放标记。
+        QByteArray update=QByteArray::fromHex("07000200");
+        wire::u32(update,12);wire::u32(update,2);wire::u32(update,0x08000200);
+        s.apply(update);
+        const auto card=s.scene()["ownHand"].toList().first().toMap();
+        QVERIFY(!card["faceDown"].toBool());
+        QVERIFY(!s.card(card["instance"].toInt())["faceDown"].toBool());
+    }
+    void effectQuestionFormatsLocationAndCard() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        s.cardName=[](quint32){return QStringLiteral("奶油蛋糕杯猫☆味美喵");};
+        s.description=[](quint32 id){
+            if(id==221) return QStringLiteral("是否在[%ls]发动[%ls]的诱发类效果？");
+            if(id==1001) return QStringLiteral("手卡");
+            if(id==223) return QStringLiteral("稍后将询问其他可以发动的效果。");
+            return QStringLiteral("是否发动[%ls]的效果？");
+        };
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester","",false));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(0));QTRY_VERIFY(s.joined());
+        QByteArray question=QByteArray::fromHex("0c00");wire::u32(question,123);
+        question+=QByteArray::fromHex("00020000");wire::u32(question,221);
+        peer->write(wire::packet(1,question));QTRY_VERIFY(!s.request().isEmpty());
+        QCOMPARE(s.request()["title"].toString(),QStringLiteral("是否在[手卡]发动[奶油蛋糕杯猫☆味美喵]的诱发类效果？\n稍后将询问其他可以发动的效果。"));
+    }
+    void chainMetadataKeepsOriginalResponse() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester","",false));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(0)+wire::packet(0x15,{})+wire::packet(1,start())+wire::packet(1,draw(0,89631139)));
+        QTRY_VERIFY(s.inDuel());QSignalSpy sent(&s,&DuelSession::packetSent);
+        for(bool forced:{false,true}) {
+            QByteArray chain=QByteArray::fromHex("10000200");chain.append(8,'\0');
+            for(int i=0;i<2;++i) {
+                wire::u8(chain,0);wire::u8(chain,forced);wire::u32(chain,89631139);
+                chain+=QByteArray::fromHex("00020000");wire::u32(chain,0);
+            }
+            peer->write(wire::packet(1,chain));QTRY_VERIFY(!s.request().isEmpty());
+            const auto options=s.request()["options"].toList();
+            QCOMPARE(options.size(),forced?2:3);
+            QCOMPARE(options[0].toMap()["instance"],s.state().scene()["ownHand"].toList()[0].toMap()["instance"]);
+            QCOMPARE(options[1].toMap()["action"].toString(),QStringLiteral("发动效果"));
+            if(!forced) QVERIFY(options[2].toMap()["decline"].toBool());
+            QVERIFY(s.answer(s.request()["serial"].toInt(),{forced?1:2}));
+            QCOMPARE(sent.last()[1].toByteArray(),wire::integer(forced?1:-1));
+        }
+    }
     // 只在显式指定隔离旧版房间时运行，不访问线上服务或用户账号。
     void legacyRoomIntegration() {
         const int port=qEnvironmentVariableIntValue("YGO_TEST_PORT");

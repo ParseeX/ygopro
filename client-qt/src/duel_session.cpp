@@ -7,6 +7,23 @@
 namespace ygo::quick {
 using wire::Reader;
 using wire::Error;
+namespace {
+// 原版 strings.conf 使用 %ls。按顺序替换字符串占位符，不把卡名当成格式串。
+QString formatQuestion(const QString& pattern, const QStringList& values) {
+    QString result; int at=0;
+    for(const auto& value:values) {
+        const int next=pattern.indexOf(QStringLiteral("%ls"),at);
+        if(next<0) break;
+        result+=pattern.mid(at,next-at)+value; at=next+3;
+    }
+    return result+pattern.mid(at);
+}
+int locationString(int location,int sequence) {
+    if(location==8) return sequence<5?1003:sequence==5?1008:1009;
+    for(int i=0;i<8;++i) if(location==(1<<i)) return 1000+i;
+    return 0;
+}
+}
 DuelSession::DuelSession(QObject* parent):QObject(parent) {
     timeout_.setSingleShot(true); timeout_.setInterval(10000);
     socket_.setReadBufferSize(131074);
@@ -30,6 +47,12 @@ DuelSession::DuelSession(QObject* parent):QObject(parent) {
         if(error_.isEmpty()) status_=QStringLiteral("连接已断开");
         emit changed();
     });
+}
+DuelSession::~DuelSession() {
+    // socket_ 最后析构；先停掉回调，避免断线信号访问已析构的 request_ 等成员。
+    timeout_.stop();
+    QObject::disconnect(&socket_,nullptr,this,nullptr);
+    socket_.abort();
 }
 bool DuelSession::join(const QString& address,int port,const QString& nickname,const QString& password,bool spectate,int version) {
     if(active_) return false;
@@ -209,10 +232,17 @@ bool DuelSession::prompt(const QByteArray& body) {
         if(msg==11&&r.u8()) options.append(option(QStringLiteral("整理手牌"),wire::integer(8)));
         publishRequest(QStringLiteral("请选择操作"),options);
     } else if(msg==12||msg==13) {
-        quint32 code=0,d;
-        if(msg==12) {code=r.u32();r.skip(4);}
+        quint32 code=0,d;int location=0,sequence=0;
+        if(msg==12) {code=r.u32();r.u8();location=r.u8();sequence=r.u8();r.u8();}
         d=r.u32(); options.append(option(QStringLiteral("是"),wire::integer(1)));options.append(option(QStringLiteral("否"),wire::integer(0)));
-        publishRequest((code?name(code)+"\n":"")+(d?desc(d):QStringLiteral("是否发动效果？")),options);
+        QString title;
+        if(msg==13) title=desc(d);
+        else if(d==0 || d==221) {
+            const int locationId=locationString(location,sequence);
+            title=formatQuestion(desc(d?d:200),{locationId?desc(locationId):QStringLiteral("未知区域"),name(code)});
+            if(d==221) title+="\n"+desc(223);
+        } else title=formatQuestion(desc(d),{name(code)});
+        publishRequest(title,options);
     } else if(msg==14||msg==143) {
         int n=r.u8(); for(int i=0;i<n;++i) {auto d=r.u32();options.append(option(msg==14?desc(d):QString::number(d),wire::integer(i)));}
         publishRequest(msg==14?QStringLiteral("选择效果或选项"):QStringLiteral("选择数值"),options);
@@ -221,10 +251,16 @@ bool DuelSession::prompt(const QByteArray& body) {
         for(int i=0;i<n;++i) {auto code=r.u32();int p=r.u8(),l=r.u8(),s=r.u8();int sub=r.u8(); options.append(located(option(code?name(code):QStringLiteral("未公开卡片"),QByteArray(1,char(i)),code),p,l,s,sub));}
         publishRequest(QStringLiteral("选择 %1–%2 张卡").arg(min).arg(max),options,min,max,cancel,"cards");
     } else if(msg==16) {
-        int n=r.u8();r.u8();r.skip(8);bool forced=false;
-        for(int i=0;i<n;++i) {r.u8();forced|=r.u8()!=0;auto code=r.u32();int p=r.u8(),l=r.u8(),s=r.u8(),sub=r.u8();auto d=r.u32();options.append(located(option(QStringLiteral("发动 · ")+name(code),wire::integer(i),code,d),p,l,s,sub));}
-        if(!forced) options.append(option(QStringLiteral("不连锁"),wire::integer(-1)));
-        publishRequest(QStringLiteral("选择连锁响应"),options);
+        int n=r.u8(),specount=r.u8();r.skip(8);bool forced=false;
+        for(int i=0;i<n;++i) {
+            int flag=r.u8();forced|=r.u8()!=0;auto code=r.u32();int p=r.u8(),l=r.u8(),s=r.u8(),sub=r.u8();auto d=r.u32();
+            auto item=located(option(QStringLiteral("发动 · ")+name(code),wire::integer(i),code,d),p,l,s,sub);
+            item.insert("action",flag&2?QStringLiteral("重置"):flag&1?QStringLiteral("适用效果"):QStringLiteral("发动效果"));
+            options.append(item);
+        }
+        if(!forced) {auto decline=option(QStringLiteral("不连锁"),wire::integer(-1));decline.insert("decline",true);options.append(decline);}
+        publishRequest(forced?QStringLiteral("请选择必须发动的效果"):n==0?QStringLiteral("此时没有可以发动的效果，是否要确认场上的情况？")
+            :specount==0x7f?desc(222)+"\n"+desc(223):QStringLiteral("是否要进行连锁？"),options);
     } else if(msg==18||msg==24) {
         int count=r.u8();auto allowed=~r.u32();
         for(int bit=0;bit<32;++bit) if(allowed&(quint32(1)<<bit)) {

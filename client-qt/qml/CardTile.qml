@@ -12,6 +12,8 @@ AbstractButton {
     readonly property bool artworkReady: artwork.status === Image.Ready
     readonly property bool emptySlot: cardData.empty === true
     readonly property bool concealed: cardData.kind === "hidden"
+    readonly property bool setOnField: cardData.faceDown === true
+        && (cardData.location === undefined || cardData.location === 4 || cardData.location === 8)
     readonly property color cardColor: {
         switch (cardData.kind) {
         case "spell": return "#4da99b"
@@ -31,10 +33,10 @@ AbstractButton {
     onHoveredChanged: if(hovered && cardData.instance && !emptySlot) client.hoverCard(cardData.instance)
     focusPolicy: Qt.StrongFocus
     Accessible.name: cardData.name || "空卡位"
-    Accessible.description: concealed ? "身份未公开" : (cardData.faceDown ? "盖放，身份已知" : "")
+    Accessible.description: concealed ? "身份未公开" : (setOnField ? "盖放，身份已知" : "")
     ToolTip.visible: hovered && !emptySlot
     ToolTip.delay: 450
-    ToolTip.text: (cardData.name || "") + (cardData.faceDown && !concealed ? " · 盖放" : "")
+    ToolTip.text: (cardData.name || "") + (setOnField && !concealed ? " · 盖放" : "")
     background: Rectangle {
         radius: 2
         color: tile.emptySlot ? "#151e29" : (tile.concealed ? "#202c3a" : "#283240")
@@ -44,7 +46,7 @@ AbstractButton {
     }
     contentItem: Item {
         clip: true
-        opacity: tile.cardData.faceDown && !tile.concealed ? 0.6 : 1
+        opacity: tile.setOnField && !tile.concealed ? 0.6 : 1
         Rectangle {
             visible: !tile.emptySlot && !tile.concealed && !tile.artworkReady
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 4 }
@@ -104,7 +106,7 @@ AbstractButton {
         Text { anchors.centerIn: parent; text: "✓"; color: "#122720"; font.pixelSize: 13 }
     }
     Rectangle {
-        visible: tile.cardData.faceDown === true && !tile.concealed
+        visible: tile.setOnField && !tile.concealed
         anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 3 }
         width: 34; height: 15; radius: 3; color: "#c01a2533"
         Text { anchors.centerIn: parent; text: "盖放"; color: "#e2ebf4"; font.pixelSize: 9 }

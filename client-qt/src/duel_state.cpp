@@ -53,12 +53,13 @@ void DuelState::insert(int p, int l, int s, int sub, DuelCard c) {
         } else z.insert(s,c);
     }
 }
-QVariantMap DuelState::present(const DuelCard& c) {
+QVariantMap DuelState::present(const DuelCard& c, int location) {
     auto v = c.values;
     v.insert("instance", c.id); v.insert("code", c.code);
     v.insert("empty", !c.id); v.insert("known", c.code != 0 || !c.id);
-    v.insert("faceDown", bool(c.position & 0xA));
-    v.insert("defensePosition", bool(c.position & 0xC));
+    v.insert("location", location);
+    v.insert("faceDown", location != 1 && location != 2 && bool(c.position & 0xA));
+    v.insert("defensePosition", location == 4 && bool(c.position & 0xC));
     v.insert("overlayCount", c.overlays.size());
     return v;
 }
@@ -71,12 +72,12 @@ QVariantMap DuelState::scene() const {
             QVariantList cards;
             const auto& z = zone(p,f.second);
             const int count = f.second == 4 ? 5 : f.second == 8 ? 5 : int(z.size());
-            for(int i = 0; i < count; ++i) cards.append(present(i < z.size() ? z[i] : DuelCard{}));
+            for(int i = 0; i < count; ++i) cards.append(present(i < z.size() ? z[i] : DuelCard{},f.second));
             result.insert((relative ? "opponent" : "own") + f.first,cards);
         }
         QVariantList special;
         const auto& spells = zone(p,8);
-        for(int s = 5; s < 8; ++s) special.append(present(s < spells.size() ? spells[s] : DuelCard{}));
+        for(int s = 5; s < 8; ++s) special.append(present(s < spells.size() ? spells[s] : DuelCard{},8));
         result.insert(relative ? "opponentSpecialSpells" : "ownSpecialSpells", special);
     }
     QVariantList extra;
@@ -84,8 +85,10 @@ QVariantMap DuelState::scene() const {
     const auto& opponent = zone(perspectivePlayer ^ 1,4);
     for(int i = 0; i < 2; ++i) {
         DuelCard c = own.size() > i+5 ? own[i+5] : DuelCard{};
-        if(!c.id && opponent.size() > 6-i) c = opponent[6-i];
-        extra.append(present(c));
+        const bool isOpponent=!c.id && opponent.size()>6-i && opponent[6-i].id;
+        if(isOpponent) c = opponent[6-i];
+        auto card=present(c,4);card.insert("relativePlayer",isOpponent?1:0);
+        extra.append(card);
     }
     result.insert("extraMonsters",extra);
     return result;
@@ -98,9 +101,9 @@ QVariantMap DuelState::info() const {
             {"turn",turn},{"turnPlayer",turnPlayer ^ perspectivePlayer},{"phase",phase},{"phaseName",phases.value(phase)},{"chains",chainCount}};
 }
 QVariantMap DuelState::card(int id) const {
-    for(const auto& z : zones_) for(const auto& c : z) {
-        if(c.id == id) return present(c);
-        for(const auto& o : c.overlays) if(o.id == id) return present(o);
+    for(auto z=zones_.cbegin();z!=zones_.cend();++z) for(const auto& c : z.value()) {
+        if(c.id == id) return present(c,z.key()%256);
+        for(const auto& o : c.overlays) if(o.id == id) return present(o,128);
     }
     return {};
 }

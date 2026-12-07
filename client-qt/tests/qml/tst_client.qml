@@ -59,6 +59,76 @@ Item {
             ui.height = 760
             waitForRendering(ui.contentItem)
         }
+        function test_chainQuestionReturnsToBoard() {
+            const board = createTemporaryObject(boardFixture, ui.contentItem)
+            const fallback = createTemporaryObject(responseComponent, ui.contentItem,
+                {session: testSession, autoOpen: Qt.binding(() => !board.control.handlesRequest)})
+            testSession.request = {serial: 80, message: 16, min: 1, max: 1, options: [
+                {index: 0, instance: 11, location: 2, relativePlayer: 0, sequence: 0, action: "发动效果"},
+                {index: 1, instance: 11, location: 2, relativePlayer: 0, sequence: 0, action: "发动效果", description: "第二个效果"},
+                {index: 2, label: "不连锁", decline: true}
+            ]}
+            waitForRendering(board)
+            verify(board.control.handlesRequest, "连锁不应进入通用选项列表")
+            verify(!fallback.visible)
+            const question = findChild(board.control, "chainQuestion")
+            verify(question !== null)
+            tryCompare(question, "opened", true)
+            mouseClick(findChild(question.contentItem, "chainYes"))
+            tryCompare(question, "opened", false)
+            compare(testSession.answeredSerial, -1, "点是只是回到场地，不能发送发动响应")
+            const card = findChild(board, "card-11")
+            mouseClick(card)
+            tryCompare(board.control.menu, "opened", true)
+            compare(board.control.menuOptions.length, 2)
+            mouseClick(findChild(board.control.menu.contentItem, "cardAction-1"))
+            compare(testSession.answeredSerial, 80)
+            compare(testSession.answeredChoices, [1])
+        }
+        function test_fieldRotationRespectsZone() {
+            const board = createTemporaryObject(boardFixture, ui.contentItem)
+            let scene = Object.assign({}, client.scene)
+            for(const zone of ["ownMonsters", "opponentMonsters", "ownSpells", "opponentSpells"])
+                scene[zone] = scene[zone].map(c => Object.assign({}, c, {defensePosition: true}))
+            board.field.scene = scene
+            waitForRendering(board)
+            for(const zone of ["ownMonsters", "opponentMonsters", "ownSpells", "opponentSpells"]) {
+                const opponent = zone.indexOf("opponent") === 0
+                const expected = (opponent ? 180 : 0) - (zone.indexOf("Monsters") >= 0 ? 90 : 0)
+                for(const c of scene[zone]) if(c.instance && !c.empty)
+                    compare(findChild(board.field, "card-" + c.instance).rotation, expected, zone)
+            }
+        }
+        function test_chainDeclineForcedAndReplacement() {
+            const board = createTemporaryObject(boardFixture, ui.contentItem)
+            const card = findChild(board, "card-11")
+            const choices = [{index: 0, instance: 11, location: 2, relativePlayer: 0, sequence: 0, action: "发动效果"}]
+            testSession.request = {serial: 81, message: 16, min: 1, max: 1,
+                options: choices.concat([{index: 1, decline: true, label: "不连锁"}])}
+            const question = findChild(board.control, "chainQuestion")
+            tryCompare(question, "opened", true)
+            mouseClick(findChild(question.contentItem, "chainYes"))
+            tryCompare(question, "opened", false)
+            mouseClick(board, 50, 520, Qt.RightButton)
+            tryCompare(question, "opened", true)
+            compare(testSession.answeredSerial, -1, "右键回到询问不能直接放弃连锁")
+            mouseClick(findChild(question.contentItem, "chainNo"))
+            compare(testSession.answeredChoices, [1])
+            testSession.request = {serial: 82, message: 16, min: 1, max: 1, options: choices}
+            waitForRendering(board)
+            verify(!question.visible, "必须发动的效果不应提供否选项")
+            verify(board.control.selectable(11))
+            mouseClick(board, 50, 520, Qt.RightButton)
+            compare(testSession.answeredSerial, 81)
+            mouseClick(card)
+            tryCompare(board.control.menu, "opened", true)
+            testSession.request = {serial: 83, message: 16, min: 1, max: 1,
+                options: choices.concat([{index: 1, decline: true}])}
+            tryCompare(question, "opened", true)
+            verify(!board.control.menu.visible)
+            verify(!board.control.selectable(11))
+            compare(testSession.answeredSerial, 81)
+        }
         function test_boardCardMenuAndSameNameInstances() {
             const board = createTemporaryObject(boardFixture, ui.contentItem)
             const fallback = createTemporaryObject(responseComponent, ui.contentItem,

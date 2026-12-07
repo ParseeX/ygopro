@@ -74,7 +74,8 @@ Item {
                                     height: 116; width: height * 177 / 254
                                     visible: !cardData.empty
                                     cardData: modelData
-                                    rotation: (zoneRow.modelData.opponent ? 180 : 0) + (modelData.defensePosition ? 90 : 0)
+                                    rotation: ((zoneRow.modelData.opponent || (zoneRow.modelData.extra && modelData.relativePlayer === 1)) ? 180 : 0)
+                                        - (zoneRow.modelData.location === 4 && modelData.defensePosition ? 90 : 0)
                                     compact: true
                                     chosen: !!field.interaction && field.interaction.chosen(modelData.instance)
                                     selectable: !!field.interaction && field.interaction.selectable(modelData.instance)

@@ -262,14 +262,21 @@ ApplicationWindow {
                     Label {
                         visible: client.liveMode && duelInteraction.handlesRequest
                         text: duelInteraction.commandRequest ? "点击卡片选择操作，或点击额外卡组。"
+                            : duelInteraction.chainRequest ? (duelInteraction.chainChoosing
+                                ? (duelInteraction.declineOption ? "点击高亮卡片选择效果；右键返回连锁询问。" : "点击高亮卡片选择必须发动的效果。") : "请选择是否连锁。")
                             : duelInteraction.placeRequest ? "点击高亮区域放置卡片。" : "点击高亮卡片选择 · 已选 " + duelInteraction.selected.length
                         wrapMode: Text.Wrap; Layout.fillWidth: true; color: "#8ee4cd"; font.pixelSize: 12
                     }
                     RowLayout {
-                        visible: client.liveMode && duelInteraction.handlesRequest && !duelInteraction.commandRequest
+                        visible: client.liveMode && (duelInteraction.cardRequest || duelInteraction.placeRequest)
                         ActionButton { text: "确认"; enabled: duelInteraction.canConfirm; onClicked: duelInteraction.confirm() }
                         ActionButton { text: window.session.request.cancelLabel || "取消"; visible: window.session.request.cancelable === true; onClicked: window.session.cancelRequest(window.session.request.serial) }
                         ActionButton { text: "卡图选卡"; visible: duelInteraction.cardRequest; onClicked: duelInteraction.showChoices() }
+                    }
+                    RowLayout {
+                        visible: client.liveMode && duelInteraction.chainChoosing
+                        ActionButton { text: "返回询问"; visible: !!duelInteraction.declineOption; onClicked: duelInteraction.askChain() }
+                        ActionButton { text: "卡图选卡"; visible: duelInteraction.chainOptions.some(o => !duelInteraction.onBoard(o)); onClicked: duelInteraction.showChoices() }
                     }
                     ActionButton { visible: client.liveMode && window.session.request.serial !== undefined && !duelInteraction.handlesRequest; text: "处理当前操作"; primary: true; onClicked: responseDialog.open() }
                     RowLayout {
