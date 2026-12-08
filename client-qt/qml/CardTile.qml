@@ -34,7 +34,7 @@ AbstractButton {
     enabled: !emptySlot
     hoverEnabled: true
     onHoveredChanged: if(hovered && cardData.instance && !emptySlot) client.hoverCard(cardData.instance)
-    focusPolicy: Qt.StrongFocus
+    focusPolicy: Qt.NoFocus
     Accessible.name: cardData.name || "空卡位"
     Accessible.description: concealed ? "身份未公开" : (setOnField ? "盖放，身份已知" : "")
     ToolTip.visible: hovered && !emptySlot && ToolTip.text.trim().length > 0
@@ -47,8 +47,8 @@ AbstractButton {
     background: Rectangle {
         radius: 2
         color: tile.emptySlot ? "#151e29" : (tile.concealed ? "#202c3a" : "#283240")
-        border.width: tile.chosen || tile.activeFocus || tile.selectable ? 2 : 1
-        border.color: tile.chosen || tile.activeFocus ? "#71dfc7"
+        border.width: tile.chosen ? 4 : tile.selectable ? 3 : 1
+        border.color: tile.chosen ? "#71dfc7"
                     : tile.selectable && !tile.activatable ? "#ffff00" : tile.hovered ? "#8b9db1" : tile.edgeColor
     }
     contentItem: Item {
@@ -106,11 +106,11 @@ AbstractButton {
         }
     }
     Rectangle {
-        visible: tile.chosen
-        anchors { right: parent.right; top: parent.top; margins: -3 }
-        width: 20; height: 20; radius: 10
-        color: "#71dfc7"
-        Text { anchors.centerIn: parent; text: "✓"; color: "#122720"; font.pixelSize: 13 }
+        objectName: "cardSelectionOutline"
+        anchors.fill: parent; color: "transparent"; radius: 2
+        visible: tile.chosen || (tile.selectable && !tile.activatable)
+        border.width: tile.chosen ? 4 : 3
+        border.color: tile.chosen ? "#71dfc7" : "#ffff00"
     }
     Loader {
         objectName: "cardActivityLoader"

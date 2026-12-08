@@ -21,6 +21,31 @@ QByteArray room(int type) {return wire::packet(0x12,QByteArray(20,'\0'))+wire::p
 class NetworkTest:public QObject {
     Q_OBJECT
 private slots:
+    void materialCompletionKeepsOptionalExtraMaterials() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(0));QTRY_VERIFY(s.joined());
+        struct Case {int target;QList<quint32> values;QVariantList selected;bool valid,complete;};
+        const Case cases[]={
+            {8,{4,4,3},{0},false,false},
+            {8,{4,4,3},{0,1},true,true},
+            {8,{8,4,4},{0},true,true},
+            {8,{quint32(8<<16)|4,2,2},{0},true,false},
+            {8,{quint32(8<<16)|4,2,2},{0,1,2},true,true}
+        };
+        for(const auto& c:cases) {
+            QByteArray b=QByteArray::fromHex("170000");wire::u32(b,c.target);
+            for(int v:{1,int(c.values.size()),0,int(c.values.size())})wire::u8(b,v);
+            for(int i=0;i<c.values.size();++i) {wire::u32(b,89631139);for(int v:{0,4,i})wire::u8(b,v);wire::u32(b,c.values[i]);}
+            const int previous=s.request()["serial"].toInt();peer->write(wire::packet(1,b));
+            QTRY_VERIFY(s.request()["serial"].toInt()!=previous);
+            const int serial=s.request()["serial"].toInt();
+            QCOMPARE(s.sumSelectionValid(serial,c.selected),c.valid);
+            QCOMPARE(s.materialSelectionComplete(serial,c.selected),c.complete);
+            QVERIFY(!s.materialSelectionComplete(serial-1,c.selected));
+        }
+    }
     void effectHighlightFollowsChainAndMovedInstance() {
         DuelState s;s.apply(start());
         s.apply(move(0,0,0,0,4,0,1,89631139));s.apply(move(1,0,0,1,4,2,1,46986414));
@@ -524,6 +549,10 @@ private slots:
         QByteArray tribute=QByteArray::fromHex("140001020202");
         for(int value:{1,2}) {wire::u32(tribute,89631139);tribute+=QByteArray::fromHex("000400");wire::u8(tribute,value);}
         peer->write(wire::packet(1,tribute));QTRY_VERIFY(!s.request().isEmpty());
+        QVERIFY(!s.tributeSelectionValid(s.request()["serial"].toInt(),{0}));
+        QVERIFY(s.tributeSelectionValid(s.request()["serial"].toInt(),{1}));
+        QVERIFY(!s.materialSelectionComplete(s.request()["serial"].toInt(),{1}));
+        QVERIFY(s.materialSelectionComplete(s.request()["serial"].toInt(),{0,1}));
         QVERIFY(!s.answer(s.request()["serial"].toInt(),{0}));QCOMPARE(sent.size(),0);
         QVERIFY(s.answer(s.request()["serial"].toInt(),{1}));QCOMPARE(sent.last()[1].toByteArray(),QByteArray::fromHex("0101"));
         QByteArray sort=QByteArray::fromHex("190003");

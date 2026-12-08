@@ -27,6 +27,7 @@ Item {
     readonly property var utilityOptions: commandRequest ? options.filter(o => !o.location && o.phase === undefined) : []
     readonly property bool canConfirm: (cardRequest || placeRequest) && request.message !== 26 && selected.length >= request.min && selected.length <= request.max
         && (request.message !== 23 || session.sumSelectionValid(request.serial, selected))
+        && (request.message !== 20 || session.tributeSelectionValid(request.serial, selected))
     property var selected: []
     property var menuOptions: []
     property int menuSerial: -1
@@ -66,7 +67,11 @@ Item {
         if(at >= 0) next.splice(at, 1)
         else if(next.length < request.max) next.push(index)
         selected = next
-        if(next.length === request.max && request.message !== 20 && request.message !== 23) confirm()
+        if(at<0) {
+            if(request.message === 20 || request.message === 23) {
+                if(session.materialSelectionComplete(request.serial,next)) confirm()
+            } else if(next.length === request.max || (request.message === 15 && next.length === options.length)) confirm()
+        }
     }
     function confirm() { if(canConfirm) session.answer(request.serial, selected) }
     function activatePlace(relativePlayer, location, sequence) {
@@ -144,6 +149,10 @@ Item {
         cardMenu.close()
         cardGallery.close()
         galleryOptions = []
+        if(request.message === 26 && request.finishable && !options.some(o => !o.alreadySelected)) {
+            session.cancelRequest(request.serial)
+            return
+        }
         if(chainRequest) {
             if(declineOption) askChain()
             else if(chainOptions.some(o => !onBoard(o) && o.location !== 1 && o.location !== 64)) showChoices()

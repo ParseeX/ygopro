@@ -429,6 +429,7 @@ bool DuelSession::prompt(const QByteArray& body) {
         }
         publishRequest(QStringLiteral("调整选择，完成后点击结束选择"),options,options.isEmpty()?0:1,1,finish||cancel,"cards");
         request_.insert("cancelLabel",finish?QStringLiteral("结束选择"):QStringLiteral("取消选择"));
+        request_.insert("finishable",finish);
         emit requestChanged();
     } else if(msg==140||msg==141) {
         int n=r.u8();auto mask=r.u32();
@@ -473,6 +474,66 @@ bool DuelSession::sumSelectionValid(int serial,const QVariantList& choices) cons
     // 超过目标模式同 core：足够且不能多选一张无必要的素材。
     return request_["sumMode"].toInt()==0?totals.contains(target):maximum>=target && minimum-smallest<target;
 }
+bool DuelSession::tributeSelectionValid(int serial,const QVariantList& choices) const {
+    if(requestMessage_!=20 || request_.isEmpty() || serial!=serial_
+        || choices.size()<request_["min"].toInt() || choices.size()>request_["max"].toInt()) return false;
+    QSet<int> totals{0},used;const auto options=request_["options"].toList();
+    const int low=request_["tributeMin"].toInt(),high=request_["tributeMax"].toInt();
+    for(const auto& choice:choices) {
+        bool ok=false;const int index=choice.toInt(&ok);
+        if(!ok || index<0 || index>=options.size() || used.contains(index)) return false;
+        used.insert(index);QSet<int> next;const int value=options[index].toMap()["tribute"].toInt();
+        for(int total:totals) {if(total+1<=high) next.insert(total+1);if(value>0 && total+value<=high) next.insert(total+value);}
+        totals=next;
+    }
+    for(int total:totals) if(total>=low && total<=high) return true;
+    return false;
+}
+bool DuelSession::materialSelectionComplete(int serial,const QVariantList& choices) const {
+    const bool tribute=requestMessage_==20;
+    if(!(tribute?tributeSelectionValid(serial,choices):sumSelectionValid(serial,choices))) return false;
+    const int remaining=request_["max"].toInt()-int(choices.size());
+    if(remaining<=0) return true;
+    const auto options=request_["options"].toList();QSet<int> used;
+    for(const auto& choice:choices) used.insert(choice.toInt());
+    if(!tribute && request_["sumMode"].toInt()!=0) {
+        // 已经满足“至少”时，再加卡只会提高最低贡献；检查是否仍有合法追加。
+        for(int i=0;i<options.size();++i) if(!used.contains(i)) {
+            auto next=choices;next.append(i);if(sumSelectionValid(serial,next)) return false;
+        }
+        return true;
+    }
+    const qint64 low=tribute?request_["tributeMin"].toLongLong():request_["sumTarget"].toLongLong();
+    const qint64 high=tribute?request_["tributeMax"].toLongLong():low;
+    const auto values=[tribute](const QVariant& card) {
+        const auto data=card.toMap();const quint32 value=data["sumValue"].toUInt();
+        return tribute?QVector<qint64>{1,data["tribute"].toInt()}
+            :QVector<qint64>{value&0x80000000u?value&0x7fffffffu:value&0xffffu,value&0x80000000u?0u:value>>16};
+    };
+    auto cards=tribute?QVariantList{}:request_["requiredCards"].toList();
+    for(const auto& choice:choices) cards.append(options[choice.toInt()]);
+    QSet<qint64> totals{0};
+    for(const auto& card:cards) {
+        QSet<qint64> next;
+        for(qint64 total:totals) for(qint64 value:values(card)) if(value>0 && total+value<=high) next.insert(total+value);
+        totals=next;
+    }
+    // 保留至少追加一张卡的状态；不能只试加一张，双数值素材可能需再加两张才满足合计。
+    QMap<qint64,int> extensions;
+    for(int i=0;i<options.size();++i) if(!used.contains(i)) {
+        auto next=extensions;
+        const auto add=[&](qint64 total,int count) {
+            if(total<=high && count<=remaining && (!next.contains(total)||count<next[total])) next[total]=count;
+        };
+        for(qint64 value:values(options[i])) if(value>0) {
+            for(qint64 total:totals) add(total+value,1);
+            for(auto it=extensions.cbegin();it!=extensions.cend();++it) add(it.key()+value,it.value()+1);
+        }
+        extensions=next;
+        for(auto it=extensions.cbegin();it!=extensions.cend();++it) if(it.key()>=low) return false;
+    }
+    return true;
+}
 bool DuelSession::answer(int serial,const QVariantList& choices) {
     if(!active_||request_.isEmpty()||serial!=serial_) return false;
     const int min=request_.value("min").toInt(),max=request_.value("max").toInt();
@@ -491,15 +552,7 @@ bool DuelSession::answer(int serial,const QVariantList& choices) {
         used.insert(index);response+=responses_[index];
     }
     if(mode=="tribute") {
-        QSet<int> totals{0};const auto options=request_["options"].toList();
-        const int low=request_["tributeMin"].toInt(),high=request_["tributeMax"].toInt();
-        for(const auto& c:choices) {
-            QSet<int> next;int value=options[c.toInt()].toMap()["tribute"].toInt();
-            for(int total:totals) {if(total+1<=high) next.insert(total+1);if(value&&total+value<=high)next.insert(total+value);}
-            totals=next;
-        }
-        bool valid=false;for(int total:totals) valid|=total>=low&&total<=high;
-        if(!valid) {error_=QStringLiteral("选择的解放数量不符合要求");emit changed();return false;}
+        if(!tributeSelectionValid(serial,choices)) {error_=QStringLiteral("选择的解放数量不符合要求");emit changed();return false;}
     } else if(mode=="sort") {
         response=QByteArray(responses_.size(),'\0');
         for(int rank=0;rank<choices.size();++rank) response[choices[rank].toInt()]=char(rank);

@@ -372,8 +372,8 @@ Item {
             verify(candidate.activatable,"确认是否连锁之前就应显示可发动提示")
             const glow=findChild(candidate,"cardActivityLoader")
             tryVerify(()=>glow.item!==null)
-            const progress=glow.item.progress
-            wait(120);verify(glow.item.progress!==progress,"可发动边框应持续流动")
+            const breath=glow.item.breath
+            wait(120);verify(glow.item.breath!==breath,"可发动四角应缓慢明暗呼吸")
             board.control.activateCard(11,candidate)
             verify(!board.control.menu.opened,"亮起候选卡不应绕过是否连锁的确认")
             mouseClick(findChild(question.contentItem, "chainYes"))
@@ -431,6 +431,32 @@ Item {
             tryCompare(board.control.menu, "visible", false)
             verify(board.control.selectable(11),"新的连锁询问也应提前显示候选卡")
             compare(testSession.answeredSerial, 81)
+        }
+        function test_clickDoesNotLeaveFalseSelectionFrame() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const card=findChild(board,"card-11")
+            mouseClick(card)
+            compare(card.chosen,false)
+            mouseClick(board,40,40)
+            verify(!card.activeFocus)
+            compare(card.background.border.color,card.edgeColor)
+            compare(card.background.border.width,1)
+        }
+        function test_iterativeMaterialsCanUnselectAndFinishAutomatically() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            testSession.request={serial:101,message:26,min:1,max:1,finishable:true,cancelable:true,options:[
+                {index:0,instance:11,location:2,alreadySelected:true},
+                {index:1,instance:12,location:2,alreadySelected:false}]}
+            waitForRendering(board)
+            compare(testSession.answeredSerial,-1)
+            const selected=findChild(board,"card-11")
+            verify(selected.chosen);compare(selected.background.border.width,4)
+            mouseClick(selected)
+            compare(testSession.answeredChoices,[0],"点击已选素材应发回撤选，而非忽略")
+            testSession.request={serial:102,message:26,min:1,max:1,finishable:true,cancelable:true,options:[
+                {index:0,instance:12,location:2,alreadySelected:true}]}
+            tryCompare(testSession,"answeredSerial",102)
+            compare(testSession.answeredChoices,[],"服务端允许结束且没有可追加素材时自动结束")
         }
         function test_boardCardMenuAndSameNameInstances() {
             const board = createTemporaryObject(boardFixture, ui.contentItem)
@@ -793,8 +819,10 @@ Item {
             mouseClick(sendTip)
             tryCompare(testDriver,"sentChats",["你好，测试发送","/tip"])
             compare(chatInput.text,"保留草稿")
+            ui.requestActivate()
+            tryCompare(ui,"active",true)
             chatInput.forceActiveFocus()
-            verify(chatInput.activeFocus)
+            tryCompare(chatInput,"activeFocus",true)
             testDriver.pressReturn(chatInput)
             tryCompare(testDriver,"sentChats",["你好，测试发送","/tip","保留草稿"])
             compare(chatInput.text,"")
@@ -815,10 +843,14 @@ Item {
             mouseClick(item("card-"+candidates[0].instance))
             compare(control.selected.length,1)
             verify(!control.canConfirm)
+            const picked=item("card-"+candidates[0].instance)
+            compare(picked.chosen,true)
+            mouseClick(picked)
+            compare(control.selected.length,0)
+            compare(picked.chosen,false)
+            verify(!picked.activeFocus,"撤选后不能残留焦点框")
+            mouseClick(picked)
             mouseClick(item("card-"+candidates[1].instance))
-            compare(control.selected.length,2)
-            verify(control.canConfirm)
-            control.confirm()
             tryVerify(() => client.session.request.serial===undefined)
             verify(client.session.active)
             testDriver.showChainActivity()
@@ -831,7 +863,13 @@ Item {
             const availableId=client.scene.ownHand[0].instance
             const available=item("card-"+availableId)
             verify(available.activatable)
-            verify(findChild(available,"cardActivityLoader").item!==null)
+            const availableGlow=findChild(available,"cardActivityLoader").item
+            verify(availableGlow!==null)
+            const progress=sourceGlow.item.progress, availableProgress=availableGlow.progress, breath=availableGlow.breath
+            wait(120)
+            verify(sourceGlow.item.progress!==progress,"正在发动使用绕边流光")
+            compare(availableGlow.progress,availableProgress,"可发动标记不应再绕边移动")
+            verify(availableGlow.breath!==breath,"可发动使用四角呼吸")
             testDriver.finishChainActivity()
             // 状态刷新会重建卡片委托，检查当前实例对应的新控件。
             tryVerify(()=>{const card=findChild(ui.contentItem,"card-"+sourceId);return card && card.effectActive===false})

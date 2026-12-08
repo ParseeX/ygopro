@@ -36,6 +36,8 @@ public:
     Q_INVOKABLE bool sendChat(const QString& message);
     Q_INVOKABLE bool answer(int serial, const QVariantList& choices);
     Q_INVOKABLE bool sumSelectionValid(int serial, const QVariantList& choices) const;
+    Q_INVOKABLE bool tributeSelectionValid(int serial, const QVariantList& choices) const;
+    Q_INVOKABLE bool materialSelectionComplete(int serial, const QVariantList& choices) const;
     Q_INVOKABLE void cancelRequest(int serial);
     int chainMode() const { return chainMode_; }
     void setChainMode(int mode);
