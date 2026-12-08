@@ -632,6 +632,41 @@ Item {
             compare(testSession.answeredSerial, 60)
             compare(testSession.answeredChoices, [1])
         }
+        function test_graveSelectionAutomaticallyShowsCandidates() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            testSession.request={serial:901,message:15,title:"请选择要特殊召唤的卡片",min:1,max:1,mode:"cards",
+                options:[{index:0,instance:700,code:89631139,relativePlayer:0,location:16,label:"候选一"},
+                         {index:1,instance:701,code:46986414,relativePlayer:0,location:16,label:"候选二"}]}
+            tryCompare(board.control.gallery,"opened",true,1000)
+            compare(board.control.galleryOptions.length,2)
+            mouseClick(findChild(board.control.gallery.contentItem,"galleryCard-1"))
+            compare(testSession.answeredSerial,901)
+            compare(testSession.answeredChoices,[1])
+        }
+        function test_selectionGalleryLocations_data() {
+            const cases=[]
+            for(const message of [15,26]) for(const location of [1,16,32,64,132])
+                cases.push({tag:message+"-"+location,message:message,location:location,expected:true})
+            for(const location of [2,4,8])cases.push({tag:"field-"+location,message:15,location:location,expected:false})
+            cases.push({tag:"sum-grave",message:23,location:16,expected:true})
+            cases.push({tag:"idle-grave",message:11,location:16,expected:false})
+            return cases
+        }
+        function test_selectionGalleryLocations(data) {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            testSession.request={serial:902,message:data.message,min:1,max:1,mode:"cards",
+                options:[{index:0,instance:700,code:89631139,relativePlayer:0,location:data.location,sequence:0},
+                         {index:1,instance:42,code:46986414,relativePlayer:0,location:4,sequence:1}]}
+            if(data.expected) {
+                tryCompare(board.control.gallery,"opened",true)
+                compare(board.control.galleryOptions.length,2,"混合区域时也应列出全部候选")
+                verify(findChild(board.control.gallery.contentItem,"galleryCard-0")!==null)
+                verify(findChild(board.control.gallery.contentItem,"galleryCard-1")!==null)
+            } else {
+                wait(50)
+                compare(board.control.gallery.visible,false,"普通指令和场上选卡保留原交互")
+            }
+        }
         function test_boardPlacementAndExtraDeckGallery() {
             const board = createTemporaryObject(boardFixture, ui.contentItem)
             testSession.request = {serial: 61, message: 18, mode: "places", min: 1, max: 1, options: [
@@ -973,8 +1008,8 @@ Item {
             testDriver.sendFixtureMessage("0f0000010101a3a9570500400000")
             tryVerify(()=>client.session.request.message===15)
             wait(100)
-            verify(!item("duelInteraction").gallery.visible,"侧栏已有额外候选时不应自动遮挡场地")
-            mouseClick(findChild(ownExtra,"card-"+extraId))
+            tryCompare(item("duelInteraction").gallery,"opened",true)
+            mouseClick(findChild(item("duelInteraction").gallery.contentItem,"galleryCard-0"))
             tryVerify(()=>client.session.request.serial===undefined)
             testDriver.showIdleCommand()
             tryVerify(() => client.session.request.message===11)

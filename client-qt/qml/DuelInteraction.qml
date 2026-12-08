@@ -22,7 +22,7 @@ Item {
         && !options.some(o => o.location === 4 && o.sequence >= 5 && options.some(other =>
             other.location === 4 && other.relativePlayer !== o.relativePlayer && other.sequence === 11 - o.sequence))
     readonly property bool handlesRequest: commandRequest || chainRequest || cardRequest || placeRequest
-    readonly property bool needsGallery: cardRequest && (request.message === 25 || options.some(o => !onBoard(o)))
+    readonly property bool needsGallery: cardRequest && selectionNeedsGallery()
     readonly property var phaseOptions: commandRequest ? options.filter(o => o.phase !== undefined) : []
     readonly property var utilityOptions: commandRequest ? options.filter(o => !o.location && o.phase === undefined) : []
     readonly property var operationOptions: (commandRequest || chainRequest) ? options.filter(o=>o.operationEffect) : []
@@ -36,6 +36,22 @@ Item {
     property int gallerySerial: -1
     readonly property alias menu: cardMenu
     readonly property alias gallery: cardGallery
+
+    function selectionNeedsGallery() {
+        if(request.message === 25) return true
+        // 侧栏能直接点击，不代表选卡请求可以省略原版的候选面板。
+        // SELECT_CARD / UNSELECT 的 0xf1 包括卡组、墓地、除外、额外和叠放素材。
+        if(request.message === 15 || request.message === 26) {
+            if(options.some(o => (o.location & 0xf1) !== 0 || !onBoard(o))) return true
+            for(const player of [0,1]) {
+                const hand = client.scene[player === 0 ? "ownHand" : "opponentHand"] || []
+                if(hand.length >= 10 && options.filter(o => o.location === 2 && o.relativePlayer === player).length > 1) return true
+            }
+            return false
+        }
+        if(request.message === 23) return options.some(o => (o.location & 0xe) === 0 || !onBoard(o))
+        return options.some(o => !onBoard(o))
+    }
 
     function onBoard(option) {
         return !!option.instance && (option.location === 2 || option.location === 4
