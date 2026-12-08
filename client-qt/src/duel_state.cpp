@@ -98,7 +98,7 @@ QVariantMap DuelState::info() const {
         {8,QStringLiteral("战斗开始")},{16,QStringLiteral("战斗阶段")},{32,QStringLiteral("伤害步骤")},{64,QStringLiteral("伤害计算")},
         {128,QStringLiteral("战斗结束")},{256,QStringLiteral("主要阶段 2")},{512,QStringLiteral("结束阶段")}};
     return {{"started",started},{"ownLP",lp[perspectivePlayer]},{"opponentLP",lp[perspectivePlayer^1]},
-            {"turn",turn},{"turnPlayer",turnPlayer ^ perspectivePlayer},{"phase",phase},{"phaseName",phases.value(phase)},{"chains",chainCount},
+            {"turn",turn},{"turnPlayer",turnPlayer ^ perspectivePlayer},{"firstPlayer",perspectivePlayer},{"phase",phase},{"phaseName",phases.value(phase)},{"chains",chainCount},
             {"finished",winner>=0},{"winner",winner>=0 && winner<2?winner ^ perspectivePlayer:winner},{"winReason",winReason}};
 }
 QVariantMap DuelState::card(int id) const {

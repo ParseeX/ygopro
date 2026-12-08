@@ -21,6 +21,28 @@ QByteArray room(int type) {return wire::packet(0x12,QByteArray(20,'\0'))+wire::p
 class NetworkTest:public QObject {
     Q_OBJECT
 private slots:
+    void visualEventsKeepHiddenDrawsPrivate() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester","",false));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        QSignalSpy animations(&s,&DuelSession::animationRequested);
+        peer->write(room(0)+wire::packet(1,start())+wire::packet(1,draw(1,0))+wire::packet(1,draw(0,89631139)));
+        QTRY_COMPARE(animations.size(),2);
+        QCOMPARE(animations[0][0].toMap()["card"].toMap()["code"].toUInt(),0u);
+        QVERIFY(!animations[0][0].toMap()["card"].toMap()["known"].toBool());
+        QCOMPARE(animations[1][0].toMap()["from"].toMap()["location"].toInt(),1);
+        QCOMPARE(animations[1][0].toMap()["to"].toMap()["location"].toInt(),2);
+        const auto instance=animations[1][0].toMap()["card"].toMap()["instance"].toInt();
+        peer->write(wire::packet(1,move(0,2,0,0,16,0,1,89631139)));
+        QTRY_COMPARE(animations.size(),3);
+        QCOMPARE(animations[2][0].toMap()["card"].toMap()["instance"].toInt(),instance);
+        QCOMPARE(animations[2][0].toMap()["to"].toMap()["location"].toInt(),16);
+        QCOMPARE(s.state().scene()["ownGrave"].toList().size(),1);
+        QCOMPARE(s.state().info()["firstPlayer"].toInt(),0);
+        peer->write(wire::packet(1,QByteArray::fromHex("290400")));
+        QTRY_COMPARE(animations.size(),4);
+        QCOMPARE(animations[3][0].toMap()["kind"].toString(),QStringLiteral("banner"));
+    }
     void turnOrderDoesNotSwapDisplayedNames() {
         for(int seat:{0,1,7}) {
             QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;

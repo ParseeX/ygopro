@@ -11,11 +11,14 @@ Dialog {
     property var selected: []
     property int requestSerial: -1
     readonly property bool effectQuestion: request.message === 12 || request.message === 13
+    readonly property bool immediateChoice: request.min === 1 && request.max === 1
+        && request.mode !== "tribute" && request.mode !== "sort"
     title: effectQuestion ? "效果确认" : (request.title || "等待操作")
     modal: false
     closePolicy: Popup.NoAutoClose
     width: effectQuestion ? 440 : 590
-    height: effectQuestion ? Math.min(400, effectText.implicitHeight + 150) : 470
+    height: effectQuestion ? Math.min(400, effectText.implicitHeight + 150)
+        : immediateChoice ? Math.min(470, Math.max(220, (request.options || []).length * 64 + 120)) : 470
     function syncRequest() {
         selected = []
         requestSerial = request.serial === undefined ? -1 : request.serial
@@ -44,7 +47,7 @@ Dialog {
                 }
             }
         }
-        Label { visible: !dialog.effectQuestion; text: "已选 " + dialog.selected.length + " / " + (dialog.request.max || 1); color: "#83d8c1" }
+        Label { visible: !dialog.effectQuestion && !dialog.immediateChoice; text: "已选 " + dialog.selected.length + " / " + (dialog.request.max || 1); color: "#83d8c1" }
         ListView {
             id: choices
             visible: !dialog.effectQuestion
@@ -68,6 +71,11 @@ Dialog {
                     wrapMode: Text.Wrap; font.pixelSize: 14
                 }
                 onClicked: {
+                    if(dialog.requestSerial !== dialog.request.serial) return
+                    if(dialog.immediateChoice) {
+                        dialog.session.answer(dialog.requestSerial, [index])
+                        return
+                    }
                     let values = dialog.selected.slice()
                     const at = values.indexOf(index)
                     if(at >= 0) values.splice(at, 1)
@@ -83,6 +91,7 @@ Dialog {
             visible: !dialog.effectQuestion
             Button {
                 objectName: "sendResponseButton"
+                visible: !dialog.immediateChoice
                 text: "确认"
                 enabled: dialog.selected.length >= (dialog.request.min || 0) && dialog.selected.length <= (dialog.request.max || 1)
                 onClicked: dialog.session.answer(dialog.requestSerial, dialog.selected)

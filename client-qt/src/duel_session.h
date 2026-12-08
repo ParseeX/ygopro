@@ -57,6 +57,7 @@ signals:
     void stateChanged();
     void requestChanged();
     void packetSent(quint8 opcode, const QByteArray& payload);
+    void animationRequested(const QVariantMap& event);
 private:
     void receive();
     void handle(quint8 opcode, const QByteArray& body);
@@ -71,6 +72,7 @@ private:
     QString name(quint32 code) const;
     QString desc(quint32 code) const;
     void updateEvent(const QByteArray& message);
+    QVariantList visualEvents(const QByteArray& message, const DuelState& before) const;
     QTcpSocket socket_;
     QTimer timeout_;
     QByteArray incoming_;

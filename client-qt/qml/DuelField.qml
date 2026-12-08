@@ -7,6 +7,26 @@ Item {
     property var interaction: null
     property int phase: 0
     property bool live: false
+    property var movingInstances: []
+    function pointFor(location, target) {
+        const p = location.player, l = location.location & 0x7f, s = location.sequence
+        let x, y
+        if(l === 4) {
+            x = s >= 5 ? 308 + (p === 0 ? s - 5 : 6 - s) * 256 : 180 + (p === 0 ? s : 4 - s) * 128
+            y = s >= 5 ? 328 : p === 0 ? 472 : 184
+        } else if(l === 8 && s < 5) { x = 180 + (p === 0 ? s : 4 - s) * 128; y = p === 0 ? 616 : 40 }
+        else if(l === 8 && s === 5) { x = p === 0 ? 38 : 858; y = p === 0 ? 472 : 184 }
+        else if(l === 1) { x = p === 0 ? 858 : 38; y = p === 0 ? 616 : 40 }
+        else if(l === 64) { x = p === 0 ? 38 : 858; y = p === 0 ? 616 : 40 }
+        else if(l === 16) { x = p === 0 ? 858 : 38; y = p === 0 ? 472 : 184 }
+        else if(l === 32) { x = p === 0 ? 858 : 38; y = 328 }
+        else return null
+        const point = plane.mapToItem(target, x + (l === 4 || (l === 8 && s < 5) ? 64 : 52), y + 64)
+        const edge = plane.mapToItem(target, x + 80, y + 64), left = plane.mapToItem(target, x, y + 64)
+        const w = Math.abs(edge.x - left.x)
+        return {x: point.x - w / 2, y: point.y - w * 254 / 354, width: w,
+            rotation: (p === 1 ? 180 : 0) - (l === 4 && (location.position & 12) ? 90 : 0)}
+    }
     function phaseLabel(value) { return ({1:"DP",2:"SP",4:"M1",8:"BP",16:"BP",32:"BP",64:"BP",128:"BP",256:"M2",512:"EP"})[value] || "" }
     signal cardActivated(int instance, var anchor)
     function placeIndex(p, l, s) { return interaction ? interaction.placeOption(p, l, s) : -1 }
@@ -75,7 +95,7 @@ Item {
                                 CardTile {
                                     anchors.centerIn: parent
                                     height: 116; width: height * 177 / 254
-                                    visible: !cardData.empty
+                                    visible: !cardData.empty && field.movingInstances.indexOf(cardData.instance) < 0
                                     cardData: modelData
                                     rotation: ((zoneRow.modelData.opponent || (zoneRow.modelData.extra && modelData.relativePlayer === 1)) ? 180 : 0)
                                         - (zoneRow.modelData.location === 4 && modelData.defensePosition ? 90 : 0)
@@ -90,6 +110,7 @@ Item {
                                     onClicked: field.interaction.activatePlace(parent.placePlayer, zoneRow.modelData.location, parent.placeSequence)
                                 }
                                 CardStatus {
+                                    visible: field.movingInstances.indexOf(modelData.instance) < 0
                                     anchors.fill: parent; cardData: modelData; monsterZone: zoneRow.modelData.location === 4
                                     opponent: zoneRow.modelData.opponent === true || (zoneRow.modelData.extra === true && modelData.relativePlayer === 1)
                                     pendulumSide: index === 0 ? 0 : index === 4 ? 1 : -1
@@ -97,14 +118,6 @@ Item {
                             }
                         }
                     }
-                }
-                Label {
-                    objectName: "currentPhase"
-                    visible: field.live && field.phase > 0
-                    x: 180; y: 369; width: 100; height: 43
-                    text: field.phaseLabel(field.phase); horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                    font.pixelSize: 22; color: "#ffffff"
-                    background: Rectangle { color: "#bb233447"; border.color: "#7893a8" }
                 }
                 Repeater {
                     model: field.interaction ? field.interaction.phaseOptions : []
@@ -124,16 +137,17 @@ Item {
                         {x: 858, y: 40, name: "额外", back: true, player: 1, location: 64, count: (field.scene.opponentExtra || []).length},
                         {x: 38, y: 616, name: "额外", back: true, player: 0, location: 64, count: (field.scene.ownExtra || []).length},
                         {x: 858, y: 616, name: "卡组", back: true, player: 0, location: 1, count: (field.scene.ownDeck || []).length},
-                        {x: 38, y: 184, name: "墓地", count: (field.scene.opponentGrave || []).length},
-                        {x: 38, y: 328, name: "除外", count: (field.scene.opponentBanished || []).length},
-                        {x: 858, y: 328, name: "除外", count: (field.scene.ownBanished || []).length},
-                        {x: 858, y: 472, name: "墓地", count: (field.scene.ownGrave || []).length}
+                        {x: 38, y: 184, name: "墓地", player: 1, location: 16, cards: field.scene.opponentGrave || []},
+                        {x: 38, y: 328, name: "除外", player: 1, location: 32, cards: field.scene.opponentBanished || []},
+                        {x: 858, y: 328, name: "除外", player: 0, location: 32, cards: field.scene.ownBanished || []},
+                        {x: 858, y: 472, name: "墓地", player: 0, location: 16, cards: field.scene.ownGrave || []}
                     ]
                     delegate: Rectangle {
                         required property var modelData
                         x: modelData.x; y: modelData.y
                         width: 104; height: 128
-                        objectName: modelData.back ? "pile-" + modelData.player + "-" + modelData.location : "zoneCount"
+                        objectName: "pile-" + modelData.player + "-" + modelData.location
+                        readonly property var topCard: modelData.cards && modelData.cards.length ? modelData.cards[modelData.cards.length - 1] : ({empty: true})
                         readonly property bool actionable: !!field.interaction && field.interaction.zoneSelectable(modelData.player, modelData.location)
                         color: "#65142230"; border.color: actionable ? "#8ee4cd" : "#50687c"; border.width: actionable ? 2.5 : 1.5
                         MouseArea { anchors.fill: parent; enabled: parent.actionable; onClicked: field.interaction.activateZone(modelData.player, modelData.location) }
@@ -144,12 +158,20 @@ Item {
                             source: client.assets.cover || ""
                             fillMode: Image.PreserveAspectFit; mipmap: true
                         }
+                        CardTile {
+                            anchors.centerIn: parent
+                            height: 113; width: height * 177 / 254
+                            cardData: parent.topCard; visible: !cardData.empty && field.movingInstances.indexOf(cardData.instance) < 0
+                            rotation: modelData.player === 1 ? 180 : 0
+                            compact: true
+                            onClicked: field.cardActivated(cardData.instance, this)
+                        }
                         Rectangle {
                             anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 7 }
                             width: 82; height: 25; radius: 3; color: "#d0111e2b"
                             Text {
                                 anchors.centerIn: parent
-                                text: modelData.name + (modelData.count !== undefined ? "  " + modelData.count : "")
+                                text: modelData.name + "  " + (modelData.cards ? modelData.cards.length : modelData.count || 0)
                                 color: "#c3d1dc"; font.pixelSize: 14
                             }
                         }
@@ -176,7 +198,7 @@ Item {
                         CardTile {
                             anchors.centerIn: parent; height: 116; width: height * 177 / 254
                             cardData: modelData.cards.length ? modelData.cards[0] : ({empty: true})
-                            visible: !cardData.empty; compact: true
+                            visible: !cardData.empty && field.movingInstances.indexOf(cardData.instance) < 0; compact: true
                             rotation: modelData.opponent ? 180 : 0
                             chosen: !!field.interaction && field.interaction.chosen(cardData.instance)
                             selectable: !!field.interaction && field.interaction.selectable(cardData.instance)

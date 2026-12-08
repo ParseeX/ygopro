@@ -79,6 +79,12 @@ private slots:
         QVERIFY(!c.detail().contains("counterText"));
         QVERIFY(!c.detail().contains("changesText"));
         QVERIFY(!c.detail().contains("stats"));
+        QByteArray graveMove(1,char(50));wire::u32(graveMove,89631139);
+        graveMove+=QByteArray::fromHex("0004000100100001");wire::u32(graveMove,0);
+        peer->write(wire::packet(1,graveMove));
+        QTRY_COMPARE(c.scene()["ownGrave"].toList().size(),1);
+        QCOMPARE(c.scene()["ownGrave"].toList()[0].toMap()["name"].toString(),QStringLiteral("青眼白龙"));
+        QVERIFY(c.scene()["ownMonsters"].toList()[0].toMap()["empty"].toBool());
     }
     void selectionBoundsAndInstances() {
         SelectionSession s;

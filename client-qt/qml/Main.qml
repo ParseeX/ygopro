@@ -84,7 +84,7 @@ ApplicationWindow {
             Layout.fillHeight: true
             spacing: 14
             ColumnLayout {
-                Layout.preferredWidth: Math.max(166, Math.min(252, window.width * 0.145))
+                Layout.preferredWidth: Math.max(230, Math.min(500, window.width * 0.21))
                 Layout.minimumWidth: Layout.preferredWidth
                 Layout.maximumWidth: Layout.preferredWidth
                 Layout.fillHeight: true
@@ -94,6 +94,7 @@ ApplicationWindow {
                     Layout.fillWidth: true; Layout.fillHeight: true
                     title: "对方墓地"; subtitle: "公开区域"
                     cards: window.scene.opponentGrave || []
+                    movingInstances: duelAnimations.movingInstances
                     interaction: duelInteraction
                     onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
                 }
@@ -102,6 +103,7 @@ ApplicationWindow {
                     Layout.fillWidth: true; Layout.fillHeight: true
                     title: "对方除外"; subtitle: "里侧卡片保留背面"
                     cards: window.scene.opponentBanished || []
+                    movingInstances: duelAnimations.movingInstances
                     interaction: duelInteraction
                     onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
                 }
@@ -124,27 +126,17 @@ ApplicationWindow {
                     anchors.fill: parent
                     anchors.margins: 12
                     spacing: 4
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Label { text: window.session.info.opponentName || "对方"; color: "#d3dce5"; font.weight: Font.DemiBold }
-                        Label { text: client.liveMode ? "LP " + window.session.info.opponentLP : "LP —"; color: "#e6b5ad"; font.pixelSize: 20 }
-                        Item { Layout.fillWidth: true }
-                        Label { text: client.liveMode ? "回合 " + window.session.info.turn + " · " + window.session.info.phaseName + " · 连锁 " + window.session.info.chains : "本地示例场面"; color: "#a0b4c7"; font.pixelSize: 11 }
-                    }
-                    RowLayout {
-                        visible: client.liveMode
-                        Layout.fillWidth: true
-                        TimingControls { id: timingControls; enabled: window.session.inDuel && !window.session.observer }
-                        Label { Layout.fillWidth: true; text: window.session.eventText; elide: Text.ElideRight; color: "#d7e5f1"; font.pixelSize: 12 }
-                    }
                     FieldRow {
+                        id: opponentHand
                         Layout.fillWidth: true; Layout.preferredHeight: Math.min(70, window.height * 0.065)
                         label: "手牌"; cards: window.scene.opponentHand || []
                         reverseCards: true
+                        movingInstances: duelAnimations.movingInstances
                         interaction: duelInteraction
                         onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
                     }
                     DuelField {
+                        id: duelField
                         objectName: "duelField"
                         Layout.fillWidth: true; Layout.fillHeight: true
                         Layout.minimumHeight: 180
@@ -152,21 +144,23 @@ ApplicationWindow {
                         interaction: duelInteraction
                         phase: window.session.info.phase || 0
                         live: client.liveMode
+                        movingInstances: duelAnimations.movingInstances
                         onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
                     }
                     FieldRow {
+                        id: ownHand
                         objectName: "ownHandRow"
                         Layout.fillWidth: true; Layout.preferredHeight: Math.min(164, window.height * 0.13)
                         label: "手牌"; cards: window.scene.ownHand || []
                         selectedInstances: client.selectedInstances
                         selectionActive: client.selecting
                         interaction: duelInteraction
+                        movingInstances: duelAnimations.movingInstances
                         onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
                     }
                     RowLayout {
                         Layout.fillWidth: true
-                        Label { text: window.session.info.ownName || "我方"; color: "#d3dce5"; font.weight: Font.DemiBold }
-                        Label { text: client.liveMode ? "LP " + window.session.info.ownLP : "LP —"; color: "#8cdcc6"; font.pixelSize: 20 }
+                        visible: duelInteraction.utilityOptions.length > 0
                         Item { Layout.fillWidth: true }
                         Repeater {
                             model: duelInteraction.utilityOptions
@@ -177,12 +171,11 @@ ApplicationWindow {
                                 onClicked: duelInteraction.send(modelData.index, window.session.request.serial)
                             }
                         }
-                        Label { text: "手牌 " + (window.scene.ownHand || []).length; color: "#a0b4c7"; font.pixelSize: 11 }
                     }
                 }
             }
             ColumnLayout {
-                Layout.preferredWidth: Math.max(166, Math.min(252, window.width * 0.145))
+                Layout.preferredWidth: Math.max(230, Math.min(500, window.width * 0.21))
                 Layout.minimumWidth: Layout.preferredWidth
                 Layout.maximumWidth: Layout.preferredWidth
                 Layout.fillHeight: true
@@ -192,6 +185,7 @@ ApplicationWindow {
                     Layout.fillWidth: true; Layout.fillHeight: true
                     title: "我方除外"; subtitle: "除外区域"
                     cards: window.scene.ownBanished || []
+                    movingInstances: duelAnimations.movingInstances
                     interaction: duelInteraction
                     onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
                 }
@@ -200,6 +194,7 @@ ApplicationWindow {
                     Layout.fillWidth: true; Layout.fillHeight: true
                     title: "我方墓地"; subtitle: "公开区域"
                     cards: window.scene.ownGrave || []
+                    movingInstances: duelAnimations.movingInstances
                     interaction: duelInteraction
                     onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
                 }
@@ -209,7 +204,7 @@ ApplicationWindow {
         Rectangle {
             objectName: "cardInformationPanel"
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.max(164, Math.min(196, window.height * 0.21))
+            Layout.preferredHeight: 254
             color: "#1a2533"
             radius: 10
             border.color: "#314054"
@@ -258,26 +253,23 @@ ApplicationWindow {
                 }
                 Rectangle { Layout.fillHeight: true; width: 1; color: "#344458" }
                 ColumnLayout {
-                    Layout.preferredWidth: 252; Layout.fillHeight: true
-                    spacing: 10
-                    Label { text: client.liveMode ? window.session.status : client.selecting ? "选择手牌  ·  " + client.selectedCount + " / 2" : "选卡交互"; color: "#71dfc7"; font.weight: Font.DemiBold }
+                    objectName: "duelInformationPanel"
+                    Layout.preferredWidth: 310; Layout.minimumWidth: 310; Layout.maximumWidth: 310; Layout.fillHeight: true
+                    spacing: 5
+                    DuelStatusPanel { Layout.fillWidth: true; info: window.session.info; live: client.liveMode }
+                    TimingControls { visible: client.liveMode; enabled: window.session.inDuel && !window.session.observer }
+                    Label { visible: !client.liveMode; text: client.liveMode ? window.session.status : client.selecting ? "选择手牌  ·  " + client.selectedCount + " / 2" : "选卡交互"; color: "#71dfc7"; font.weight: Font.DemiBold }
                     Label {
                         Layout.fillWidth: true
-                        text: client.liveMode ? (window.session.error || window.session.request.title || "等待服务器消息") : client.feedback
+                        text: client.liveMode ? (window.session.error || window.session.request.title || window.session.eventText || "等待服务器消息") : client.feedback
+                        maximumLineCount: 2; elide: Text.ElideRight
                         wrapMode: Text.Wrap
                         color: "#b7c8d9"
                         font.pixelSize: 12
                     }
                     Item { Layout.fillHeight: true }
-                    Label {
-                        visible: client.liveMode && duelInteraction.handlesRequest
-                        text: duelInteraction.commandRequest ? "点击卡片选择操作，或点击额外卡组。"
-                            : duelInteraction.chainRequest ? (duelInteraction.chainChoosing
-                                ? (duelInteraction.declineOption ? "点击高亮卡片选择效果；右键返回连锁询问。" : "点击高亮卡片选择必须发动的效果。") : "请选择是否连锁。")
-                            : duelInteraction.placeRequest ? "点击高亮区域放置卡片。" : "点击高亮卡片选择 · 已选 " + duelInteraction.selected.length
-                        wrapMode: Text.Wrap; Layout.fillWidth: true; color: "#8ee4cd"; font.pixelSize: 12
-                    }
                     RowLayout {
+                        objectName: "cardResponseActions"
                         visible: client.liveMode && (duelInteraction.cardRequest || duelInteraction.placeRequest)
                         ActionButton { text: "确认"; enabled: duelInteraction.canConfirm; onClicked: duelInteraction.confirm() }
                         ActionButton { text: window.session.request.cancelLabel || "取消"; visible: window.session.request.cancelable === true; onClicked: window.session.cancelRequest(window.session.request.serial) }
@@ -322,6 +314,18 @@ ApplicationWindow {
         }
     }
 
+    DuelAnimations {
+        id: duelAnimations; objectName: "duelAnimations"
+        anchors.fill: parent; z: 50
+        locate: location => location.location === 2
+            ? (location.player === 0 ? ownHand : opponentHand).pointFor(location.sequence, duelAnimations)
+            : duelField.pointFor(location, duelAnimations)
+        Connections {
+            target: window.session
+            function onAnimationRequested(event) { duelAnimations.play(event) }
+            function onChanged() { if(!window.session.active) duelAnimations.clear() }
+        }
+    }
     ConnectionDialog { id: connectionDialog; anchors.centerIn: parent }
     DuelInteraction { id: duelInteraction; objectName: "duelInteraction"; anchors.fill: parent; z: 100 }
     TapHandler { acceptedButtons: Qt.RightButton; onTapped: duelInteraction.cancelOrFinish() }

@@ -8,6 +8,7 @@
 #include <QTemporaryDir>
 #include <QImage>
 #include <QDir>
+#include <QTcpServer>
 
 class UiSetup : public QObject {
     Q_OBJECT
@@ -46,10 +47,46 @@ public slots:
     }
     void qmlEngineAvailable(QQmlEngine* engine) {
         engine->rootContext()->setContextProperty("client", &controller_);
+        engine->rootContext()->setContextProperty("testDriver", this);
+        engine->rootContext()->setContextProperty("captureDirectory", qEnvironmentVariable("YGO_TEST_CAPTURE_DIR"));
+    }
+    void startLiveFixture() {
+        using namespace ygo::quick;
+        if(!server_.listen(QHostAddress::LocalHost,0)) qFatal("Cannot start loopback UI fixture");
+        connect(&server_,&QTcpServer::newConnection,this,[this] {
+            auto peer=server_.nextPendingConnection();
+            QByteArray messages=wire::packet(0x12,QByteArray(20,'\0'))+wire::packet(0x13,QByteArray(1,'\0'));
+            auto own=wire::utf16(QStringLiteral("我方测试玩家"),20);own.append(char(0));
+            auto opponent=wire::utf16(QStringLiteral("对方测试玩家"),20);opponent.append(char(1));
+            messages+=wire::packet(0x20,own)+wire::packet(0x20,opponent)+wire::packet(0x15,{});
+            QByteArray start=QByteArray::fromHex("040005");wire::u32(start,7500);wire::u32(start,6200);
+            for(int v:{40,15,40,15})wire::u16(start,v);
+            messages+=wire::packet(1,start);
+            for(int p:{0,1}) {
+                QByteArray draw;wire::u8(draw,90);wire::u8(draw,p);wire::u8(draw,5);
+                for(int i=0;i<5;++i)wire::u32(draw,p?0:89631139);
+                messages+=wire::packet(1,draw);
+            }
+            const auto move=[](int p,int location,int sequence,quint32 code) {
+                QByteArray b(1,char(50));wire::u32(b,code);
+                for(int value:{p,0,0,0,p,location,sequence,1})wire::u8(b,value);wire::u32(b,0);
+                return wire::packet(1,b);
+            };
+            messages+=move(0,4,1,89631139)+move(1,4,2,46986414);
+            for(int p:{0,1}) for(int i=0;i<6;++i) messages+=move(p,16,i,i%2?14558127:10045474);
+            messages+=move(0,32,0,83764718)+move(1,32,0,53129443);
+            messages+=wire::packet(1,QByteArray::fromHex("2800"))+wire::packet(1,QByteArray::fromHex("290400"));
+            QByteArray selection=QByteArray::fromHex("0f0001010202");
+            for(int s=0;s<2;++s) {wire::u32(selection,89631139);for(int value:{0,2,s,0})wire::u8(selection,value);}
+            messages+=wire::packet(1,selection);
+            peer->write(messages);
+        });
+        if(!controller_.duelSession().join("127.0.0.1",server_.serverPort(),"fixture","",false)) qFatal("Cannot join UI fixture");
     }
 private:
     QTemporaryDir directory_;
     ygo::quick::ClientController controller_;
+    QTcpServer server_;
 };
 
 QUICK_TEST_MAIN_WITH_SETUP(quick_client_ui, UiSetup)

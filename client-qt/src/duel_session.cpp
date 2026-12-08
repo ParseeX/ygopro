@@ -184,9 +184,11 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
         const int msg=quint8(body[0]);
         if(msg==1) { if(lastPrompt_.isEmpty()) throw Error("无法恢复服务器重试请求"); prompt(lastPrompt_); log(QStringLiteral("服务器拒绝了上次响应，请重新选择")); }
         else if(!prompt(body)) {
+            const auto before=state_;
             try {state_.apply(body);} catch(const Error& e) {throw Error(QString("决斗消息 %1：%2").arg(msg).arg(QString::fromUtf8(e.what())).toUtf8().constData());}
             updateEvent(body);
             emit stateChanged();
+            for(const auto& event:visualEvents(body,before)) emit animationRequested(event.toMap());
         }
         break;
     }
@@ -201,6 +203,39 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
 }
 QString DuelSession::name(quint32 code) const {return cardName?cardName(code):QString::number(code);}
 QString DuelSession::desc(quint32 code) const {return description?description(code):QStringLiteral("选项 %1").arg(code);}
+QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState& before) const {
+    Reader r(message);const int msg=r.u8();QVariantList events;
+    const auto location=[this](int p,int l,int s,int pos) {
+        return QVariantMap{{"player",p^state_.perspectivePlayer},{"location",l},{"sequence",s},{"position",pos}};
+    };
+    // 动画只使用已校验场面中的卡号；不直接把网络负载的卡号交给界面。
+    const auto cardAt=[](const DuelState& state,int p,int l,int s,int pos) {
+        return l?state.card(state.instanceAt(p,l,s,(l&0x80)?pos:0)):QVariantMap{};
+    };
+    if(msg==50) {
+        r.u32();int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();
+        int np=r.u8(),nl=r.u8(),ns=r.u8(),npos=r.u8();
+        if(l && nl) events.append(QVariantMap{{"kind","move"},{"from",location(p,l,s,pos)},{"to",location(np,nl,ns,npos)},
+            {"card",cardAt(state_,np,nl,ns,npos)},{"fromCard",cardAt(before,p,l,s,pos)}});
+    } else if(msg==90) {
+        int p=r.u8(),count=r.u8();const bool own=p==state_.perspectivePlayer;
+        const int first=before.scene().value(own?"ownHand":"opponentHand").toList().size();
+        for(int i=0;i<count;++i) events.append(QVariantMap{{"kind","move"},{"from",location(p,1,0,8)},{"to",location(p,2,first+i,1)},
+            {"card",cardAt(state_,p,2,first+i,0)},{"fromCard",QVariantMap{{"code",0},{"known",false}}}});
+    } else if(msg==53) {
+        r.u32();int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8(),npos=r.u8();
+        events.append(QVariantMap{{"kind","position"},{"from",location(p,l,s,pos)},{"to",location(p,l,s,npos)},
+            {"card",cardAt(state_,p,l,s,npos)},{"fromCard",cardAt(before,p,l,s,pos)}});
+    } else if(msg==41 || msg==40) {
+        const auto info=state_.info();
+        events.append(QVariantMap{{"kind","banner"},{"text",msg==41?info.value("phaseName").toString():QStringLiteral("第 %1 回合").arg(state_.turn)}});
+    } else if(msg==110) {
+        int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();int tp=r.u8(),tl=r.u8(),ts=r.u8(),tpos=r.u8();
+        events.append(QVariantMap{{"kind","attack"},{"from",location(p,l,s,pos)},
+            {"to",tl?location(tp,tl,ts,tpos):location(p^1,2,0,0)}});
+    }
+    return events;
+}
 void DuelSession::updateEvent(const QByteArray& message) {
     Reader r(message);const int msg=r.u8();
     if(msg==4 || msg==40) {eventText_.clear();selectionHint_.clear();summoning_=false;}

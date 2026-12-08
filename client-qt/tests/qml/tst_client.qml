@@ -9,6 +9,8 @@ Item {
     Component { id: responseComponent; App.ResponseDialog {} }
     Component { id: timingComponent; App.TimingControls { session: testSession } }
     Component { id: statusComponent; App.CardStatus { width: 128; height: 128 } }
+    Component { id: zoneComponent; App.ZonePanel { width: 290; height: 350 } }
+    Component { id: animationComponent; App.DuelAnimations { width: 900; height: 600 } }
     Component {
         id: boardFixture
         Item {
@@ -61,6 +63,64 @@ Item {
             ui.width = 1100
             ui.height = 760
             waitForRendering(ui.contentItem)
+        }
+        function test_singleChoiceSubmitsImmediately_data() {
+            return [{tag: "rock-paper-scissors", message: 0, title: "选择猜拳"},
+                    {tag: "turn-order", message: 0, title: "选择先后攻"},
+                    {tag: "effect-option", message: 14, title: "选择效果"},
+                    {tag: "position", message: 19, title: "选择表示形式"},
+                    {tag: "attribute", message: 141, mode: "mask", title: "宣言属性"},
+                    {tag: "one-card", message: 15, mode: "cards", title: "选择一张卡"}]
+        }
+        function test_singleChoiceSubmitsImmediately(data) {
+            const dialog = createTemporaryObject(responseComponent, ui.contentItem, {session: testSession})
+            testSession.request = {serial: 101, message: data.message, title: data.title, min: 1, max: 1,
+                mode: data.mode || "single", options: [{label: "选项一"}, {label: "选项二"}]}
+            tryCompare(dialog, "opened", true)
+            mouseClick(findChild(dialog.contentItem, "responseOption-1"))
+            compare(testSession.answeredSerial, 101)
+            compare(testSession.answeredChoices, [1])
+        }
+        function test_gravePileShowsTopCardAfterMove() {
+            const board = createTemporaryObject(boardFixture, ui.contentItem)
+            const top = Object.assign({}, client.cardInfo(89631139), {instance: 611, known: true, location: 16})
+            board.field.scene = {ownGrave: [top], opponentGrave: [top]}
+            waitForRendering(board)
+            for(const player of [0, 1]) {
+                const pile = findChild(board.field, "pile-" + player + "-16")
+                verify(pile !== null, "场上墓地需要可见的卡堆")
+                const card = findChild(pile, "card-611")
+                verify(card !== null && card.visible, "墓地有卡时必须显示最上方卡图")
+                tryCompare(card, "artworkReady", true)
+            }
+        }
+        function test_gravePanelRefreshesFromEmpty() {
+            const panel = createTemporaryObject(zoneComponent, ui.contentItem)
+            panel.cards = []
+            waitForRendering(panel)
+            panel.cards = [Object.assign({}, client.cardInfo(89631139), {instance: 612, known: true, location: 16})]
+            waitForRendering(panel)
+            const card = findChild(panel, "card-612")
+            verify(card !== null && card.visible)
+            tryCompare(card, "artworkReady", true)
+            verify(card.width > 60 && card.height > 90)
+        }
+        function test_movementAnimationFinishesAndReleasesCard() {
+            const animation = createTemporaryObject(animationComponent, ui.contentItem,
+                {locate: function(location) { return {x: location.location === 1 ? 700 : 120, y: 250, width: 70, rotation: 0} }})
+            animation.play({kind: "move", from: {location: 1}, to: {location: 2},
+                fromCard: {code: 0, known: false}, card: {code: 89631139, instance: 613, known: true}})
+            compare(animation.activeCount, 1)
+            compare(animation.movingInstances, [613])
+            const flight = animation.flights[0]
+            const start = flight.x
+            wait(90)
+            verify(flight.x < start && flight.x > 120, "卡片应连续移动，不能瞬移")
+            tryCompare(animation, "activeCount", 0)
+            compare(animation.movingInstances, [])
+            animation.play({kind: "attack", from: {location: 1}, to: {location: 2}})
+            compare(animation.activeCount, 1)
+            tryCompare(animation, "activeCount", 0)
         }
         function test_timingButtonsIgnoreLetterKeys() {
             const controls = createTemporaryObject(timingComponent, ui.contentItem, {x: 30, y: 30, z: 300})
@@ -400,12 +460,19 @@ Item {
             const rightBottom = item("ownGravePanel")
             const hand = item("ownHandRow")
             const info = item("cardInformationPanel")
+            const duelInfo = item("duelInformationPanel")
             const lt = leftTop.mapToItem(ui.contentItem, 0, 0)
             const lb = leftBottom.mapToItem(ui.contentItem, 0, 0)
             const rt = rightTop.mapToItem(ui.contentItem, 0, 0)
             const rb = rightBottom.mapToItem(ui.contentItem, 0, 0)
             const hp = hand.mapToItem(ui.contentItem, 0, 0)
             const ip = info.mapToItem(ui.contentItem, 0, 0)
+            const dp = duelInfo.mapToItem(ui.contentItem, 0, 0)
+            verify(dp.x > ui.width / 2 && dp.y >= ip.y, "对局信息应集中在右下角")
+            const action = client.liveMode ? item("cardResponseActions") : item("beginSelectionButton")
+            const ap = action.mapToItem(info, 0, 0)
+            verify(ap.y + action.height <= info.height, "操作按钮不能溢出底部面板")
+            verify(leftTop.width >= 230 && rightTop.width >= 230, "墓地和除外区域应拓宽")
             verify(lt.y + leftTop.height <= lb.y)
             verify(rt.y + rightTop.height <= rb.y)
             verify(lt.x + leftTop.width < hp.x)
@@ -419,6 +486,29 @@ Item {
                 verify(p.x + object.width <= ui.width)
                 verify(p.y + object.height <= ui.height)
             }
+        }
+        // 最后运行真实消息驱动的布局检查，避免改变前面示例场面的测试条件。
+        function test_zLiveLayoutAndGraveRefresh() {
+            testDriver.startLiveFixture()
+            tryCompare(client.session, "inDuel", true)
+            tryVerify(() => client.scene.ownGrave.length === 6)
+            compare(client.session.error, "")
+            tryCompare(item("duelAnimations"), "activeCount", 0)
+            for(const data of test_layout_data()) {
+                test_layout(data)
+                const summary = item("duelInformationPanel")
+                const phase = item("duelPhaseSummary")
+                const phasePoint = phase.mapToItem(summary, 0, 0)
+                verify(phasePoint.y + phase.height <= summary.height)
+                verify(item("duelFirstPlayer").text.indexOf("我方测试玩家") >= 0)
+                verify(item("duelTurnSummary").text.indexOf("第 1 回合") >= 0)
+                compare(client.scene.opponentGrave.length, 6)
+                if(captureDirectory && (data.tag === "minimum" || data.tag === "standard")) {
+                    wait(750)
+                    grabImage(ui.contentItem).save(captureDirectory + "/live-" + data.tag + ".png")
+                }
+            }
+            client.session.leave()
         }
     }
 }
