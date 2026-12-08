@@ -602,7 +602,7 @@ Item {
             const handBottom=opponent.mapToItem(ui.contentItem,0,opponent.height)
             const fieldEdge=plane.mapToItem(ui.contentItem,500,10)
             const overlap=handBottom.y-fieldEdge.y
-            verify(overlap>=0 && overlap<=6,"对方手牌只搭住场地外边缘一点："+overlap)
+            verify(Math.abs(overlap)<0.5,"对方手牌下边缘应与场地上边缘重合："+overlap)
             verify(lb.y + leftBottom.height < ip.y)
             verify(rb.y + rightBottom.height < ip.y)
             for(const object of [leftTop, leftBottom, rightTop, rightBottom, info]) {

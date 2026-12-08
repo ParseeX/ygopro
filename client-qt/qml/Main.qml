@@ -138,6 +138,8 @@ ApplicationWindow {
                     FieldRow {
                         id: opponentHand; objectName: "opponentHandRow"
                         width: parent.width; height: duelStage.opponentHandSize * duelStage.sceneScale; z: 2
+                        // 对齐逻辑平面 y=10 的场地外边缘，仅移动手牌，不改变场地布局。
+                        y: (duelField.projectedHeight * 10 / 720 * duelField.depthScale(10) - 10) * duelStage.sceneScale
                         cards: window.scene.opponentHand || []
                         reverseCards: true
                         movingInstances: duelAnimations.movingInstances
