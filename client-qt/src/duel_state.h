@@ -10,6 +10,7 @@ namespace ygo::quick {
 struct DuelCard {
     int id = 0;
     quint32 code = 0;
+    bool knownSet = false; // 身份已确认且位置可连续追踪的盖卡；洗切后失效。
     int position = 8;
     bool reversed = false;
     QVariantMap values;

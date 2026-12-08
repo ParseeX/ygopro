@@ -7,6 +7,8 @@ Item {
     property var scene: ({})
     property var interaction: null
     property int phase: 0
+    property int gameNumber: 1
+    property int turn: 0
     property bool live: false
     property var movingInstances: []
     property double hintedZones: 0
@@ -53,15 +55,15 @@ Item {
         const overlay = (location.location & 128) !== 0
         const offset = overlay ? 3*((location.sub === undefined ? location.position : location.sub)+1) : 0
         const cx = x + 64 + lift.x-offset, cy = y + 64 + lift.y+offset
-        const angle = (p === 1 ? 180 : 0) - (!overlay && l === 4 && (location.position & 12) ? 90 : 0)
+        const angle = (p === 1 ? 180 : 0) - (l===32 || !overlay && l === 4 && (location.position & 12) ? 90 : 0)
         const flat = Geometry.rectangle(cx-w/2,cy-h/2,w,h,angle)
         return Geometry.pose(flat.corners.map(point => plane.mapToItem(target,point.x,point.y)),angle)
     }
     function phaseLabel(value) { return ({1:"DP",2:"SP",4:"M1",8:"BP",16:"BP",32:"BP",64:"BP",128:"BP",256:"M2",512:"EP"})[value] || "" }
     signal cardActivated(int instance, var anchor)
     function placeIndex(p, l, s) { return interaction ? interaction.placeOption(p, l, s) : -1 }
-    // 中等倾斜，保留卡桌纵深，同时避免卡面过度压扁。
-    readonly property real tiltSine: Math.cos(28 * Math.PI / 180)
+    // 用户选定 3:4:5 三角形对应角度 acos(0.8)，约 36.87°。
+    readonly property real tiltSine: 0.8
     readonly property real depthRatio: 0.07
     readonly property real perspective: 2 * depthRatio / (1 - depthRatio)
     readonly property real projectedHeight: 720 * tiltSine / (1 + depthRatio)
@@ -217,12 +219,18 @@ Item {
                     objectName: "currentPhaseIndicator"
                     visible: field.live && text.length > 0
                     x: 180 + (128 - width) / 2; y: 296 + (128 - height) / 2
-                    width: 100; height: 43
+                    width: 100; height: 68; topPadding: 24
                     text: field.phaseLabel(field.phase); font.pixelSize: 22
                     horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                     color: "#a6c5c4"
                     background: Rectangle { color: "#d020303d"; border.color: "#526a7b"; radius: 2 }
-                    Accessible.name: "当前阶段 " + text
+                    Accessible.name: "第 "+field.gameNumber+" 局，第 "+field.turn+" 回合，当前阶段 " + text
+                    Text {
+                        objectName: "currentGameTurn"
+                        anchors.top: parent.top; anchors.topMargin: 8; anchors.horizontalCenter: parent.horizontalCenter
+                        text: "G"+field.gameNumber+" · T"+field.turn
+                        font.pixelSize: 14;color: "#bdd3de"
+                    }
                 }
                 Repeater {
                     model: field.interaction ? field.interaction.phaseOptions : []
@@ -271,6 +279,7 @@ Item {
                             objectName: "cardPile-" + modelData.player + "-" + modelData.location
                             anchors.centerIn: parent
                             height: 113; width: height * 177 / 254
+                            horizontal: modelData.location===32
                             fieldCenterX: modelData.x + 64; fieldCenterY: modelData.y + 64
                             count: modelData.cards ? modelData.cards.length : modelData.count || 0
                             topCard: parent.topCard; back: (modelData.location===1 || modelData.location===64) && topCard.faceDown !== false; opponent: modelData.player === 1

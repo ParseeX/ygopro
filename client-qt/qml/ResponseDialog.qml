@@ -19,6 +19,12 @@ AnimatedDialog {
     modal: false
     onOpened: client.playUiSound(request.localOnly ? "info" : "question")
     closePolicy: Popup.NoAutoClose
+    rightClickEnabled: effectQuestion || request.cancelable === true
+    onRightClicked: {
+        if(requestSerial !== request.serial)return
+        if(effectQuestion)session.answer(requestSerial,[1])
+        else if(request.cancelable)session.cancelRequest(requestSerial)
+    }
     width: turnOrderChoice ? 420 : imageChoice ? Math.max(330, (request.options || []).length * 146 + 28) : effectQuestion ? 440 : 590
     height: turnOrderChoice ? 220 : imageChoice ? 240 : request.revealedCards && request.revealedCards.length ? 420 : effectQuestion ? Math.min(400, effectText.implicitHeight + 150)
         : immediateChoice ? Math.min(470, Math.max(220, (request.options || []).length * 64 + 120)) : 470
@@ -192,6 +198,5 @@ AnimatedDialog {
             Button { text: dialog.request.cancelLabel || "取消选择"; visible: dialog.request.cancelable || false; onClicked: dialog.session.cancelRequest(dialog.requestSerial) }
             Item { Layout.fillWidth: true }
         }
-        TapHandler { acceptedButtons: Qt.RightButton; onTapped: if(dialog.effectQuestion) dialog.session.answer(dialog.requestSerial, [1]) }
     }
 }

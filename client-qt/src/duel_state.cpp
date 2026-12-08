@@ -166,7 +166,7 @@ void DuelState::query(DuelCard& c, const QByteArray& bytes) {
     // RefreshSingle 的默认掩码含 0x100000 保留位，core 原样返回但不写字段。
     auto flags = r.u32() & ~quint32(0x100000);
     // 旧版服务端隐藏卡片时会清零整条记录，但保留原来的记录长度。
-    if(!flags) { c.code = 0; c.values.clear(); return; }
+    if(!flags) { if(!c.knownSet)c.code = 0; c.values.clear(); return; }
     if(flags & ~quint32(0xEFFFFF)) throw Error(QString("未支持的卡片查询字段 0x%1").arg(flags,0,16).toUtf8().constData());
     for(quint32 bit = 1; bit <= 0x800000; bit <<= 1) {
         if(!(flags & bit)) continue;
@@ -186,7 +186,7 @@ void DuelState::query(DuelCard& c, const QByteArray& bytes) {
             }
         } else {
             auto value = r.u32();
-            if(bit == 1) { c.code = value & 0x7fffffff; if(!value) c.values.clear(); }
+            if(bit == 1) { if(value || !c.knownSet)c.code = value & 0x7fffffff; if(!value) c.values.clear(); }
             else if(bit == 2) c.position = int(value >> 24);
             else if(bit == 8) c.values.insert("type",value);
             else if(bit == 0x10) c.values.insert("level",value);
@@ -241,6 +241,7 @@ void DuelState::parse(Reader& r) {
             if(size > 4) {
                 if(!z[seq].id) z[seq] = create();
                 query(z[seq],bytes);
+                if(l==4 || l==8)z[seq].knownSet=z[seq].code && (z[seq].position&0xA);
             }
             ++seq;
         } while(msg == 6 && r.left());
@@ -251,9 +252,9 @@ void DuelState::parse(Reader& r) {
         int p = r.u8(), l = r.u8(), s = r.u8(), pos = r.u8();
         int np = r.u8(), nl = r.u8(), ns = r.u8(), npos = r.u8(); r.u32();
         auto c = l ? remove(p,l,s,pos) : create();
-        // 自己已知的手牌盖放时，MOVE 可能先给 0，再由查询补卡号；保留同一实例的已知身份。
-        const bool knownOwnSet=code==0 && c.code && p==perspectivePlayer && np==p && l==2 && (nl==4 || nl==8) && (npos&0xA);
-        if(!knownOwnSet)c.code = code;
+        // 盖放本身不打乱同一实例的身份；双方已确认的卡都可继续追踪。
+        c.knownSet=(nl==4 || nl==8) && (npos&0xA) && (code || c.code);
+        if(code || !c.knownSet)c.code = code;
         c.position = npos;
         if(l!=nl) {clearRelations(c.id);c.values.remove("equipped");if(l&12)c.values.remove("counters");}
         if(nl) insert(np,nl,ns,npos,c);
@@ -261,7 +262,9 @@ void DuelState::parse(Reader& r) {
     }
     case 53: {
         auto code = r.u32(); int p=r.u8(),l=r.u8(),s=r.u8(); r.u8(); int pos=r.u8();
-        auto& c=at(p,l,s); c.code=code; c.position=pos; break;
+        auto& c=at(p,l,s);c.knownSet=(l==4 || l==8) && (pos&0xA) && (code || c.code);
+        if(code || !c.knownSet)c.code=code;
+        c.position=pos;break;
     }
     case 54: {
         // SET 是盖放完成通知；位置和身份已由 MOVE/QUERY 更新，不能用其中的隐藏卡号清空已知卡图。
@@ -319,7 +322,7 @@ void DuelState::parse(Reader& r) {
             const int p=r.u8(),l=r.u8(),s=r.u8();r.u8();
             if(l!=location) throw Error("盖卡洗切来源区域无效");
             auto& c=at(p,l,s);if(seen.contains(c.id)) throw Error("盖卡洗切来源重复");
-            seen.insert(c.id);ids.append(c.id);c.code=0;c.values.clear();
+            seen.insert(c.id);ids.append(c.id);c.code=0;c.knownSet=false;c.values.clear();
         }
         for(int i=0;i<count;++i) {
             const int p=r.u8(),l=r.u8(),s=r.u8();r.u8();
@@ -353,7 +356,7 @@ void DuelState::parse(Reader& r) {
     }
     case 31: {
         r.u8(); r.u8(); int count=r.u8();
-        for(int i=0;i<count;++i) { auto code=r.u32(); int p=r.u8(),l=r.u8(),s=r.u8(); if(l) at(p,l,s).code=code; }
+        for(int i=0;i<count;++i) { auto code=r.u32(); int p=r.u8(),l=r.u8(),s=r.u8(); if(l) {auto& c=at(p,l,s);c.code=code;c.knownSet=(l==4 || l==8) && (c.position&0xA) && code;} }
         break;
     }
     case 38: {

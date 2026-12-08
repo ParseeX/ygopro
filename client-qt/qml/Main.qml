@@ -252,6 +252,8 @@ ApplicationWindow {
                             scene: window.scene
                             interaction: duelInteraction
                             phase: window.session.info.phase || 0
+                            turn: window.session.info.turn || 0
+                            gameNumber: window.session.info.gameNumber || 1
                             live: client.liveMode
                             movingInstances: duelAnimations.movingInstances
                             onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
@@ -413,7 +415,7 @@ ApplicationWindow {
     }
     ConnectionDialog { id: connectionDialog; anchors.centerIn: parent }
     DuelInteraction { id: duelInteraction; objectName: "duelInteraction"; anchors.fill: parent; z: 100 }
-    TapHandler { acceptedButtons: Qt.RightButton; onTapped: duelInteraction.cancelOrFinish() }
+    MouseArea { anchors.fill: parent; z: 101; acceptedButtons: Qt.RightButton; onClicked: duelInteraction.cancelOrFinish() }
     ResponseDialog {
         autoOpen: !duelInteraction.handlesRequest
         id: responseDialog; anchors.centerIn: parent

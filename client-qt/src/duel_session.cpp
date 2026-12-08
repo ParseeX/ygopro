@@ -73,10 +73,10 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
         if(nickname.trimmed().isEmpty()) throw Error("请输入昵称");
         wire::utf16(nickname,20); wire::utf16(password,20);
     } catch(const Error& e) { error_=QString::fromUtf8(e.what()); emit changed(); return false; }
-    socket_.abort(); incoming_.clear(); state_=DuelState{}; clearRequest(); messages_.clear(); chatMessages_.clear(); lastPrompt_.clear();
+    socket_.abort(); incoming_.clear(); state_=DuelState{}; pendingOverlayMoves_.clear(); clearRequest(); messages_.clear(); chatMessages_.clear(); lastPrompt_.clear();
     presentationTimer_.stop();pendingPresentation_.clear();
     clockTimer_.stop();timeLimit_=0;timePlayer_=-1;timeLeft_[0]=timeLeft_[1]=0;
-    lifeChangeMessage_=0;
+    lifeChangeMessage_=0;gameNumber_=0;
     waiting_=false;
     eventText_.clear();selectionHint_.clear();summoning_=false;chainCode_=0;
     for(int i=0;i<4;++i) {names_[i].clear(); readiness_[i]=false;}
@@ -143,6 +143,7 @@ QVariantList DuelSession::players() const {
 }
 QVariantMap DuelSession::info() const {
     auto data=state_.info();
+    data.insert("gameNumber",gameNumber_);
     // 先后攻会交换 core 玩家编号；房间昵称仍按入房座位排列。
     // 观战 MSG_START 的 0x10/0x11 已将场面转为房间 0 号玩家的视角。
     const int ownSeat=seat_==1?1:0;
@@ -236,6 +237,7 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
             state_.cardType=cardType;
             try {state_.apply(body);} catch(const Error& e) {throw Error(QString("决斗消息 %1：%2").arg(msg).arg(QString::fromUtf8(e.what())).toUtf8().constData());}
             if(msg==4 || msg==162)lifeChangeMessage_=0;
+            if(msg==4)++gameNumber_;
             if(msg==3)waiting_=true;else if(msg==4 || msg==5)waiting_=false;
             if(msg==91 || msg==92 || msg==94 || msg==100) {lifeChangeMessage_=msg;lifeChangePlayer_=quint8(body[1]);}
             if(msg==5)timePlayer_=-1;
@@ -299,8 +301,11 @@ void DuelSession::publishNotice(const QString& title,const QVariantList& cards) 
     publishRequest(title,{option(QStringLiteral("确定"),{})});
     request_["localOnly"]=true;request_["revealedCards"]=cards;emit requestChanged();
 }
-QString DuelSession::desc(quint32 code) const {return description?description(code):QStringLiteral("选项 %1").arg(code);}
-QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState& before) const {
+QString DuelSession::desc(quint32 code) const {
+    const auto text=description?description(code):QString();
+    return text.isEmpty()?QStringLiteral("描述未收录"):text;
+}
+QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState& before) {
     Reader r(message);const int msg=r.u8();QVariantList events;
     const auto location=[this](int p,int l,int s,int pos) {
         QVariantMap result{{"player",p^state_.perspectivePlayer},{"location",l},{"sequence",s},{"position",(l&128)?0:pos}};
@@ -318,9 +323,30 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             auto source=l?location(p,l,s,pos):location(np,nl,ns,npos);
             if(l==2) source.insert("count",before.scene().value(p==state_.perspectivePlayer?"ownHand":"opponentHand").toList().size());
             const bool samePile=p==np && l==nl && (l&0x71);
-            events.append(QVariantMap{{"kind",!l?"appear":!nl?"disappear":samePile?"peek":"move"},{"from",source},{"to",nl?location(np,nl,ns,npos):source},
+            QVariantMap event{{"kind",!l?"appear":!nl?"disappear":samePile?"peek":"move"},{"from",source},{"to",nl?location(np,nl,ns,npos):source},
                 {"duration",!l||!nl?333:167},{"card",nl?cardAt(state_,np,nl,ns,npos):cardAt(before,p,l,s,pos)},
-                {"fromCard",l?cardAt(before,p,l,s,pos):cardAt(state_,np,nl,ns,npos)}});
+                {"fromCard",l?cardAt(before,p,l,s,pos):cardAt(state_,np,nl,ns,npos)}};
+            const int instance=event.value("card").toMap().value("instance").toInt();
+            if((nl&128) && (nl&127)!=4) {
+                // core 先把素材挂到仍在额外的超量怪兽上；等目标场格确定再播放，不能先飞去额外。
+                event["kind"]="overlayHold";event["to"]=source;event["duration"]=0;
+                event["hostInstance"]=state_.instanceAt(np,nl&127,ns);
+                pendingOverlayMoves_[instance]=event;
+            } else if(pendingOverlayMoves_.contains(instance)) {
+                const auto pending=pendingOverlayMoves_.take(instance);
+                event["from"]=pending.value("from");event["fromCard"]=pending.value("fromCard");
+            }
+            events.append(event);
+            if(nl==4) {
+                for(const auto& value:cardAt(state_,np,nl,ns,npos).value("overlayCards").toList()) {
+                    const auto card=value.toMap();const int id=card.value("instance").toInt();
+                    if(!pendingOverlayMoves_.contains(id))continue;
+                    const auto pending=pendingOverlayMoves_.take(id);
+                    auto host=events[0].toMap();host["delay"]=220;events[0]=host;
+                    events.append(QVariantMap{{"kind","move"},{"from",pending.value("from")},{"to",state_.locationOf(id)},
+                        {"fromCard",pending.value("fromCard")},{"card",card},{"duration",167}});
+                }
+            }
             // 移动超量怪兽时，素材必须从原叠放位置一起移动，不能提前跳到终点。
             if(l==4 && nl==4) {
                 const auto host=cardAt(before,p,l,s,pos);
@@ -385,10 +411,11 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             events.append(QVariantMap{{"kind","position"},{"from",pos},{"to",pos},{"card",card},{"fromCard",before.card(id)},{"duration",msg==37?167:83}});
         }
     } else if(msg==4 || msg==5) {
+        pendingOverlayMoves_.clear();
         const int winner=state_.info().value("winner").toInt();
         auto text=msg==4?QStringLiteral("决斗开始"):winner==2?QStringLiteral("平局"):winner==0?QStringLiteral("胜利"):QStringLiteral("败北");
         if(msg==5 && victoryReason) {const auto reason=victoryReason(state_.winReason);if(!reason.isEmpty())text+="\n"+reason;}
-        events.append(QVariantMap{{"kind","banner"},{"duration",msg==4?667:1500},{"text",text}});
+        events.append(QVariantMap{{"kind","banner"},{"duration",msg==4?667:1500},{"text",text},{"resetOverlays",true}});
     } else if(msg==60 || msg==62 || msg==64 || msg==70) {
         const auto code=r.u32();const int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();
         const auto card=cardAt(state_,p,l,s,pos);
@@ -516,12 +543,26 @@ void DuelSession::updateEvent(const QByteArray& message) {
 void DuelSession::clearRequest() {request_.clear();responses_.clear();++serial_;emit requestChanged();}
 QVariantMap DuelSession::option(const QString& label,const QByteArray& response,quint32 code,quint32 descriptionId) {
     const int index=int(responses_.size());
-    responses_.append(response); return {{"index",index},{"label",label},{"code",code & 0x7fffffff},{"description",descriptionId?desc(descriptionId):QString()}};
+    responses_.append(response); return {{"index",index},{"label",label},{"code",code & 0x7fffffff},
+        {"description",descriptionId && description?description(descriptionId):QString()},{"descriptionId",descriptionId}};
 }
 QVariantMap DuelSession::located(QVariantMap item,int p,int l,int s,int sub) const {
     item.insert("player",p);item.insert("relativePlayer",p^state_.perspectivePlayer);
     item.insert("location",l);item.insert("sequence",s);item.insert("sub",sub);
     item.insert("instance",state_.instanceAt(p,l,s,sub));
+    // 选卡消息的 0 卡号可表示沿用场面卡片，不应把已知墓地等候选重新显示成卡背。
+    if(!item.value("code").toUInt()) {
+        const auto known=state_.card(item.value("instance").toInt());
+        const auto code=known.value("code").toUInt();
+        if(code && !known.value("viewLocked").toBool()) {
+            item.insert("code",code);
+            auto label=item.value("label").toString();const auto unknown=name(0);
+            if(label==QStringLiteral("未公开卡片") || label==unknown)label=name(code);
+            else if(label.startsWith(unknown+QStringLiteral(" · ")))label=name(code)+label.mid(unknown.size());
+            else if(label.endsWith(QStringLiteral(" · ")+unknown))label=label.left(label.size()-unknown.size())+name(code);
+            item.insert("label",label);
+        }
+    }
     return item;
 }
 void DuelSession::publishRequest(QString title,QVariantList options,int min,int max,bool cancel,QString mode) {
@@ -576,7 +617,11 @@ bool DuelSession::prompt(const QByteArray& body) {
         publishRequest(title,options);
         if(msg==12 && location!=1) {request_["highlightInstance"]=state_.instanceAt(player,location,sequence,sub);emit requestChanged();}
     } else if(msg==14||msg==143) {
-        int n=r.u8(); for(int i=0;i<n;++i) {auto d=r.u32();options.append(option(msg==14?desc(d):QString::number(d),wire::integer(i)));}
+        int n=r.u8(); for(int i=0;i<n;++i) {
+            const auto d=r.u32();QString label=QString::number(d);
+            if(msg==14) {label=description?description(d):QString();if(label.isEmpty())label=QStringLiteral("选项 %1（描述未收录）").arg(i+1);}
+            options.append(option(label,wire::integer(i)));
+        }
         publishRequest(msg==14?QStringLiteral("选择效果或选项"):QStringLiteral("选择数值"),options);
     } else if(msg==15) {
         bool cancel=r.u8()!=0; int min=r.u8(),max=r.u8(),n=r.u8();

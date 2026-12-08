@@ -51,13 +51,30 @@ AbstractButton {
     focusPolicy: Qt.NoFocus
     Accessible.name: cardData.name || "空卡位"
     Accessible.description: concealed ? "身份未公开" : (setOnField ? "盖放，身份已知" : "")
-    ToolTip.visible: hovered && !emptySlot && !cardData.viewLocked && ToolTip.text.trim().length > 0
-    ToolTip.delay: 450
+    readonly property alias hoverTip: cardTip
     ToolTip.text: (cardData.name || "") + (setOnField && !concealed ? " · 盖放" : "")
         + (!concealed && cardData.stats ? "\n" + cardData.stats : "")
         + (!concealed && cardData.race ? "\n" + cardData.race + " / " + (cardData.attribute || "") : "")
         + (!concealed && cardData.changesText ? "\n" + cardData.changesText : "")
         + (!concealed && cardData.counterText ? "\n" + cardData.counterText : "")
+    ToolTip {
+        id: cardTip
+        parent: Overlay.overlay
+        visible: tile.hovered && !tile.emptySlot && !tile.cardData.viewLocked && text.trim().length>0
+        delay: 450
+        text: tile.ToolTip.text
+        width: Math.min(320,implicitWidth,parent ? parent.width-16 : 320)
+        contentItem: Text {text: cardTip.text;wrapMode: Text.Wrap;color: "#e5edf5";font.pixelSize: 13}
+        background: Rectangle {color: "#182836";border.color: "#536c80";radius: 4}
+        onAboutToShow: {
+            if(!parent)return
+            // 在弹层坐标中取四角包围盒，避开 180° 旋转和场地矩阵对默认提示定位的影响。
+            const points=[[0,0],[tile.width,0],[tile.width,tile.height],[0,tile.height]].map(p=>tile.mapToItem(parent,p[0],p[1]))
+            const left=Math.min(...points.map(p=>p.x)),right=Math.max(...points.map(p=>p.x)),top=Math.min(...points.map(p=>p.y))
+            x=Math.max(8,Math.min(parent.width-width-8,right+8+width<=parent.width-8 ? right+8 : left-width-8))
+            y=Math.max(8,Math.min(parent.height-height-8,top))
+        }
+    }
     background: Rectangle {
         radius: 2
         color: tile.emptySlot ? "#151e29" : (tile.concealed ? "#202c3a" : "#283240")

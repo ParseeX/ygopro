@@ -43,8 +43,9 @@ Item {
         property int chainMode: 0
         property string error: ""
         property int answeredSerial: -1
+        property int answerCount: 0
         property var answeredChoices: []
-        function answer(serial, values) { answeredSerial = serial; answeredChoices = values.slice(); request = ({}); return true }
+        function answer(serial, values) { ++answerCount; answeredSerial = serial; answeredChoices = values.slice(); request = ({}); return true }
         function cancelRequest(serial) { answeredSerial = serial; answeredChoices = []; request = ({}) }
     }
     TestCase {
@@ -63,6 +64,7 @@ Item {
         function init() {
             testSession.request = ({})
             testSession.answeredSerial = -1
+            testSession.answerCount = 0
             testSession.answeredChoices = []
             client.cancelSelection()
             ui.width = 1100
@@ -99,6 +101,41 @@ Item {
             verify(flight.knownSet);verify(!flight.flip)
             compare(flight.finalCard.code,89631139)
             animation.clear()
+        }
+        function test_overlayHoldWaitsForTargetWithoutTravelling() {
+            const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:location=>({x:200,y:180,width:80,rotation:0})})
+            const card={code:89631139,known:true,instance:901}
+            animation.play({kind:"overlayHold",duration:0,from:{location:4},to:{location:4},fromCard:card,card:card})
+            const hold=animation.flights[0];wait(200)
+            compare(hold.progress,0);compare(animation.activeCount,1)
+            animation.play({kind:"move",duration:80,from:{location:4},to:{location:132},fromCard:card,card:card})
+            compare(animation.activeCount,1);tryCompare(animation,"activeCount",0)
+        }
+        function test_missingMenuDescriptionsAreReadable() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const option={index:0,instance:11,action:"发动效果",description:"",descriptionId:196259664}
+            testSession.request={serial:978,message:11,min:1,max:1,options:[option]}
+            waitForRendering(board)
+            board.control.activateCard(11,findChild(board,"card-11"))
+            tryCompare(board.control.menu,"opened",true)
+            compare(board.control.menuOptions[0].description,"")
+            board.control.menu.close();tryCompare(board.control.menu,"visible",false)
+            testSession.request={serial:979,message:11,min:1,max:1,options:[option,Object.assign({},option,{index:1})]}
+            waitForRendering(board)
+            board.control.activateCard(11,findChild(board,"card-11"))
+            tryCompare(board.control.menu,"opened",true)
+            compare(board.control.menuOptions[1].description,"选项 2（描述未收录）")
+            mouseClick(findChild(board.control.menu.contentItem,"cardAction-1"));compare(testSession.answeredChoices,[1])
+        }
+        function test_onlyFieldBanishedPilesAreHorizontal() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            for(const player of [0,1]) {
+                const pile=findChild(board.field,"cardPile-"+player+"-32")
+                compare(pile.cardRotation,player===0?-90:90)
+                const pose=board.field.pointFor({player:player,location:32,sequence:0,position:1},board)
+                compare(pose.rotation,pile.cardRotation)
+                compare(findChild(board.field,"cardPile-"+player+"-16").horizontal,false)
+            }
         }
         function test_overlayPoseUsesStackIndexWithoutDefenseRotation() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
@@ -146,7 +183,8 @@ Item {
                 const a = card.mapToItem(ui.contentItem, 0, 0), b = card.mapToItem(ui.contentItem, card.width, 0)
                 const c = card.mapToItem(ui.contentItem, 0, card.height)
                 const ratio = Math.hypot(b.x-a.x,b.y-a.y) / Math.hypot(c.x-a.x,c.y-a.y)
-                verify(ratio > 0.65 && ratio < 0.88, "实际投影后的卡片不能被压成宽胖比例：" + ratio)
+                // 用户选定 cos=0.8；原卡面约 0.697 的宽高比经投影后接近 0.87，并受深度略微修正。
+                verify(ratio > 0.78 && ratio < 0.95, "36.87° 下的卡面比例应符合透视：" + ratio)
             }
         }
         function test_handOverlapKeepsCardSize() {
@@ -235,12 +273,12 @@ Item {
             tryCompare(top,"hovered",true)
             wait(550)
             compare(top.ToolTip.text,"")
-            verify(!top.ToolTip.visible,"卡组卡背没有提示内容时不能弹出空框")
+            verify(!top.hoverTip.visible,"卡组卡背没有提示内容时不能弹出空框")
             pile.back=false;pile.topCard={name:"测试公开卡",known:true,empty:false}
-            tryCompare(top.ToolTip,"visible",true)
+            tryCompare(top.hoverTip,"visible",true)
             compare(top.ToolTip.text,"测试公开卡")
             pile.topCard={empty:true}
-            tryCompare(top.ToolTip,"visible",false)
+            tryCompare(top.hoverTip,"visible",false)
         }
         function test_pilePerspectiveAndLanding() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
@@ -564,6 +602,20 @@ Item {
                     compare(findChild(board.field, "card-" + c.instance).rotation, expected, zone)
             }
         }
+        function test_opponentTooltipStaysBesideProjectedCard() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const data=board.field.scene.opponentMonsters.filter(c=>c.instance && !c.empty)[0]
+            const card=findChild(board.field,"card-"+data.instance)
+            mouseMove(card,card.width/2,card.height/2)
+            const tip=card.hoverTip || card.ToolTip.toolTip
+            tryCompare(tip,"opened",true)
+            const corners=[[0,0],[card.width,0],[card.width,card.height],[0,card.height]].map(p=>card.mapToItem(board,p[0],p[1]))
+            const rect={left:Math.min(...corners.map(p=>p.x)),right:Math.max(...corners.map(p=>p.x)),top:Math.min(...corners.map(p=>p.y)),bottom:Math.max(...corners.map(p=>p.y))}
+            const pos=tip.contentItem.mapToItem(board,0,0)
+            const gapX=Math.max(rect.left-pos.x-tip.contentItem.width,pos.x-rect.right,0)
+            const gapY=Math.max(rect.top-pos.y-tip.contentItem.height,pos.y-rect.bottom,0)
+            verify(Math.hypot(gapX,gapY)<=24,"提示框应紧邻透视后的卡片，距离="+Math.hypot(gapX,gapY))
+        }
         function test_chainDeclineForcedAndReplacement() {
             const board = createTemporaryObject(boardFixture, ui.contentItem)
             const card = findChild(board, "card-11")
@@ -698,6 +750,19 @@ Item {
             testSession.request={serial:912,message:12,min:1,max:1,options:[{label:"是"},{label:"否"}]}
             mouseClick(board,40,400,Qt.RightButton)
             compare(testSession.answeredSerial,912);compare(testSession.answeredChoices,[1])
+        }
+        function test_rightClickEffectEveryDialogArea_data() {
+            return [{tag:"title",where:"title"},{tag:"content",where:"content"},{tag:"yes",where:"yes"},{tag:"no",where:"no"}]
+        }
+        function test_rightClickEffectEveryDialogArea(data) {
+            testSession.request={serial:955,message:12,title:"是否发动效果？",min:1,max:1,options:[{label:"是"},{label:"否"}]}
+            const dialog=createTemporaryObject(responseComponent,ui.contentItem,{session:testSession})
+            tryCompare(dialog,"opened",true)
+            if(data.where==="title")mouseClick(dialog.header,20,dialog.header.height/2,Qt.RightButton)
+            else if(data.where==="content")mouseClick(dialog.contentItem,15,20,Qt.RightButton)
+            else mouseClick(findChild(dialog.contentItem,"effectAnswer-"+(data.where==="yes"?0:1)),15,15,Qt.RightButton)
+            compare(testSession.answeredSerial,955);compare(testSession.answeredChoices,[1])
+            compare(testSession.answerCount,1)
         }
         function test_selectionGalleryLocations_data() {
             const cases=[]
@@ -1035,14 +1100,13 @@ Item {
             tryCompare(item("duelAnimations"), "activeCount", 0)
             for(const data of test_layout_data()) {
                 test_layout(data)
-                const summary = item("fieldStatusPanel")
-                const phase = item("duelPhaseSummary")
-                const phasePoint = phase.mapToItem(summary, 0, 0)
-                verify(phasePoint.y + phase.height <= summary.height)
+                const phase = item("currentPhaseIndicator"), gameTurn=item("currentGameTurn")
+                const phasePoint = gameTurn.mapToItem(phase, 0, 0)
+                verify(phasePoint.y + gameTurn.height <= phase.height)
                 verify(item("firstBadge-0").visible)
                 verify(item("playerFrame-0").current)
                 verify(!item("playerFrame-1").current)
-                verify(item("duelPhaseSummary").text.indexOf("第 1 回合") >= 0)
+                compare(gameTurn.text,"G1 · T1")
                 compare(client.scene.opponentGrave.length, 6)
                 if(captureDirectory && (data.tag === "minimum" || data.tag === "standard")) {
                     wait(750)

@@ -31,6 +31,11 @@ private:
         QSqlDatabase::removeDatabase(connection);
     }
 private slots:
+    void missingEffectDescriptionDoesNotExposeWireId() {
+        QTemporaryDir dir;makeDatabase(dir.filePath("cards.cdb"));
+        CardCatalog catalog;QString error;QVERIFY(catalog.load(dir.path(),&error));
+        QVERIFY(catalog.description(196259664).isEmpty());
+    }
     void liveDetailsUseCurrentValuesAndCounterNames() {
         QTemporaryDir dir;
         makeDatabase(dir.filePath("cards.cdb"));

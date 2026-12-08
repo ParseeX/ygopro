@@ -87,13 +87,15 @@ private:
     QString desc(quint32 code) const;
     void updateEvent(const QByteArray& message);
     void playMessageSound(const QByteArray& message);
-    QVariantList visualEvents(const QByteArray& message, const DuelState& before) const;
+    QVariantList visualEvents(const QByteArray& message, const DuelState& before);
+    QMap<int,QVariantMap> pendingOverlayMoves_;
     QTcpSocket socket_;
     QTimer timeout_;
     QTimer presentationTimer_;
     QTimer clockTimer_;
     int timeLimit_=0, timePlayer_=-1, timeLeft_[2]={0,0};
     int lifeChangeMessage_=0,lifeChangePlayer_=0;
+    int gameNumber_=0;
     bool waiting_=false;
     QList<QPair<quint8,QByteArray>> pendingPresentation_;
     bool presentationEnabled_ = false;

@@ -139,7 +139,7 @@ QString CardCatalog::description(quint32 id) const {
     if(strings_.contains(int(id))) return strings_.value(int(id));
     const auto effects=effects_.value(id>>4);
     if(int(id&15)<effects.size()&&!effects[int(id&15)].isEmpty()) return effects[int(id&15)];
-    return QStringLiteral("效果选项 %1").arg(id);
+    return {};
 }
 
 QString CardCatalog::counterName(quint32 type) const {

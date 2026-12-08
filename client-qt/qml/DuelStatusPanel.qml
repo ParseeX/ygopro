@@ -56,10 +56,4 @@ ColumnLayout {
     }
     PlayerLine { Layout.fillWidth: true; relativePlayer: 1; playerName: status.info.opponentName || "对方"; life: status.info.opponentLP || 0; tint: "#e6b5ad" }
     PlayerLine { Layout.fillWidth: true; relativePlayer: 0; playerName: status.info.ownName || "我方"; life: status.info.ownLP || 0; tint: "#8cdcc6" }
-    Label {
-        objectName: "duelPhaseSummary"
-        Layout.fillWidth: true; elide: Text.ElideRight; color: "#a6c5c4"; font.pixelSize: 12
-        text: status.live ? (status.info.turn>0 ? "第 " + status.info.turn + " 回合 · " : "")
-            + (status.info.phaseName || "等待开局") + (status.info.chains ? " · 连锁 " + status.info.chains : "") : "等待开局"
-    }
 }

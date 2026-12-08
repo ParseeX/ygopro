@@ -117,7 +117,12 @@ Item {
         if(actionRequest || choices.length > 1) {
             const order={"发动效果":0,"通常召唤":1,"特殊召唤":2,"盖放怪兽":3,"盖放魔陷":4,"改变表示":5,"攻击":6}
             const rank=o => o.operationEffect ? 8 : (order[o.action] === undefined ? 7 : order[o.action])
-            menuOptions = choices.slice().sort((a,b)=>rank(a)-rank(b) || a.index-b.index)
+            const ordered = choices.slice().sort((a,b)=>rank(a)-rank(b) || a.index-b.index)
+            menuOptions = ordered.map(option => {
+                const peers=ordered.filter(other=>other.action===option.action)
+                return peers.length>1 && !option.description
+                    ? Object.assign({},option,{description:"选项 "+(peers.indexOf(option)+1)+"（描述未收录）"}) : option
+            })
             menuSerial = request.serial
             menuOrigin = anchor ? anchor.menuPoint(interaction) : Qt.point(width / 2, height / 2)
             cardMenu.open()
@@ -226,7 +231,8 @@ Item {
                 }
             }
         }
-        TapHandler { acceptedButtons: Qt.RightButton; onTapped: interaction.cancelOrFinish() }
+        rightClickEnabled: true
+        onRightClicked: if(requestSerial === interaction.request.serial)interaction.cancelOrFinish()
     }
     Popup {
         id: cardMenu
@@ -239,6 +245,11 @@ Item {
         closePolicy: Popup.CloseOnPressOutside
         enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 120 } }
         exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 80 } }
+        MouseArea {
+            parent: cardMenu.contentItem.parent; anchors.fill: parent; z: 10000
+            acceptedButtons: Qt.RightButton
+            onClicked: cardMenu.close()
+        }
         contentItem: Column {
             spacing: 2
             Repeater {
@@ -326,6 +337,7 @@ Item {
                 Button { text: "返回场地"; onClicked: cardGallery.close() }
             }
         }
-        TapHandler { acceptedButtons: Qt.RightButton; onTapped: interaction.cancelOrFinish() }
+        rightClickEnabled: true
+        onRightClicked: if(interaction.gallerySerial === interaction.request.serial)interaction.cancelOrFinish()
     }
 }

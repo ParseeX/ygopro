@@ -31,6 +31,7 @@ Item {
     }
     function play(event) {
         if(event.kind === "banner") {
+            if(event.resetOverlays)for(const flight of flights.slice())if(flight.motion==="overlayHold")finish(flight)
             banner.text = event.text
             banner.duration = event.duration || 700
             bannerAnimation.restart()
@@ -127,7 +128,7 @@ Item {
                 }
                 onFinished: animationSurface.finish(flight)
             }
-            Component.onCompleted: travel.start()
+            Component.onCompleted: if(motion!=="overlayHold")travel.start()
         }
     }
     Repeater {
