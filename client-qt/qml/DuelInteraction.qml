@@ -25,6 +25,7 @@ Item {
     readonly property bool needsGallery: cardRequest && (request.message === 25 || options.some(o => !onBoard(o)))
     readonly property var phaseOptions: commandRequest ? options.filter(o => o.phase !== undefined) : []
     readonly property var utilityOptions: commandRequest ? options.filter(o => !o.location && o.phase === undefined) : []
+    readonly property var operationOptions: (commandRequest || chainRequest) ? options.filter(o=>o.operationEffect) : []
     readonly property bool canConfirm: (cardRequest || placeRequest) && request.message !== 26 && selected.length >= request.min && selected.length <= request.max
         && (request.message !== 23 || session.sumSelectionValid(request.serial, selected))
         && (request.message !== 20 || session.tributeSelectionValid(request.serial, selected))
@@ -56,6 +57,11 @@ Item {
     function chosen(instance) {
         return cardRequest && (optionsFor(instance).some(o => selected.indexOf(o.index) >= 0 || o.alreadySelected)
             || (request.requiredCards || []).some(o => o.instance === instance && instance > 0))
+    }
+    function attackable(instance) {return commandRequest && optionsFor(instance).some(o=>o.action==="攻击")}
+    function pendulumActivatable(card,sequence) {
+        return commandRequest && (Number(card.type)&0x1000000)!==0 && !card.equipped
+            && sequence===(client.session.info.rule>=4?0:6) && optionsFor(card.instance).some(o=>o.action==="特殊召唤")
     }
     function placeOption(relativePlayer, location, sequence) {
         if(!placeRequest) return -1
@@ -168,6 +174,15 @@ Item {
     }
     onRequestChanged: Qt.callLater(syncRequest)
     Component.onCompleted: Qt.callLater(syncRequest)
+    Button {
+        objectName: "operationEffectsButton"
+        anchors.right: parent.right;anchors.top: parent.top;anchors.rightMargin: 24;anchors.topMargin: 78
+        visible: interaction.operationOptions.length>0
+        enabled: interaction.actionRequest
+        text: "适用效果 · " + interaction.operationOptions.length
+        onClicked: {interaction.galleryOptions=interaction.operationOptions;interaction.gallerySerial=interaction.request.serial;cardGallery.open()}
+        SelectionOutline {anchors.fill: parent;accent: "#e7bd63"}
+    }
 
     AnimatedDialog {
         id: chainQuestion
@@ -177,6 +192,7 @@ Item {
         anchors.centerIn: parent
         width: Math.min(440, interaction.width - 24)
         title: "连锁确认"
+        onOpened: client.playUiSound("question")
         modal: false
         closePolicy: Popup.NoAutoClose
         ColumnLayout {
@@ -216,6 +232,7 @@ Item {
                         color: "#e5ecf4"; wrapMode: Text.Wrap; font.pixelSize: 14
                     }
                     onClicked: {
+                        client.playUiSound("button")
                         if(interaction.menuSerial !== interaction.request.serial) return
                         cardMenu.close()
                         if(interaction.actionRequest) interaction.send(modelData.index, interaction.menuSerial)

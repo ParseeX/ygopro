@@ -3,12 +3,15 @@
 #include <QMap>
 #include <QVariantMap>
 #include <QVector>
+#include <QSet>
+#include <functional>
 
 namespace ygo::quick {
 struct DuelCard {
     int id = 0;
     quint32 code = 0;
     int position = 8;
+    bool reversed = false;
     QVariantMap values;
     QVector<DuelCard> overlays;
 };
@@ -21,13 +24,18 @@ public:
     QVariantMap scene() const;
     QVariantMap info() const;
     QVariantMap card(int id) const;
+    QVariantMap locationOf(int id) const;
     int instanceAt(int player, int location, int sequence, int sub = 0) const;
+    std::function<quint32(quint32)> cardType;
     int perspectivePlayer = 0;
     bool started = false;
     int turn = 0, turnPlayer = 0, phase = 0, rule = 5;
     int lp[2] = {0, 0};
     int chainCount = 0;
     int winner = -1, winReason = 0;
+    bool deckReversed = false;
+    quint32 disabledField = 0;
+    bool cannotCheckGrave = false;
 private:
     void parse(wire::Reader& r);
     Zone& zone(int player, int location);
@@ -38,7 +46,12 @@ private:
     DuelCard create();
     void query(DuelCard& card, const QByteArray& bytes);
     QVariantMap present(const DuelCard& card, int location) const;
+    void clearRelations(int id);
+    int packedInstance(quint32 address) const;
     QMap<int,int> chainCards_;
+    QMap<int,QVariantMap> chainLinks_;
+    QMap<int,QSet<int>> chainTargets_, cardTargets_;
+    QMap<int,int> equipTargets_;
     int activeEffect_ = 0;
     bool resolvingEffect_ = false;
     QMap<int, Zone> zones_;

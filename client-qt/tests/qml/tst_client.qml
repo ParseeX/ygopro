@@ -84,6 +84,39 @@ Item {
             wait(160)
             verify(activity.waveSpread!==before,"可发动光波必须向外扩散，不能仅改变透明度")
         }
+        function test_legacyPresentationsReleaseTheirItems() {
+            const animation=createTemporaryObject(animationComponent,ui.contentItem,
+                {locate: location=>({x:200,y:180,width:80,rotation:0})})
+            for(const style of ["summon","special","activate","negate","turnCounter"]) {
+                animation.play({kind:"showCard",style:style,card:{code:89631139,known:true},number:3,duration:80})
+                compare(animation.activeCount,1)
+                tryCompare(animation,"activeCount",0)
+            }
+            for(const kind of ["appear","disappear","peek","shuffle","shuffleHand","shuffleSet","target","highlight","reveal"]) {
+                animation.play({kind:kind,duration:80,from:{location:4},to:{location:4},
+                    fromCard:{code:0,known:false},card:{code:89631139,known:true,instance:99}})
+                compare(animation.activeCount,1);tryCompare(animation,"activeCount",0)
+            }
+            animation.play({kind:"zones",mask:1,duration:667});compare(animation.hintedZones,1)
+            animation.clear();compare(animation.hintedZones,0);compare(animation.activeCount,0)
+            animation.play({kind:"rps",own:1,opponent:3,duration:80})
+            compare(animation.activeCount,1);tryCompare(animation,"activeCount",0)
+        }
+        function test_disabledZoneAndHoverRelations() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const scene=Object.assign({},client.scene)
+            scene.ownMonsters=[{code:89631139,instance:990,known:true,zoneDisabled:true,equipRelated:[991],overlayCount:1,
+                overlayCards:[{code:10045474,instance:993,known:true,location:128}]},
+                {code:46986414,instance:991,known:true}, {empty:true},{empty:true},{empty:true}]
+            board.field.scene=scene
+            verify(findChild(board.field,"disabledZone-0-4-0").visible)
+            verify(findChild(board.field,"card-993").visible)
+            const tile=findChild(board.field,"card-990")
+            client.hoveredInstance=991
+            verify(findChild(tile,"cardRelationOutline").visible)
+            client.hoveredInstance=0
+            verify(!findChild(tile,"cardRelationOutline").visible)
+        }
         function test_projectedCardsAreNotSquashed() {
             for(const id of [33, 42]) {
                 const card = item("card-" + id)

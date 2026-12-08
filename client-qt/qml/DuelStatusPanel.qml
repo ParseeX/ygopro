@@ -16,12 +16,26 @@ ColumnLayout {
         readonly property bool current: status.live && status.info.started && status.info.turn>0 && status.info.turnPlayer===relativePlayer
         readonly property bool first: status.live && (status.info.started || status.info.finished) && status.info.firstPlayer===relativePlayer
         property real displayedLife: life
-        Behavior on displayedLife { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+        Behavior on displayedLife {
+            enabled: status.info.lifeChangeMessage>0 && status.info.lifeChangePlayer===player.relativePlayer
+            SequentialAnimation {
+                PauseAnimation {duration: status.info.lifeChangeMessage===94 ? 0 : status.info.quickAnimation ? 200 : 500}
+                NumberAnimation {duration: 167;easing.type: Easing.Linear}
+            }
+        }
         objectName: "playerFrame-" + relativePlayer
         implicitHeight: 24; radius: 4
         color: current ? "#e0254c45" : "#dc142130"
         border.color: current ? "#71dfc7" : "#41576b"
         Behavior on color { ColorAnimation { duration: 140 } }
+        Rectangle {
+            objectName: "timeBar-" + player.relativePlayer
+            anchors.left: parent.left;anchors.bottom: parent.bottom
+            visible: status.live && status.info.timeLimit>0
+            width: parent.width*Math.max(0,Math.min(1,(player.relativePlayer===0?status.info.ownTime:status.info.opponentTime)/status.info.timeLimit))
+            height: 2;color: status.info.timePlayer===player.relativePlayer ? "#82efcf" : "#617e95"
+            Behavior on width {NumberAnimation {duration: 180}}
+        }
         RowLayout {
             anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6; spacing: 5
             Rectangle { width: 6; height: 6; radius: 3; color: player.current ? "#8ef2cf" : "#526172" }

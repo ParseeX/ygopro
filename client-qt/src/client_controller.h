@@ -23,11 +23,19 @@ class ClientController : public QObject {
     Q_PROPERTY(QString feedback READ feedback NOTIFY feedbackChanged)
     Q_PROPERTY(QObject* session READ session CONSTANT)
     Q_PROPERTY(bool liveMode READ liveMode NOTIFY sceneChanged)
+    Q_PROPERTY(int hoveredInstance READ hoveredInstance WRITE setHoveredInstance NOTIFY hoveredChanged)
+    Q_PROPERTY(QVariantMap hoveredCard READ hoveredCard NOTIFY hoveredChanged)
+    Q_PROPERTY(QVariantMap hoveredPosition READ hoveredPosition NOTIFY hoveredChanged)
 public:
     explicit ClientController(QObject* parent = nullptr);
     QObject* session() { return &session_; }
     DuelSession& duelSession() { return session_; }
     bool liveMode() const { return liveMode_; }
+    int hoveredInstance() const {return hoveredInstance_;}
+    void setHoveredInstance(int instance);
+    QVariantMap hoveredCard() const {return enrich(session_.state().card(hoveredInstance_));}
+    Q_INVOKABLE QString fieldTexture(quint32 code) const;
+    QVariantMap hoveredPosition() const {return session_.state().locationOf(hoveredInstance_);}
     Q_INVOKABLE QVariantMap cardInfo(quint32 code) const { return catalog_.card(code); }
     Q_INVOKABLE bool loadData(const QUrl& directory);
     Q_INVOKABLE QVariantList search(const QString& text) const { return catalog_.search(text); }
@@ -37,9 +45,11 @@ public:
     Q_INVOKABLE void beginSelection();
     Q_INVOKABLE bool confirmSelection();
     Q_INVOKABLE void cancelSelection();
+    Q_INVOKABLE void playUiSound(const QString& sound) {emit uiSoundRequested(sound);}
     int cardCount() const { return catalog_.size(); }
     QString dataRoot() const { return root_; }
-    QVariantMap assets() const { return {{"cover", catalog_.texture("cover.jpg")}, {"background", catalog_.texture("bg.jpg")}}; }
+    QVariantMap assets() const { return {{"cover", catalog_.texture("cover.jpg")}, {"background", catalog_.texture("bg.jpg")},{"drawFieldSpell",drawFieldSpell_},
+        {"hand1",catalog_.texture("f1.jpg")},{"hand2",catalog_.texture("f2.jpg")},{"hand3",catalog_.texture("f3.jpg")}}; }
     QString error() const { return error_; }
     QVariantMap detail() const { return detail_; }
     QVariantMap scene() const;
@@ -54,6 +64,8 @@ signals:
     void sceneChanged();
     void selectionChanged();
     void feedbackChanged();
+    void hoveredChanged();
+    void uiSoundRequested(const QString& sound);
 private:
     struct Instance { int id; quint32 code; bool known; bool faceDown; };
     void createPreview();
@@ -67,6 +79,8 @@ private:
     SelectionSession selection_;
     DuelSession session_;
     bool liveMode_ = false;
+    int hoveredInstance_ = 0;
+    bool drawFieldSpell_ = true;
 };
 
 }

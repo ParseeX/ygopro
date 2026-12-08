@@ -1,11 +1,25 @@
 #include "client_controller.h"
 #include <QDir>
+#include <QFileInfo>
+#include <QFile>
+#include <QTextStream>
 
 namespace ygo::quick {
+QString ClientController::fieldTexture(quint32 code) const {
+    if(!code)return {};
+    for(const auto& folder:{"expansions/pics/field/","pics/field/"})for(const auto& suffix:{".png",".jpg"}) {
+        const auto path=QDir(root_).filePath(QString(folder)+QString::number(code)+suffix);
+        if(QFileInfo(path).isFile())return QUrl::fromLocalFile(path).toString();
+    }
+    return {};
+}
 
 ClientController::ClientController(QObject* parent):QObject(parent),session_(this) {
     session_.cardName=[this](quint32 id){return catalog_.card(id).value("name").toString();};
     session_.description=[this](quint32 id){return catalog_.description(id);};
+    session_.cardType=[this](quint32 id){return catalog_.card(id).value("type").toUInt();};
+    session_.hintDescription=[this](int type,quint32 value){return type==6?catalog_.raceName(value):catalog_.attributeName(value);};
+    session_.victoryReason=[this](quint32 value){return catalog_.victoryReason(value);};
     connect(&session_,&DuelSession::stateChanged,this,[this]{
         if(session_.active() && !liveMode_) {
             liveMode_=true;
@@ -16,10 +30,11 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
         const int instance=detail_.value("instance").toInt();
         if(instance) {
             const auto card=session_.state().card(instance);
-            detail_=card.isEmpty()?QVariantMap{}:enrich(card);
+            detail_=card.isEmpty() || card.value("viewLocked").toBool()?QVariantMap{}:enrich(card);
             emit detailChanged();
         }
         emit sceneChanged(); emit selectionChanged();
+        emit hoveredChanged();
     });
 }
 
@@ -59,6 +74,18 @@ QVariantMap ClientController::enrich(QVariantMap raw) const {
 
 bool ClientController::loadData(const QUrl& directory) {
     root_ = QDir(directory.isLocalFile() ? directory.toLocalFile() : directory.toString()).absolutePath();
+    session_.quickAnimation=false;session_.drawSingleChain=false;drawFieldSpell_=true;
+    QFile config(QDir(root_).filePath("system.conf"));
+    if(config.open(QIODevice::ReadOnly|QIODevice::Text)) {
+        QTextStream stream(&config);
+        while(!stream.atEnd()) {
+            const auto parts=stream.readLine().split('=');if(parts.size()!=2)continue;
+            const auto key=parts[0].trimmed();bool ok=false;const int value=parts[1].trimmed().toInt(&ok);if(!ok)continue;
+            if(key=="quick_animation")session_.quickAnimation=value!=0;
+            else if(key=="draw_single_chain")session_.drawSingleChain=value!=0;
+            else if(key=="draw_field_spell")drawFieldSpell_=value!=0;
+        }
+    }
     const bool loaded = catalog_.load(root_, &error_);
     selection_.clear();
     zones_.clear();
@@ -143,7 +170,7 @@ void ClientController::inspectCode(quint32 code) {
 void ClientController::activateCard(int instance) {
     if(liveMode_) {
         const auto card=session_.state().card(instance);
-        if(!card.isEmpty()) {detail_=enrich(card);emit detailChanged();}
+        if(!card.isEmpty() && !card.value("viewLocked").toBool()) {detail_=enrich(card);emit detailChanged();}
         return;
     }
     for(const auto& zone : zones_) {
@@ -168,13 +195,17 @@ void ClientController::activateCard(int instance) {
 void ClientController::hoverCard(int instance) {
     if(liveMode_) {
         const auto card=session_.state().card(instance);
-        if(!card.isEmpty()) {detail_=enrich(card);emit detailChanged();}
+        if(!card.isEmpty() && !card.value("viewLocked").toBool()) {detail_=enrich(card);emit detailChanged();}
         return;
     }
     for(const auto& zone:zones_) for(const auto& card:zone) if(card.id==instance) {
         if(card.known&&!card.code) return;
         detail_=present(card);emit detailChanged();return;
     }
+}
+void ClientController::setHoveredInstance(int instance) {
+    if(instance==hoveredInstance_) return;
+    hoveredInstance_=instance;emit hoveredChanged();
 }
 
 void ClientController::beginSelection() {

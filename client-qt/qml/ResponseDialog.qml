@@ -15,9 +15,10 @@ AnimatedDialog {
         && request.mode !== "tribute" && request.mode !== "sort"
     title: effectQuestion ? "效果确认" : (request.title || "等待操作")
     modal: false
+    onOpened: client.playUiSound(request.localOnly ? "info" : "question")
     closePolicy: Popup.NoAutoClose
     width: effectQuestion ? 440 : 590
-    height: effectQuestion ? Math.min(400, effectText.implicitHeight + 150)
+    height: request.revealedCards && request.revealedCards.length ? 420 : effectQuestion ? Math.min(400, effectText.implicitHeight + 150)
         : immediateChoice ? Math.min(470, Math.max(220, (request.options || []).length * 64 + 120)) : 470
     function syncRequest() {
         selected = []
@@ -29,6 +30,18 @@ AnimatedDialog {
     ColumnLayout {
         anchors.fill: parent
         spacing: 10
+        GridView {
+            visible: (dialog.request.revealedCards || []).length>0
+            Layout.fillWidth: true;Layout.preferredHeight: 230;clip: true
+            cellWidth: 110;cellHeight: 150;model: dialog.request.revealedCards || []
+            ScrollBar.vertical: ScrollBar {}
+            delegate: CardTile {
+                required property var modelData
+                width: 96;height: width*254/177;compact: true
+                cardData: client.cardInfo(modelData.code)
+                onHoveredChanged: if(hovered)client.inspectCode(modelData.code)
+            }
+        }
         Label {
             id: effectText
             visible: dialog.effectQuestion; Layout.fillWidth: true

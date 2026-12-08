@@ -10,6 +10,12 @@ AbstractButton {
     property bool chosen: false
     property bool selectable: false
     property bool activatable: false
+    readonly property bool selectingCandidate: selectable && !chosen && [15,20,23,25,26].indexOf(client.session.request.message) >= 0
+    readonly property bool related: !!cardData.instance && client.hoveredInstance > 0 &&
+        ((cardData.equipRelated || []).indexOf(client.hoveredInstance) >= 0
+         || (cardData.targetRelated || []).indexOf(client.hoveredInstance) >= 0
+         || (cardData.chainRelated || []).indexOf(client.hoveredInstance) >= 0)
+    readonly property bool effectQuestion: !!cardData.instance && client.session.request.highlightInstance === cardData.instance
     property bool effectActive: cardData.effectActive === true && client.session.active
     property color edgeColor: "#354254"
     readonly property real markerScale: Math.min(width/80, height/(80*254/177))
@@ -35,11 +41,14 @@ AbstractButton {
     padding: 0
     enabled: !emptySlot
     hoverEnabled: true
-    onHoveredChanged: if(hovered && cardData.instance && !emptySlot) client.hoverCard(cardData.instance)
+    onHoveredChanged: {
+        if(hovered && cardData.instance && !emptySlot) {client.hoveredInstance=cardData.instance;client.hoverCard(cardData.instance)}
+        else if(!hovered && client.hoveredInstance === cardData.instance) client.hoveredInstance=0
+    }
     focusPolicy: Qt.NoFocus
     Accessible.name: cardData.name || "空卡位"
     Accessible.description: concealed ? "身份未公开" : (setOnField ? "盖放，身份已知" : "")
-    ToolTip.visible: hovered && !emptySlot && ToolTip.text.trim().length > 0
+    ToolTip.visible: hovered && !emptySlot && !cardData.viewLocked && ToolTip.text.trim().length > 0
     ToolTip.delay: 450
     ToolTip.text: (cardData.name || "") + (setOnField && !concealed ? " · 盖放" : "")
         + (!concealed && cardData.stats ? "\n" + cardData.stats : "")
@@ -110,9 +119,16 @@ AbstractButton {
     Rectangle {
         objectName: "cardSelectionOutline"
         anchors.fill: parent; color: "transparent"; radius: 2
-        visible: tile.chosen || (tile.selectable && !tile.activatable)
+        visible: tile.chosen || (tile.selectable && !tile.activatable && !tile.selectingCandidate)
         border.width: tile.chosen ? 4 : 1.8*tile.markerScale
         border.color: tile.chosen ? "#71dfc7" : tile.operableColor
+    }
+    SelectionOutline { anchors.fill: parent; visible: tile.selectingCandidate; accent: "#ffe16d"; lineWidth: 2.8*tile.markerScale }
+    Rectangle {
+        objectName: "cardRelationOutline"
+        anchors.fill: parent; color: "transparent"; radius: 2
+        visible: tile.related || tile.effectQuestion
+        border.color: "#77edfa"; border.width: 3.5*tile.markerScale
     }
     Loader {
         objectName: "cardActivityLoader"

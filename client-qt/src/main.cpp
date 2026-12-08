@@ -1,4 +1,5 @@
 #include "client_controller.h"
+#include "duel_audio.h"
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFileInfo>
@@ -68,7 +69,26 @@ int main(int argc, char* argv[]) {
         if(root.isEmpty()) root = databaseOnly.isEmpty() ? QDir::currentPath() : databaseOnly;
     }
     ygo::quick::ClientController controller;
+    controller.duelSession().setPresentationEnabled(true);
     controller.loadData(QUrl::fromLocalFile(root));
+    std::unique_ptr<ygo::quick::DuelAudio> audio;
+    // 后台自动验证不打开音频设备，也不打扰用户正在使用的电脑。
+    if(QGuiApplication::platformName()!="offscreen" && !parser.isSet("smoke-test") && !parser.isSet("connection-check")) {
+        audio=std::make_unique<ygo::quick::DuelAudio>();audio->setRoot(controller.dataRoot());
+        QObject::connect(&controller,&ygo::quick::ClientController::catalogChanged,&app,[&]{audio->setRoot(controller.dataRoot());});
+        QObject::connect(&controller,&ygo::quick::ClientController::uiSoundRequested,audio.get(),&ygo::quick::DuelAudio::play);
+        QObject::connect(&controller.duelSession(),&ygo::quick::DuelSession::soundRequested,audio.get(),&ygo::quick::DuelAudio::play);
+        const auto updateMusic=[&]{
+            const auto info=controller.duelSession().info();QString scene="menu";
+            if(info.value("finished").toBool())scene=info.value("winner").toInt()==0?"win":"lose";
+            else if(controller.duelSession().inDuel()) {
+                const auto own=info.value("ownLP").toLongLong(),other=info.value("opponentLP").toLongLong();
+                scene=own>0 && other>0 && own<=other/2?"disadvantage":own>0 && other>0 && own>=other*2?"advantage":"duel";
+            }
+            audio->setScene(scene);
+        };
+        QObject::connect(&controller.duelSession(),&ygo::quick::DuelSession::changed,&app,updateMusic);updateMusic();
+    }
     QQmlApplicationEngine engine;
     bool qmlWarning = false;
     QObject::connect(&engine, &QQmlEngine::warnings, &app, [&qmlWarning](const QList<QQmlError>&) { qmlWarning = true; });

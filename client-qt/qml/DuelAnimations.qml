@@ -2,16 +2,19 @@ import QtQuick
 import QtQuick.Controls
 import "CardGeometry.js" as Geometry
 
-// 动画不阻塞服务器消息，也不接收点击；输入仍作用于最新的真实场面。
+// 场面消息由 DuelSession 按原版顺序调度；这一层只呈现当前事件，不接收点击。
 Item {
     id: animationSurface
     enabled: false
     property var locate: function(location) { return null }
     property var flights: []
+    property double hintedZones: 0
+    Timer {id: zoneHintTimer;interval: 667;onTriggered: animationSurface.hintedZones=0}
+    readonly property var chainLinks: client.session.info.chainLinks || []
     readonly property int activeCount: flights.length
     readonly property var movingInstances: flights.map(f => f.instance).filter(id => id > 0)
     function displayCard(raw) {
-        if(!raw || !raw.code || raw.known === false) return {code: 0, kind: "hidden", known: false, empty: false}
+        if(!raw || !raw.code || raw.known === false || (raw.location===1 || raw.location===64) && raw.faceDown) return {code: 0, kind: "hidden", known: false, empty: false}
         return Object.assign({}, client.cardInfo(raw.code), raw)
     }
     function finish(flight) {
@@ -23,11 +26,31 @@ Item {
         flights = []
         for(const flight of previous) flight.destroy()
         bannerAnimation.stop(); banner.opacity = 0
+        hintedZones=0;zoneHintTimer.stop()
     }
     function play(event) {
         if(event.kind === "banner") {
             banner.text = event.text
+            banner.duration = event.duration || 700
             bannerAnimation.restart()
+            return
+        }
+        if(event.kind === "chainSolve" || event.kind === "lifeSet") return
+        if(event.kind === "zones") {hintedZones=event.mask;zoneHintTimer.interval=event.duration || 667;zoneHintTimer.restart();return}
+        if(event.kind === "showCard") {
+            if(!event.card || !event.card.code) return
+            const show=showCardComponent.createObject(animationSurface,{card:displayCard(event.card),style:event.style || "activate",number:event.number || 0,duration:event.duration || 500})
+            if(show)flights=flights.concat([show])
+            return
+        }
+        if(event.kind === "rps") {
+            const result=rpsComponent.createObject(animationSurface,{own:event.own,opponent:event.opponent,duration:event.duration || 1000})
+            if(result)flights=flights.concat([result])
+            return
+        }
+        if(event.kind === "life") {
+            const amount=lifeComponent.createObject(animationSurface,{text:event.text,color:event.color,opponent:event.player===1,duration:event.duration || 667})
+            if(amount)flights=flights.concat([amount])
             return
         }
         const start = locate(event.from), end = locate(event.to)
@@ -41,10 +64,11 @@ Item {
         const instance = event.card ? event.card.instance || 0 : 0
         for(const flight of flights.slice()) if(instance && flight.instance === instance) finish(flight)
         // 批量刷新只保留有限的短动画，避免观战快进产生积压。
-        while(flights.length >= 24) finish(flights[0])
+        while(flights.length >= 256) finish(flights[0])
         const flight = cardComponent.createObject(animationSurface, {
             from: from, to: to, instance: instance,
             initialCard: displayCard(event.fromCard), finalCard: displayCard(event.card),
+            duration: event.duration || 320, delay: event.delay || 0, motion: event.kind,
             flip: event.kind === "position" && !!event.fromCard.faceDown !== !!event.card.faceDown
                 || event.from.location === 1 && event.to.location === 2
         })
@@ -60,28 +84,142 @@ Item {
             property var initialCard
             property var finalCard
             property bool flip: false
+            property string motion: "move"
+            property int duration: 320
+            property int delay: 0
             property real progress: 0
-            readonly property var pose: Geometry.interpolate(from,to,progress)
+            readonly property var pose: {
+                const value=Geometry.interpolate(from,to,progress)
+                let dx=0
+                if(motion==="peek" || motion==="reveal")dx=Math.sin(progress*Math.PI)*25
+                else if(motion==="shuffle")dx=Math.sin(progress*Math.PI*10)*(12+(instance%7))*Math.sin(progress*Math.PI)
+                else if(motion==="shuffleHand" || motion==="shuffleSet")dx=(animationSurface.width/2-value.center.x)*Math.sin(progress*Math.PI)
+                return Geometry.pose(value.corners.map(p=>({x:p.x+dx,y:p.y})),value.rotation)
+            }
             width: 177; height: 254
+            opacity: motion==="appear" ? progress : motion==="disappear" ? 1-progress : motion==="target" ? 0.15+0.85*Math.abs(Math.cos(progress*Math.PI*3)) : 1
             transform: Matrix4x4 { matrix: Geometry.matrix(flight.pose.corners) }
             CardTile {
                 id: flyingCard
                 anchors.fill: parent; compact: true
-                cardData: flight.flip ? flight.initialCard : flight.finalCard
+                cardData: flight.motion==="reveal" ? (flight.progress<0.12 || flight.progress>0.88 ? flight.initialCard : flight.finalCard)
+                    : (flight.motion==="shuffleHand" || flight.motion==="shuffleSet") && flight.progress<0.8 ? flight.initialCard : flight.flip ? flight.initialCard : flight.finalCard
+                effectActive: flight.motion==="highlight" || flight.motion==="target" || flight.motion==="reveal"
                 transform: Rotation { id: faceRotation; origin.x: flyingCard.width / 2; origin.y: flyingCard.height / 2; axis.y: 1; axis.x: 0; axis.z: 0 }
             }
-            ParallelAnimation {
+            SequentialAnimation {
                 id: travel
                 objectName: "cardFlightTravel"
-                NumberAnimation { target: flight; property: "progress"; from: 0; to: 1; duration: 320; easing.type: Easing.InOutCubic }
+                PauseAnimation {duration: flight.delay}
+                ParallelAnimation {
+                NumberAnimation { target: flight; property: "progress"; from: 0; to: 1; duration: flight.duration; easing.type: Easing.Linear }
                 SequentialAnimation {
-                    NumberAnimation { target: faceRotation; property: "angle"; from: 0; to: flight.flip ? 90 : 0; duration: 100 }
-                    ScriptAction { script: { flyingCard.cardData = flight.finalCard; faceRotation.angle = flight.flip ? -90 : 0 } }
-                    NumberAnimation { target: faceRotation; property: "angle"; to: 0; duration: 160 }
+                    NumberAnimation { target: faceRotation; property: "angle"; from: 0; to: flight.flip ? 90 : 0; duration: flight.duration/2 }
+                    ScriptAction { script: { if(flight.flip)flyingCard.cardData = flight.finalCard; faceRotation.angle = flight.flip ? -90 : 0 } }
+                    NumberAnimation { target: faceRotation; property: "angle"; to: 0; duration: flight.duration/2 }
+                }
                 }
                 onFinished: animationSurface.finish(flight)
             }
             Component.onCompleted: travel.start()
+        }
+    }
+    Repeater {
+        model: animationSurface.chainLinks.length>1 || client.session.info.drawSingleChain ? animationSurface.chainLinks : []
+        delegate: Item {
+            id: chain
+            required property var modelData
+            required property int index
+            readonly property var point: animationSurface.locate(modelData)
+            readonly property int overlap: animationSurface.chainLinks.slice(0,index).filter(c=>c.player===modelData.player && c.location===modelData.location && c.sequence===modelData.sequence).length
+            x: point ? Geometry.normalized(point).center.x-width/2+overlap*18 : 0
+            y: point ? Geometry.normalized(point).center.y-height/2-overlap*18 : 0
+            width: 34; height: 34; visible: !!point && !modelData.solved
+            Rectangle {
+                anchors.fill: parent; color: "#603b5966"; radius: 8; border.width: 3; border.color: "#9be4f1"
+                NumberAnimation on rotation {from: 0;to: 360;duration: 2200;loops: Animation.Infinite;running: chain.visible}
+            }
+            Text {anchors.centerIn: parent;text: chain.modelData.number;color: "white";font.pixelSize: 22;style: Text.Outline;styleColor: "#142738"}
+            SequentialAnimation on opacity {
+                loops: 5;running: chain.modelData.resolving===true
+                NumberAnimation {to: 0;duration: 50}
+                NumberAnimation {to: 1;duration: 50}
+            }
+        }
+    }
+    Component {
+        id: showCardComponent
+        Item {
+            id: show
+            property int instance: 0
+            property var card
+            property string style
+            property int number: 0
+            property int duration: 500
+            property real progress: 0
+            width: height*177/254; height: Math.min(300,animationSurface.height*0.36)
+            anchors.centerIn: parent
+            scale: style==="special" ? 1.35-progress*0.35 : 1
+            opacity: style==="special" ? Math.min(1,progress*5) : 1
+            clip: style==="activate"
+            CardTile {
+                anchors.fill: parent;cardData: show.card;compact: true
+                transform: Rotation {origin.x: show.width/2;origin.y: show.height/2;axis.x: 1;axis.y: 0;axis.z: 0;angle: show.style==="summon" ? 90*(1-show.progress) : 0}
+            }
+            Rectangle {
+                visible: show.style==="activate"
+                x: show.width*show.progress; width: show.width*(1-show.progress);height: show.height
+                color: "#111e2a"
+            }
+            Text {
+                anchors.centerIn: parent;visible: show.style==="negate" || show.style==="turnCounter"
+                text: show.style==="negate" ? "⊘" : String(show.number)
+                font.pixelSize: show.width*(1.3-show.progress*0.4);color: show.style==="negate" ? "#ff6e72" : "#f5eee1"
+                style: Text.Outline;styleColor: "#223448"
+            }
+            NumberAnimation on progress {from: 0;to: 1;duration: show.duration;onFinished: animationSurface.finish(show)}
+        }
+    }
+    Component {
+        id: rpsComponent
+        Item {
+            id: result
+            anchors.fill: parent
+            property int instance: 0
+            property int own: 0
+            property int opponent: 0
+            property int duration: 1000
+            property real progress: 0
+            Repeater {
+                model: [result.opponent,result.own]
+                delegate: Item {
+                    required property int modelData
+                    required property int index
+                    width: 100;height: 128;x: (result.width-width)/2
+                    readonly property real travel: Math.min(1,result.progress*2)
+                    y: index===0 ? -height+(result.height/2-20)*travel : result.height-(result.height/2-20)*travel
+                    Image {id: hand;anchors.fill: parent;source: client.assets["hand"+parent.modelData] || "";fillMode: Image.PreserveAspectFit}
+                    Text {visible: hand.status!==Image.Ready;anchors.centerIn: parent;text: ["?","剪刀","石头","布"][parent.modelData] || "?";color: "#e7eff6";font.pixelSize: 30}
+                }
+            }
+            NumberAnimation on progress {from: 0;to: 1;duration: result.duration;onFinished: animationSurface.finish(result)}
+        }
+    }
+    Component {
+        id: lifeComponent
+        Text {
+            id: amount
+            property int instance: 0
+            property bool opponent: false
+            property int duration: 667
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: parent.height*(opponent?0.28:0.64)
+            font.pixelSize: 34;font.bold: true;style: Text.Outline;styleColor: "#142332"
+            SequentialAnimation on opacity {
+                PauseAnimation {duration: Math.max(0,amount.duration-167)}
+                NumberAnimation {to: 0;duration: 167}
+                onFinished: animationSurface.finish(amount)
+            }
         }
     }
     Component {
@@ -91,12 +229,18 @@ Item {
             property var from
             property var to
             property int instance: 0
+            property real flow: 0
             x: from.center.x; y: from.center.y
             width: Math.hypot(to.center.x - x, to.center.y - y); height: 6
             rotation: Math.atan2(to.center.y - y, to.center.x - x) * 180 / Math.PI
             transformOrigin: Item.Left
             Rectangle { anchors.fill: parent; color: "#ffb85b"; radius: 3 }
             Text { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: "▶"; font.pixelSize: 24; color: "#ffe0a0" }
+            NumberAnimation on flow {from: 0;to: 1;duration: 300;loops: Animation.Infinite}
+            Repeater {
+                model: 3
+                Text {required property int index;x: ((arrow.flow+index/3)%1)*Math.max(0,arrow.width-18);anchors.verticalCenter: parent.verticalCenter;text: "›";font.pixelSize: 22;color: "#fff1c9"}
+            }
             SequentialAnimation on opacity {
                 NumberAnimation { from: 0; to: 1; duration: 90 }
                 PauseAnimation { duration: 200 }
@@ -107,7 +251,10 @@ Item {
     }
     Label {
         id: banner
+        property int duration: 700
+        property real slide: 0
         anchors.horizontalCenter: parent.horizontalCenter
+        anchors.horizontalCenterOffset: slide
         y: parent.height * 0.36
         opacity: 0; padding: 12
         font.pixelSize: 26; color: "#edf5fc"
@@ -115,8 +262,14 @@ Item {
     }
     SequentialAnimation {
         id: bannerAnimation
-        NumberAnimation { target: banner; property: "opacity"; to: 1; duration: 100 }
-        PauseAnimation { duration: 420 }
-        NumberAnimation { target: banner; property: "opacity"; to: 0; duration: 180 }
+        ParallelAnimation {
+            NumberAnimation { target: banner; property: "opacity"; from: 0;to: 1; duration: Math.min(100,banner.duration/4) }
+            NumberAnimation { target: banner; property: "slide";from: 80;to: 0;duration: Math.min(100,banner.duration/4) }
+        }
+        PauseAnimation { duration: banner.duration-Math.min(100,banner.duration/4)-Math.min(180,banner.duration/4) }
+        ParallelAnimation {
+            NumberAnimation { target: banner; property: "opacity"; to: 0; duration: Math.min(180,banner.duration/4) }
+            NumberAnimation { target: banner; property: "slide";to: -80;duration: Math.min(180,banner.duration/4) }
+        }
     }
 }

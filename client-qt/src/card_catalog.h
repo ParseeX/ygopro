@@ -30,6 +30,7 @@ public:
     QString raceName(quint64 value) const { return flags(value, 1020); }
     QString attributeName(quint64 value) const { return flags(value, 1010); }
     QString counterName(quint32 type) const;
+    QString victoryReason(quint32 value) const {return victoryReasons_.value(value);}
 private:
     bool readDatabase(const QString& path, QString* error);
     QString flags(quint64 value, int firstString) const;
@@ -39,6 +40,7 @@ private:
     QVector<quint32> order_;
     QHash<int, QString> strings_;
     QHash<quint32, QString> counterNames_;
+    QHash<quint32, QString> victoryReasons_;
     QHash<quint32, QStringList> effects_;
 };
 

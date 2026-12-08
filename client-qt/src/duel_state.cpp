@@ -1,5 +1,6 @@
 #include "duel_state.h"
 #include <algorithm>
+#include <QSet>
 
 namespace ygo::quick {
 using wire::Reader;
@@ -58,11 +59,31 @@ QVariantMap DuelState::present(const DuelCard& c, int location) const {
     v.insert("instance", c.id); v.insert("code", c.code);
     v.insert("empty", !c.id); v.insert("known", c.code != 0 || !c.id);
     v.insert("location", location);
-    v.insert("faceDown", location != 1 && location != 2 && bool(c.position & 0xA));
+    v.insert("viewLocked",location==16 && cannotCheckGrave);
+    v.insert("faceDown", location == 1 ? deckReversed == c.reversed : location != 2 && bool(c.position & 0xA));
     v.insert("defensePosition", location == 4 && bool(c.position & 0xC));
     v.insert("overlayCount", c.overlays.size());
+    QVariantList materials;for(const auto& overlay:c.overlays) {auto card=present(overlay,128);card["faceDown"]=false;materials.append(card);}v.insert("overlayCards",materials);
     v.insert("effectActive", c.id != 0 && c.id == activeEffect_ && c.code != 0);
     v.insert("effectResolving", c.id != 0 && c.id == activeEffect_ && resolvingEffect_);
+    v.insert("equipped",equipTargets_.contains(c.id));
+    QVariantList equips,targets,chains;
+    if(c.id) {
+        for(auto it=equipTargets_.cbegin();it!=equipTargets_.cend();++it) {
+            if(it.key()==c.id && it.value()) equips.append(it.value());
+            if(it.value()==c.id) equips.append(it.key());
+        }
+        for(auto it=cardTargets_.cbegin();it!=cardTargets_.cend();++it) {
+            if(it.key()==c.id) for(int target:it.value()) targets.append(target);
+            if(it.value().contains(c.id)) targets.append(it.key());
+        }
+        for(auto it=chainTargets_.cbegin();it!=chainTargets_.cend();++it) {
+            const int source=chainLinks_.value(it.key()).value("instance").toInt();
+            if(source==c.id) for(int target:it.value()) chains.append(target);
+            if(it.value().contains(c.id) && source) chains.append(source);
+        }
+    }
+    v.insert("equipRelated",equips);v.insert("targetRelated",targets);v.insert("chainRelated",chains);
     return v;
 }
 QVariantMap DuelState::scene() const {
@@ -74,12 +95,16 @@ QVariantMap DuelState::scene() const {
             QVariantList cards;
             const auto& z = zone(p,f.second);
             const int count = f.second == 4 ? 5 : f.second == 8 ? 5 : int(z.size());
-            for(int i = 0; i < count; ++i) cards.append(present(i < z.size() ? z[i] : DuelCard{},f.second));
+            for(int i = 0; i < count; ++i) {
+                auto card=present(i < z.size() ? z[i] : DuelCard{},f.second);
+                if(f.second==4 || f.second==8) card.insert("zoneDisabled",bool(disabledField & (1u << (p*16+(f.second==8?8:0)+i))));
+                cards.append(card);
+            }
             result.insert((relative ? "opponent" : "own") + f.first,cards);
         }
         QVariantList special;
         const auto& spells = zone(p,8);
-        for(int s = 5; s < 8; ++s) special.append(present(s < spells.size() ? spells[s] : DuelCard{},8));
+        for(int s = 5; s < 8; ++s) {auto card=present(s < spells.size() ? spells[s] : DuelCard{},8);card["zoneDisabled"]=bool(disabledField&(1u<<(p*16+8+s)));special.append(card);}
         result.insert(relative ? "opponentSpecialSpells" : "ownSpecialSpells", special);
     }
     QVariantList extra;
@@ -90,6 +115,7 @@ QVariantMap DuelState::scene() const {
         const bool isOpponent=!c.id && opponent.size()>6-i && opponent[6-i].id;
         if(isOpponent) c = opponent[6-i];
         auto card=present(c,4);card.insert("relativePlayer",isOpponent?1:0);
+        card.insert("zoneDisabled",bool(disabledField & ((1u << (perspectivePlayer*16+i+5)) | (1u << ((perspectivePlayer^1)*16+6-i)))));
         extra.append(card);
     }
     result.insert("extraMonsters",extra);
@@ -99,9 +125,27 @@ QVariantMap DuelState::info() const {
     const QMap<int,QString> phases={{1,QStringLiteral("抽卡阶段")},{2,QStringLiteral("准备阶段")},{4,QStringLiteral("主要阶段 1")},
         {8,QStringLiteral("战斗开始")},{16,QStringLiteral("战斗阶段")},{32,QStringLiteral("伤害步骤")},{64,QStringLiteral("伤害计算")},
         {128,QStringLiteral("战斗结束")},{256,QStringLiteral("主要阶段 2")},{512,QStringLiteral("结束阶段")}};
+    QVariantList links;for(const auto& link:chainLinks_) if(link.value("confirmed").toBool()) links.append(link);
     return {{"started",started},{"ownLP",lp[perspectivePlayer]},{"opponentLP",lp[perspectivePlayer^1]},
             {"turn",turn},{"turnPlayer",turnPlayer ^ perspectivePlayer},{"firstPlayer",perspectivePlayer},{"phase",phase},{"phaseName",phases.value(phase)},{"chains",chainCount},
-            {"finished",winner>=0},{"winner",winner>=0 && winner<2?winner ^ perspectivePlayer:winner},{"winReason",winReason}};
+            {"finished",winner>=0},{"winner",winner>=0 && winner<2?winner ^ perspectivePlayer:winner},{"winReason",winReason},
+            {"deckReversed",deckReversed},{"disabledField",disabledField},{"chainLinks",links},{"rule",rule},{"cannotCheckGrave",cannotCheckGrave}};
+}
+QVariantMap DuelState::locationOf(int id) const {
+    if(!id) return {};
+    for(auto z=zones_.cbegin();z!=zones_.cend();++z) for(int s=0;s<z.value().size();++s) {
+        const auto& c=z.value()[s];
+        QVariantMap position={{"player",z.key()/256 ^ perspectivePlayer},{"location",z.key()%256},{"sequence",s},{"position",c.position}};
+        if(c.id==id) return position;
+        for(int i=0;i<c.overlays.size();++i) if(c.overlays[i].id==id) {position["location"]=(z.key()%256)|128;position["sub"]=i;return position;}
+    }
+    return {};
+}
+int DuelState::packedInstance(quint32 address) const {return instanceAt(address&255,(address>>8)&255,(address>>16)&255,(address>>24)&255);}
+void DuelState::clearRelations(int id) {
+    equipTargets_.remove(id);cardTargets_.remove(id);
+    for(auto it=equipTargets_.begin();it!=equipTargets_.end();) {if(it.value()==id) it=equipTargets_.erase(it);else ++it;}
+    for(auto& targets:cardTargets_) targets.remove(id);
 }
 QVariantMap DuelState::card(int id) const {
     for(auto z=zones_.cbegin();z!=zones_.cend();++z) for(const auto& c : z.value()) {
@@ -136,7 +180,10 @@ void DuelState::query(DuelCard& c, const QByteArray& bytes) {
                 QVariantMap counters;
                 for(quint32 i=0;i<count;++i) {auto value=r.u32();counters.insert(QString::number(value&0xffff),int(value>>16));}
                 c.values.insert("counters",counters);
-            } else r.skip(count * 4);
+            } else {
+                auto& targets=cardTargets_[c.id];targets.clear();
+                for(quint32 i=0;i<count;++i) {const int id=packedInstance(r.u32());if(id) targets.insert(id);}
+            }
         } else {
             auto value = r.u32();
             if(bit == 1) { c.code = value & 0x7fffffff; if(!value) c.values.clear(); }
@@ -148,13 +195,13 @@ void DuelState::query(DuelCard& c, const QByteArray& bytes) {
             else if(bit == 0x200) c.values.insert("defense",qint32(value));
             else if(bit == 0x400) c.values.insert("baseAttack",qint32(value));
             else if(bit == 0x800) c.values.insert("baseDefense",qint32(value));
-            else if(bit == 0x4000) c.values.insert("equipped",value!=0);
+            else if(bit == 0x4000) {const int target=packedInstance(value);if(target) equipTargets_[c.id]=target;else equipTargets_.remove(c.id);}
             else if(bit == 0x80000) c.values.insert("status",value);
             else if(bit == 0x200000) c.values.insert("lscale",value);
             else if(bit == 0x400000) c.values.insert("rscale",value);
             else if(bit == 0x40) c.values.insert("currentAttribute",value);
             else if(bit == 0x80) c.values.insert("currentRace",value);
-            else if(bit == 0x800000) { c.values.insert("link",value); r.u32(); }
+            else if(bit == 0x800000) { c.values.insert("link",value); c.values.insert("linkMarkers",r.u32()); }
         }
     }
     if(flags==1 && !c.code) {
@@ -172,7 +219,9 @@ void DuelState::parse(Reader& r) {
     const int msg = r.u8();
     switch(msg) {
     case 4: {
+        const auto types=cardType;
         *this = DuelState{};
+        cardType=types;
         const int player = r.u8(); perspectivePlayer = player & 1; rule = r.u8();
         started = true; lp[0] = r.i32(); lp[1] = r.i32();
         for(int p = 0; p < 2; ++p) for(int l : {1,64}) {
@@ -203,7 +252,7 @@ void DuelState::parse(Reader& r) {
         int np = r.u8(), nl = r.u8(), ns = r.u8(), npos = r.u8(); r.u32();
         auto c = l ? remove(p,l,s,pos) : create();
         c.code = code; c.position = npos;
-        if(l!=nl) c.values.remove("equipped");
+        if(l!=nl) {clearRelations(c.id);c.values.remove("equipped");if(l&12)c.values.remove("counters");}
         if(nl) insert(np,nl,ns,npos,c);
         break;
     }
@@ -238,10 +287,45 @@ void DuelState::parse(Reader& r) {
     }
     case 40: turnPlayer=r.u8(); key(turnPlayer,1); ++turn; break;
     case 41: phase=r.u16(); break;
-    case 5: winner=r.u8();winReason=r.u8();started=false;activeEffect_=0;chainCards_.clear();break;
+    case 5: winner=r.u8();winReason=r.u8();started=false;activeEffect_=0;chainCards_.clear();chainLinks_.clear();chainTargets_.clear();break;
     case 32: {
-        int p=r.u8(); for(auto& c:zone(p,1)) { c.code=0; c.values.clear(); } break;
+        int p=r.u8(); for(auto& c:zone(p,1)) { c.code=0; c.values.clear(); c.reversed=false; } break;
     }
+    case 35: {
+        const int p=r.u8();auto& deck=zone(p,1);auto& grave=zone(p,16);auto& extra=zone(p,64);
+        deck.swap(grave);
+        for(auto it=deck.begin();it!=deck.end();) {
+            const auto type=it->values.contains("type")?it->values.value("type").toUInt():cardType?cardType(it->code):0;
+            if(type & (0x40|0x2000|0x800000|0x4000000)) {
+                auto c=*it;c.position=8;c.reversed=false;
+                auto where=std::find_if(extra.begin(),extra.end(),[](const DuelCard& c){return c.position & 5;});
+                extra.insert(where,c);it=deck.erase(it);
+            } else {it->reversed=false;++it;}
+        }
+        break;
+    }
+    case 36: {
+        const int location=r.u8(),count=r.u8();
+        if((location!=4 && location!=8) || count>7) throw Error("盖卡洗切区域或数量无效");
+        QVector<int> ids;QSet<int> seen;
+        for(int i=0;i<count;++i) {
+            const int p=r.u8(),l=r.u8(),s=r.u8();r.u8();
+            if(l!=location) throw Error("盖卡洗切来源区域无效");
+            auto& c=at(p,l,s);if(seen.contains(c.id)) throw Error("盖卡洗切来源重复");
+            seen.insert(c.id);ids.append(c.id);c.code=0;c.values.clear();
+        }
+        for(int i=0;i<count;++i) {
+            const int p=r.u8(),l=r.u8(),s=r.u8();r.u8();
+            if(!l) continue; // 对手视角不会获得被洗切卡片的新旧对应关系。
+            if(l!=location) throw Error("盖卡洗切目标区域无效");
+            auto& z=zone(p,l);auto source=std::find_if(z.begin(),z.end(),[&](const DuelCard& c){return c.id==ids[i];});
+            if(source==z.end() || !seen.contains(at(p,l,s).id)) throw Error("盖卡洗切目标不在原列表中");
+            std::swap(*source,z[s]);
+        }
+        break;
+    }
+    case 37: deckReversed=!deckReversed;break;
+    case 56: disabledField=r.u32();break;
     case 33: case 39: {
         int p=r.u8(), count=r.u8(); auto& z=zone(p,msg==33?2:64);
         if(count > z.size() || (msg==33 && count!=z.size())) throw Error("洗牌数量与区域不一致");
@@ -256,7 +340,9 @@ void DuelState::parse(Reader& r) {
     }
     case 30: case 42: {
         int p=r.u8(), count=r.u8(); auto& z=zone(p,msg==30?1:64);
-        for(int i=0;i<count;++i) { auto code=r.u32(); r.skip(3); if(i>=z.size()) throw Error("确认牌顶数量无效"); z[z.size()-1-i].code=code; } break;
+        int index=int(z.size())-1;
+        if(msg==42) while(index>=0 && (z[index].position & 5)) --index;
+        for(int i=0;i<count;++i) { auto code=r.u32(); r.skip(3); if(index<0) throw Error("确认牌顶数量无效"); z[index--].code=code; } break;
     }
     case 31: {
         r.u8(); r.u8(); int count=r.u8();
@@ -264,34 +350,48 @@ void DuelState::parse(Reader& r) {
         break;
     }
     case 38: {
-        int p=r.u8(), offset=r.u8(); auto code=r.u32(); at(p,1,int(zone(p,1).size())-1-offset).code=code & 0x7fffffff; break;
+        int p=r.u8(), offset=r.u8(); auto code=r.u32(); auto& c=at(p,1,int(zone(p,1).size())-1-offset);
+        c.code=code & 0x7fffffff;c.reversed=bool(code & 0x80000000);break;
     }
     case 70: {
         const auto code=r.u32();const int p=r.u8(),l=r.u8(),s=r.u8(),sub=r.u8();
-        r.skip(7);const int link=r.u8();
+        const int cp=r.u8(),cl=r.u8(),cs=r.u8();const auto desc=r.u32();const int link=r.u8();
         if(!link) throw Error("连锁编号无效");
         activeEffect_=instanceAt(p,l,s,sub);resolvingEffect_=false;
         if(activeEffect_ && code) at(p,l,s,sub).code=code & 0x7fffffff;
-        chainCards_[link]=activeEffect_;chainCount=qMax(chainCount,link);break;
+        chainCards_[link]=activeEffect_;chainCount=qMax(chainCount,link);
+        chainLinks_[link]={{"number",link},{"instance",activeEffect_},{"code",code & 0x7fffffff},{"description",desc},
+            {"player",cp^perspectivePlayer},{"location",cl},{"sequence",cs},{"position",1},{"confirmed",false},{"solved",false}};
+        break;
     }
-    case 72: {const int link=r.u8();activeEffect_=chainCards_.value(link);resolvingEffect_=true;break;}
+    case 71: {const int link=r.u8();if(chainLinks_.contains(link)) chainLinks_[link]["confirmed"]=true;break;}
+    case 72: {const int link=r.u8();activeEffect_=chainCards_.value(link);resolvingEffect_=true;if(chainLinks_.contains(link))chainLinks_[link]["resolving"]=true;break;}
     case 73: case 75: case 76: {
         const int link=r.u8();
         if(activeEffect_==chainCards_.value(link)) activeEffect_=0;
+        if(chainLinks_.contains(link)) {chainLinks_[link]["solved"]=msg==73;chainLinks_[link]["resolving"]=false;}
         if(msg!=73) chainCards_[link]=0;
         break;
     }
-    case 74: chainCount=0;chainCards_.clear();activeEffect_=0;resolvingEffect_=false;break;
+    case 74: chainCount=0;chainCards_.clear();chainLinks_.clear();chainTargets_.clear();activeEffect_=0;resolvingEffect_=false;break;
     case 93: {
-        int p=r.u8(),l=r.u8(),s=r.u8();r.u8();r.skip(4);
-        at(p,l,s).values.insert("equipped",true);break;
+        const int source=packedInstance(r.u32()),target=packedInstance(r.u32());
+        if(!source || !target) throw Error("装备关系卡片不存在");equipTargets_[source]=target;break;
     }
     case 95: {
-        int p=r.u8(),l=r.u8(),s=r.u8();r.u8();
-        at(p,l,s).values.insert("equipped",false);break;
+        equipTargets_.remove(packedInstance(r.u32()));break;
+    }
+    case 96: case 97: {
+        const int source=packedInstance(r.u32()),target=packedInstance(r.u32());
+        if(!source || !target) throw Error("对象关系卡片不存在");
+        if(msg==96) cardTargets_[source].insert(target);else cardTargets_[source].remove(target);break;
+    }
+    case 83: {
+        const int n=r.u8();for(int i=0;i<n;++i) {const int id=packedInstance(r.u32());if(id && chainCount) chainTargets_[chainCount].insert(id);}break;
     }
     case 162: {
         zones_.clear(); started=true; rule=r.u8(); chainCount=0;chainCards_.clear();activeEffect_=0;resolvingEffect_=false;
+        chainLinks_.clear();chainTargets_.clear();cardTargets_.clear();equipTargets_.clear();deckReversed=false;disabledField=0;cannotCheckGrave=false;
         for(int p=0;p<2;++p) {
             lp[p]=r.i32();
             for(int l:{4,8}) for(int s=0;s<(l==4?7:8);++s) {
@@ -307,18 +407,21 @@ void DuelState::parse(Reader& r) {
         }
         chainCount=r.u8();
         for(int i=1;i<=chainCount;++i) {
-            r.u32();const int p=r.u8(),l=r.u8(),s=r.u8(),sub=r.u8();r.skip(7);
+            const auto code=r.u32();const int p=r.u8(),l=r.u8(),s=r.u8(),sub=r.u8();
+            const int cp=r.u8(),cl=r.u8(),cs=r.u8();const auto desc=r.u32();
             chainCards_[i]=instanceAt(p,l,s,sub);
+            chainLinks_[i]={{"number",i},{"instance",chainCards_[i]},{"code",code},{"description",desc},{"player",cp^perspectivePlayer},
+                {"location",cl},{"sequence",cs},{"position",1},{"confirmed",true},{"solved",false}};
         }
         break;
     }
     // 这些事件只影响动画或提示，不改变上述区域、卡片身份与生命值。
     case 2: r.skip(6); break;
-    case 3: case 37: case 61: case 63: case 65: case 112: case 113: case 114: break;
+    case 3: case 61: case 63: case 65: case 112: case 113: case 114: break;
     case 34: r.u8(); break;
-    case 56: case 170: r.skip(4); break;
-    case 71: case 133: r.skip(1); break;
-    case 96: case 97: case 110: case 120: r.skip(8); break;
+    case 170: r.skip(4); break;
+    case 133: r.skip(1); break;
+    case 110: case 120: r.skip(8); break;
     case 101: case 102: {
         const auto type=r.u16();int p=r.u8(),l=r.u8(),s=r.u8();int count=r.u16();
         auto& c=at(p,l,s);auto counters=c.values.value("counters").toMap();const auto id=QString::number(type);
@@ -326,11 +429,30 @@ void DuelState::parse(Reader& r) {
         if(next>0) counters.insert(id,next);else counters.remove(id);
         c.values.insert("counters",counters);break;
     }
-    case 111: r.skip(26); break;
-    case 160: r.skip(9); break;
-    case 165: r.skip(6); break;
+    case 111: {
+        for(int i=0;i<2;++i) {
+            const int p=r.u8(),l=r.u8(),s=r.u8();r.u8();const int attack=r.i32(),defense=r.i32();r.u8();
+            if(l) {auto& c=at(p,l,s);c.values.insert("attack",attack);c.values.insert("defense",defense);}
+        }
+        break;
+    }
+    case 160: {
+        const int id=packedInstance(r.u32()),type=r.u8();const auto value=r.u32();
+        for(auto& z:zones_)for(auto& c:z)if(c.id==id && id) {
+            if(type==6 || type==7) {
+                auto hints=c.values.value("descriptionHints").toMap();const auto key=QString::number(value);
+                const int count=hints.value(key).toInt()+(type==6?1:-1);if(count>0)hints[key]=count;else hints.remove(key);c.values["descriptionHints"]=hints;
+            } else {c.values["hintType"]=type;c.values["hintValue"]=value;}
+        }
+        break;
+    }
+    case 165: {
+        const int p=r.u8(),type=r.u8();const auto value=r.u32();key(p,1);
+        if(value==38723936 && p==perspectivePlayer && (type==6 || type==7))cannotCheckGrave=type==6;
+        break;
+    }
     case 81: { r.u8(); int n=r.u8(); r.skip(n*4); break; }
-    case 80: case 83: { int n=r.u8(); r.skip(n*4); break; }
+    case 80: { int n=r.u8(); r.skip(n*4); break; }
     case 130: case 131: { r.u8(); int n=r.u8(); r.skip(n); break; }
     default: throw Error("收到尚未支持的决斗消息，已停止同步以避免错误场面");
     }

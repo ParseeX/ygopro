@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(YGOProQuick VERSION 0.1.0 LANGUAGES CXX)
+project(YGOProQuick VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -17,14 +17,16 @@ qt_add_library(quick_client_model STATIC
 target_link_libraries(quick_client_model PUBLIC Qt6::Core Qt6::Sql Qt6::Network)
 target_include_directories(quick_client_model PUBLIC src)
 
-qt_add_executable(YGOProQuick src/main.cpp)
-target_link_libraries(YGOProQuick PRIVATE quick_client_model Qt6::Quick Qt6::QuickControls2)
+qt_add_executable(YGOProQuick src/main.cpp src/duel_audio.cpp src/duel_audio.h)
+target_include_directories(YGOProQuick PRIVATE ../miniaudio)
+add_library(quick_client_audio STATIC ../miniaudio/miniaudio.c)
+target_link_libraries(YGOProQuick PRIVATE quick_client_audio quick_client_model Qt6::Quick Qt6::QuickControls2)
 qt_add_qml_module(YGOProQuick
     URI YGOPro.Client
     VERSION 1.0
     QML_FILES qml/Main.qml qml/CardTile.qml qml/ZonePanel.qml qml/FieldRow.qml qml/DuelField.qml
     qml/ConnectionDialog.qml qml/ResponseDialog.qml qml/DuelInteraction.qml qml/CardStatus.qml qml/TimingControls.qml qml/DuelStatusPanel.qml qml/DuelAnimations.qml
-    qml/CardGeometry.js qml/CardPile.qml qml/AnimatedDialog.qml qml/FieldGrid.qml qml/CardActivity.qml)
+    qml/CardGeometry.js qml/CardPile.qml qml/AnimatedDialog.qml qml/FieldGrid.qml qml/CardActivity.qml qml/SelectionOutline.qml)
 set_target_properties(YGOProQuick PROPERTIES WIN32_EXECUTABLE TRUE)
 
 include(CTest)

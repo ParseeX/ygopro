@@ -27,6 +27,10 @@ int locationString(int location,int sequence) {
 }
 }
 DuelSession::DuelSession(QObject* parent):QObject(parent) {
+    presentationTimer_.setSingleShot(true);
+    connect(&presentationTimer_,&QTimer::timeout,this,&DuelSession::drainPresentation);
+    clockTimer_.setInterval(1000);
+    connect(&clockTimer_,&QTimer::timeout,this,[this]{if(active_ && timePlayer_>=0 && timeLeft_[timePlayer_]>0){--timeLeft_[timePlayer_];emit changed();}});
     timeout_.setSingleShot(true); timeout_.setInterval(10000);
     socket_.setReadBufferSize(131074);
     connect(&timeout_,&QTimer::timeout,this,[this]{fail(QStringLiteral("连接或入房超时"));});
@@ -45,6 +49,7 @@ DuelSession::DuelSession(QObject* parent):QObject(parent) {
         if(active_) fail(QStringLiteral("连接失败：%1").arg(socket_.errorString()));
     });
     connect(&socket_,&QTcpSocket::disconnected,this,[this]{
+        presentationTimer_.stop();pendingPresentation_.clear();
         timeout_.stop(); active_=joined_=inDuel_=ready_=false; password_.clear(); clearRequest();
         if(error_.isEmpty()) status_=QStringLiteral("连接已断开");
         emit changed();
@@ -69,6 +74,10 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
         wire::utf16(nickname,20); wire::utf16(password,20);
     } catch(const Error& e) { error_=QString::fromUtf8(e.what()); emit changed(); return false; }
     socket_.abort(); incoming_.clear(); state_=DuelState{}; clearRequest(); messages_.clear(); chatMessages_.clear(); lastPrompt_.clear();
+    presentationTimer_.stop();pendingPresentation_.clear();
+    clockTimer_.stop();timeLimit_=0;timePlayer_=-1;timeLeft_[0]=timeLeft_[1]=0;
+    lifeChangeMessage_=0;
+    waiting_=false;
     eventText_.clear();selectionHint_.clear();summoning_=false;chainCode_=0;
     for(int i=0;i<4;++i) {names_[i].clear(); readiness_[i]=false;}
     address_=address.trimmed(); nickname_=nickname; password_=password; version_=version;
@@ -80,10 +89,12 @@ void DuelSession::send(quint8 op,const QByteArray& body) {
     if(socket_.state()!=QAbstractSocket::ConnectedState) return;
     const auto bytes=wire::packet(op,body);
     if(socket_.write(bytes)!=bytes.size()) {fail(QStringLiteral("发送失败")); return;}
+    if(op==1)timePlayer_=-1;
     // 不向调试接口暴露入房参数和可能含认证信息的昵称。
     if(op!=0x10 && op!=0x12) emit packetSent(op,body);
 }
 void DuelSession::leave() {
+    presentationTimer_.stop();pendingPresentation_.clear();
     active_=false; send(0x13); socket_.flush(); socket_.disconnectFromHost(); timeout_.stop();
     joined_=inDuel_=ready_=false; password_.clear(); clearRequest(); status_=QStringLiteral("已离开房间"); emit changed();
 }
@@ -94,6 +105,7 @@ bool DuelSession::sendChat(const QString& message) {
     return active_;
 }
 void DuelSession::fail(const QString& message) {
+    presentationTimer_.stop();pendingPresentation_.clear();
     error_=message; status_=QStringLiteral("连接已停止"); active_=joined_=inDuel_=ready_=false;
     password_.clear(); timeout_.stop(); clearRequest(); socket_.abort(); emit changed();
 }
@@ -106,9 +118,22 @@ void DuelSession::receive() {
             if(!size) throw Error("收到空网络帧");
             if(incoming_.size()<size+2) break;
             const auto data=incoming_.mid(2,size); incoming_.remove(0,size+2);
-            handle(quint8(data[0]),data.mid(1));
+            const quint8 op=quint8(data[0]);
+            // 决斗场面和输入请求按原版播放顺序串行；聊天、计时确认等网络控制不等待动画。
+            const bool ordered=op==1 || (op>=3 && op<=8) || op==0x15 || op==0x16;
+            if(ordered && ((presentationEnabled_ && presentationTimer_.isActive()) || request_.value("localOnly").toBool() || !pendingPresentation_.isEmpty())) {
+                if(pendingPresentation_.size()>=4096) throw Error("待播放决斗消息过多");
+                pendingPresentation_.append({op,data.mid(1)});
+            } else handle(op,data.mid(1));
         }
         if(incoming_.size()>65537) throw Error("网络缓冲区超过限制");
+    } catch(const Error& e) {fail(QString::fromUtf8(e.what()));}
+}
+void DuelSession::drainPresentation() {
+    try {
+        while(active_ && !presentationTimer_.isActive() && !request_.value("localOnly").toBool() && !pendingPresentation_.isEmpty()) {
+            const auto next=pendingPresentation_.takeFirst();handle(next.first,next.second);
+        }
     } catch(const Error& e) {fail(QString::fromUtf8(e.what()));}
 }
 QVariantList DuelSession::players() const {
@@ -122,7 +147,12 @@ QVariantMap DuelSession::info() const {
     // 观战 MSG_START 的 0x10/0x11 已将场面转为房间 0 号玩家的视角。
     const int ownSeat=seat_==1?1:0;
     data.insert("ownName",names_[ownSeat]); data.insert("opponentName",names_[ownSeat^1]);
-    data.insert("watchers",watchers_); return data;
+    data.insert("watchers",watchers_);data.insert("timeLimit",timeLimit_);
+    data.insert("timePlayer",timePlayer_<0?-1:timePlayer_^state_.perspectivePlayer);
+    data.insert("drawSingleChain",drawSingleChain);data.insert("quickAnimation",quickAnimation);
+    data.insert("lifeChangeMessage",lifeChangeMessage_);data.insert("lifeChangePlayer",lifeChangePlayer_^state_.perspectivePlayer);
+    data.insert("waiting",waiting_);
+    data.insert("ownTime",timeLeft_[state_.perspectivePlayer]);data.insert("opponentTime",timeLeft_[state_.perspectivePlayer^1]);return data;
 }
 void DuelSession::setObserver(bool value) {if(joined_&&!inDuel_) send(value?0x21:0x20);}
 void DuelSession::setReady(bool value) {
@@ -151,14 +181,15 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
     Reader r(body);
     switch(op) {
     case 0x12: {
-        r.u32(); r.u8(); roomMode_=r.u8(); r.skip(14); r.end();
+        r.u32(); r.u8(); roomMode_=r.u8(); r.skip(12); timeLimit_=r.u16();r.end();
+        timeLeft_[0]=timeLeft_[1]=timeLimit_;timePlayer_=-1;
         if(roomMode_==2) throw Error("当前接入版本暂不支持双打房间");
         joined_=true; timeout_.stop(); status_=QStringLiteral("已加入房间");
         if(wantObserver_) send(0x21);
         break;
     }
     case 0x13: {int type=r.u8(); r.end(); seat_=type&15; host_=(type&0xf0)!=0; ready_=false; break;}
-    case 0x20: {auto n=wire::text(r.take(40)); int seat=r.u8(); r.end(); if(seat>=4) throw Error("房间座位无效"); names_[seat]=n; break;}
+    case 0x20: {auto n=wire::text(r.take(40)); int seat=r.u8(); r.end(); if(seat>=4) throw Error("房间座位无效"); names_[seat]=n;emit soundRequested("playerenter");break;}
     case 0x21: {
         int value=r.u8(); r.end(); int seat=value>>4,change=value&15;
         if(seat>=4) throw Error("房间座位无效");
@@ -169,8 +200,10 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
     }
     case 0x22: watchers_=r.u16(); r.end(); break;
     case 0x15: r.end(); inDuel_=true; ready_=false; status_=observer()?QStringLiteral("正在观战"):QStringLiteral("对战进行中"); clearRequest(); break;
-    case 0x16: r.end(); inDuel_=false; status_=QStringLiteral("对局已结束"); clearRequest(); break;
-    case 0x18: {int player=r.u8(); r.u8(); r.u16(); r.end(); if(!observer()&&player==state_.perspectivePlayer) send(0x15); break;}
+    case 0x16: r.end(); inDuel_=false;timePlayer_=-1;clockTimer_.stop();status_=QStringLiteral("对局已结束");clearRequest();break;
+    case 0x18: {int player=r.u8();r.u8();const int remaining=r.u16();r.end();
+        if(player>1)throw Error("计时玩家编号无效");timePlayer_=player;timeLeft_[player]=remaining;clockTimer_.start();
+        if(!observer()&&player==state_.perspectivePlayer)send(0x15);break;}
     case 0x19: {
         const int player=r.u16();
         // 开局后聊天使用 core 编号；昵称仍按房间座位保存，需还原先后攻交换。
@@ -178,6 +211,7 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
         const auto author=authorSeat<4&&!names_[authorSeat].isEmpty()?names_[authorSeat]:player<8?QStringLiteral("观战者"):QStringLiteral("系统");
         chatMessages_.append(QStringLiteral("%1：%2").arg(author,wire::text(r.take(r.left()))));
         while(chatMessages_.size()>100) chatMessages_.removeFirst();
+        emit soundRequested("chatmessage");
         break;
     }
     case 0x02: {
@@ -199,23 +233,72 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
         if(msg==1) { if(lastPrompt_.isEmpty()) throw Error("无法恢复服务器重试请求"); prompt(lastPrompt_); log(QStringLiteral("服务器拒绝了上次响应，请重新选择")); }
         else if(!prompt(body)) {
             const auto before=state_;
+            state_.cardType=cardType;
             try {state_.apply(body);} catch(const Error& e) {throw Error(QString("决斗消息 %1：%2").arg(msg).arg(QString::fromUtf8(e.what())).toUtf8().constData());}
+            if(msg==4 || msg==162)lifeChangeMessage_=0;
+            if(msg==3)waiting_=true;else if(msg==4 || msg==5)waiting_=false;
+            if(msg==91 || msg==92 || msg==94 || msg==100) {lifeChangeMessage_=msg;lifeChangePlayer_=quint8(body[1]);}
+            if(msg==5)timePlayer_=-1;
             updateEvent(body);
+            playMessageSound(body);
             emit stateChanged();
-            for(const auto& event:visualEvents(body,before)) emit animationRequested(event.toMap());
+            int duration=0;
+            for(const auto& value:visualEvents(body,before)) {
+                const auto event=value.toMap();emit animationRequested(event);
+                duration=qMax(duration,event.value("duration").toInt()+event.value("delay").toInt());
+            }
+            if(presentationEnabled_ && duration>0) presentationTimer_.start(duration);
+            Reader notice(body);notice.u8();
+            if(msg==2) {
+                const int type=notice.u8();notice.u8();const auto value=notice.u32();
+                if(type==2)publishNotice(desc(value));
+            } else if(msg==31) {
+                notice.u8();const bool skip=notice.u8()!=0;const int count=notice.u8();QVariantList cards;
+                bool needsPanel=false;
+                for(int i=0;i<count;++i) {
+                    const auto code=notice.u32();notice.u8();const int l=notice.u8();notice.u8();
+                    cards.append(QVariantMap{{"code",code&0x7fffffff},{"known",true}});
+                    if(!(l&14))needsPanel=true;
+                }
+                if(!skip && needsPanel)publishNotice(QStringLiteral("确认公开卡片"),cards);
+            }
         }
         break;
     }
     case 7: fail(QStringLiteral("已进入换备；当前版本尚未接入换备，请使用旧客户端完成比赛")); return;
     case 8: status_=QStringLiteral("等待对方换备"); break;
-    case 5: r.skip(2); r.end(); break;
+    case 5: {
+        const int a=r.u8(),b=r.u8();r.end();const QStringList hands={"?",QStringLiteral("剪刀"),QStringLiteral("石头"),QStringLiteral("布")};
+        if(a<1 || a>3 || b<1 || b>3)throw Error("猜拳结果无效");
+        const QString text=QStringLiteral("猜拳：%1 / %2").arg(hands[a],hands[b]);log(text);
+        emit animationRequested({{"kind","rps"},{"own",a},{"opponent",b},{"duration",quickAnimation?200:1000}});
+        if(presentationEnabled_)presentationTimer_.start(quickAnimation?200:1000);break;
+    }
     case 6: case 0x11: case 0x14: case 0x17: case 0x30: break;
     case 9: r.skip(12); r.end(); break;
     default: throw Error("收到未知服务器消息，连接已停止");
     }
     emit changed();
 }
+void DuelSession::playMessageSound(const QByteArray& message) {
+    Reader r(message);const int msg=r.u8();QString sound;
+    static const QMap<int,QString> names={{30,"reveal"},{31,"reveal"},{42,"reveal"},{32,"shuffle"},{33,"shuffle"},{36,"shuffle"},{39,"shuffle"},
+        {40,"nextturn"},{41,"phase"},{54,"set"},{60,"summon"},{62,"specialsummon"},{64,"flip"},{70,"activate"},{75,"negate"},{76,"negate"},
+        {81,"diceroll"},{90,"draw"},{91,"damage"},{92,"gainlp"},{93,"equip"},{100,"damage"},{101,"addcounter"},{102,"removecounter"},{130,"coinflip"},{131,"diceroll"}};
+    sound=names.value(msg);
+    if(msg==62) {const auto code=r.u32();if(cardType && (cardType(code)&0x4000))sound="token";}
+    else if(msg==50) {r.u32();r.u8();const int source=r.u8();r.skip(3);const int destination=r.u8();r.skip(2);const auto reason=r.u32();
+        if(source!=destination) {if(destination==32)sound="banished";else if(reason&1)sound="destroyed";}}
+    else if(msg==53) {r.u32();r.skip(3);const int old=r.u8(),next=r.u8();if((old&10)&&(next&5))sound="flip";}
+    else if(msg==110) {r.skip(5);sound=r.u8()?"attack":"directattack";}
+    if(!sound.isEmpty())emit soundRequested(sound);
+}
 QString DuelSession::name(quint32 code) const {return cardName?cardName(code):QString::number(code);}
+void DuelSession::publishNotice(const QString& title,const QVariantList& cards) {
+    clearRequest();requestMessage_=cards.isEmpty()?2:31;responseOpcode_=1;
+    publishRequest(title,{option(QStringLiteral("确定"),{})});
+    request_["localOnly"]=true;request_["revealedCards"]=cards;emit requestChanged();
+}
 QString DuelSession::desc(quint32 code) const {return description?description(code):QStringLiteral("选项 %1").arg(code);}
 QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState& before) const {
     Reader r(message);const int msg=r.u8();QVariantList events;
@@ -229,28 +312,156 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
     if(msg==50) {
         r.u32();int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();
         int np=r.u8(),nl=r.u8(),ns=r.u8(),npos=r.u8();
-        if(l && nl) {
-            auto source=location(p,l,s,pos);
+        if(l || nl) {
+            auto source=l?location(p,l,s,pos):location(np,nl,ns,npos);
             if(l==2) source.insert("count",before.scene().value(p==state_.perspectivePlayer?"ownHand":"opponentHand").toList().size());
-            events.append(QVariantMap{{"kind","move"},{"from",source},{"to",location(np,nl,ns,npos)},
-                {"card",cardAt(state_,np,nl,ns,npos)},{"fromCard",cardAt(before,p,l,s,pos)}});
+            const bool samePile=p==np && l==nl && (l&0x71);
+            events.append(QVariantMap{{"kind",!l?"appear":!nl?"disappear":samePile?"peek":"move"},{"from",source},{"to",nl?location(np,nl,ns,npos):source},
+                {"duration",!l||!nl?333:167},{"card",nl?cardAt(state_,np,nl,ns,npos):cardAt(before,p,l,s,pos)},
+                {"fromCard",l?cardAt(before,p,l,s,pos):cardAt(state_,np,nl,ns,npos)}});
         }
     } else if(msg==90) {
         int p=r.u8(),count=r.u8();const bool own=p==state_.perspectivePlayer;
         const int first=before.scene().value(own?"ownHand":"opponentHand").toList().size();
-        for(int i=0;i<count;++i) events.append(QVariantMap{{"kind","move"},{"from",location(p,1,0,8)},{"to",location(p,2,first+i,1)},
+        for(int i=0;i<count;++i) events.append(QVariantMap{{"kind","move"},{"duration",167},{"delay",i*83},{"from",location(p,1,0,8)},{"to",location(p,2,first+i,1)},
             {"card",cardAt(state_,p,2,first+i,0)},{"fromCard",QVariantMap{{"code",0},{"known",false}}}});
     } else if(msg==53) {
         r.u32();int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8(),npos=r.u8();
-        events.append(QVariantMap{{"kind","position"},{"from",location(p,l,s,pos)},{"to",location(p,l,s,npos)},
+        events.append(QVariantMap{{"kind","position"},{"duration",167},{"from",location(p,l,s,pos)},{"to",location(p,l,s,npos)},
             {"card",cardAt(state_,p,l,s,npos)},{"fromCard",cardAt(before,p,l,s,pos)}});
     } else if(msg==41 || msg==40) {
         const auto info=state_.info();
-        events.append(QVariantMap{{"kind","banner"},{"text",msg==41?info.value("phaseName").toString():QStringLiteral("第 %1 回合").arg(state_.turn)}});
+        events.append(QVariantMap{{"kind","banner"},{"duration",667},{"text",msg==41?info.value("phaseName").toString():QStringLiteral("第 %1 回合").arg(state_.turn)}});
     } else if(msg==110) {
         int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();int tp=r.u8(),tl=r.u8(),ts=r.u8(),tpos=r.u8();
-        events.append(QVariantMap{{"kind","attack"},{"from",location(p,l,s,pos)},
+        events.append(QVariantMap{{"kind","attack"},{"duration",667},{"from",location(p,l,s,pos)},
             {"to",tl?location(tp,tl,ts,tpos):location(p^1,2,0,0)}});
+    } else if(msg==35 || msg==55 || msg==36) {
+        QSet<int> shuffled;
+        if(msg==36) {
+            r.u8();const int count=r.u8();
+            for(int i=0;i<count;++i) {const int p=r.u8(),l=r.u8(),s=r.u8();r.u8();shuffled.insert(before.instanceAt(p,l,s));}
+        }
+        // 按实例追踪交换/洗切；素材随其所属怪兽一起移动。
+        const auto scene=before.scene();
+        for(auto it=scene.cbegin();it!=scene.cend();++it) for(const auto& value:it.value().toList()) {
+            const auto old=value.toMap();const int id=old.value("instance").toInt();if(!id)continue;
+            const auto from=before.locationOf(id),to=state_.locationOf(id);if(to.isEmpty())continue;
+            if(from==to && msg!=36)continue;
+            if(msg==36 && !shuffled.contains(id))continue;
+            auto hidden=old;if(msg==36){hidden["code"]=0;hidden["known"]=false;}
+            events.append(QVariantMap{{"kind",msg==36?"shuffleSet":"move"},{"from",from},{"to",to},
+                {"fromCard",hidden},{"card",state_.card(id)},{"duration",msg==36?683:167}});
+        }
+    } else if(msg==32 || msg==33 || msg==39) {
+        const int p=r.u8(),l=msg==32?1:msg==33?2:64;
+        const auto key=(p==state_.perspectivePlayer?QStringLiteral("own"):QStringLiteral("opponent"))+(l==1?"Deck":l==2?"Hand":"Extra");
+        const auto cards=state_.scene().value(key).toList();
+        for(int i=0;i<cards.size();++i) {
+            auto card=cards[i].toMap();if(l==64 && !card.value("faceDown").toBool())continue;
+            auto concealed=card;concealed["code"]=0;concealed["known"]=false;
+            events.append(QVariantMap{{"kind",l==2?"shuffleHand":"shuffle"},{"from",location(p,l,i,l==2?1:8)},
+                {"to",location(p,l,i,l==2?1:8)},{"card",card},{"fromCard",concealed},{"duration",l==2?417:500}});
+        }
+    } else if(msg==37 || msg==38) {
+        for(int p=0;p<2;++p) {
+            const auto cards=state_.scene().value(p==state_.perspectivePlayer?"ownDeck":"opponentDeck").toList();
+            if(cards.isEmpty())continue;
+            const auto card=cards.last().toMap();const int id=card.value("instance").toInt();
+            if(msg==38 && card.value("faceDown")==before.card(id).value("faceDown"))continue;
+            const auto pos=state_.locationOf(id);
+            events.append(QVariantMap{{"kind","position"},{"from",pos},{"to",pos},{"card",card},{"fromCard",before.card(id)},{"duration",msg==37?167:83}});
+        }
+    } else if(msg==4 || msg==5) {
+        const int winner=state_.info().value("winner").toInt();
+        auto text=msg==4?QStringLiteral("决斗开始"):winner==2?QStringLiteral("平局"):winner==0?QStringLiteral("胜利"):QStringLiteral("败北");
+        if(msg==5 && victoryReason) {const auto reason=victoryReason(state_.winReason);if(!reason.isEmpty())text+="\n"+reason;}
+        events.append(QVariantMap{{"kind","banner"},{"duration",msg==4?667:1500},{"text",text}});
+    } else if(msg==60 || msg==62 || msg==64 || msg==70) {
+        const auto code=r.u32();const int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();
+        const auto card=cardAt(state_,p,l,s,pos);
+        if(code)events.append(QVariantMap{{"kind","showCard"},{"style",msg==62?"special":msg==70?"activate":"summon"},{"duration",500},{"card",card}});
+        if(msg==64) events.append(QVariantMap{{"kind","position"},{"duration",167},{"from",before.locationOf(card.value("instance").toInt())},
+            {"to",state_.locationOf(card.value("instance").toInt())},{"fromCard",before.card(card.value("instance").toInt())},{"card",card}});
+    } else if(msg==75 || msg==76) {
+        const int number=r.u8();
+        for(const auto& value:before.info().value("chainLinks").toList()) {
+            const auto link=value.toMap();if(link.value("number").toInt()!=number)continue;
+            events.append(QVariantMap{{"kind","showCard"},{"style","negate"},{"duration",500},{"card",QVariantMap{{"code",link.value("code")},{"known",true}}}});
+        }
+    } else if(msg==72) {
+        if(state_.chainCount>1 || drawSingleChain)events.append(QVariantMap{{"kind","chainSolve"},{"duration",500}});
+    } else if(msg==81 || msg==83 || msg==101 || msg==102) {
+        int count=1;if(msg==81) {r.u8();count=r.u8();}else if(msg==83)count=r.u8();else r.u16();
+        for(int i=0;i<count;++i) {
+            const int p=r.u8(),l=r.u8(),s=r.u8(),sub=(msg==81||msg==83)?r.u8():0;
+            const auto card=cardAt(state_,p,l,s,sub),pos=state_.locationOf(card.value("instance").toInt());
+            events.append(QVariantMap{{"kind",msg==83?"target":"highlight"},{"from",pos},{"to",pos},{"card",card},{"fromCard",card},
+                {"duration",msg==101||msg==102?667:500},{"delay",msg==83?i*500:0}});
+        }
+    } else if(msg==130 || msg==131 || msg==133) {
+        QString text;
+        if(msg==133) {const int result=r.u8();const QStringList hands={"?",QStringLiteral("剪刀"),QStringLiteral("石头"),QStringLiteral("布")};
+            const int a=result&3,b=(result>>2)&3;
+            events.append(QVariantMap{{"kind","rps"},{"own",state_.perspectivePlayer?b:a},{"opponent",state_.perspectivePlayer?a:b},{"duration",1000}});
+            text=QStringLiteral("猜拳：%1 / %2").arg(hands[a],hands[b]);}
+        else {r.u8();const int count=r.u8();QStringList results;for(int i=0;i<count;++i){const int value=r.u8();results.append(msg==130?(value?QStringLiteral("正面"):QStringLiteral("反面")):QString::number(value));}
+            text=(msg==130?QStringLiteral("投掷硬币："):QStringLiteral("投掷骰子："))+results.join(" · ");}
+        if(msg!=133)events.append(QVariantMap{{"kind","banner"},{"duration",667},{"text",text}});
+    } else if(msg==94) {
+        events.append(QVariantMap{{"kind","lifeSet"},{"duration",167}});
+    } else if(msg==91 || msg==92 || msg==100) {
+        const int p=r.u8(),amount=r.i32();
+        events.append(QVariantMap{{"kind","life"},{"player",p^state_.perspectivePlayer},{"text",(msg==92?"+":"−")+QString::number(amount)},
+            {"color",msg==92?"#70ec91":msg==100?"#70aaff":"#ff6c75"},{"duration",667}});
+    } else if(msg==2) {
+        const int type=r.u8();r.u8();const auto value=r.u32();
+        if(type==5 || type==10) events.append(QVariantMap{{"kind","showCard"},{"style","activate"},{"duration",500},{"card",QVariantMap{{"code",value},{"known",true}}}});
+        else if(type==11) events.append(QVariantMap{{"kind","zones"},{"mask",state_.perspectivePlayer?(value<<16)|(value>>16):value},{"duration",667}});
+        else if(type==4 || type==6 || type==7 || type==8 || type==9) events.append(QVariantMap{{"kind","banner"},{"duration",667},
+            {"text",QStringLiteral("已选择：")+(type==4?desc(value):type==8?name(value):(type==6||type==7)&&hintDescription?hintDescription(type,value):QString::number(value))}});
+    } else if(msg==30 || msg==42 || msg==31) {
+        const int player=r.u8();if(msg==31)r.u8();const int count=r.u8();
+        const auto key=player==state_.perspectivePlayer?"ownExtra":"opponentExtra";
+        int top=int(state_.scene().value(key).toList().size())-1;
+        if(msg==42) {const auto cards=state_.scene().value(key).toList();while(top>=0 && !cards[top].toMap().value("faceDown").toBool())--top;}
+        for(int i=0;i<count;++i) {
+            const auto code=r.u32();int p=r.u8(),l=r.u8(),s=r.u8();
+            if(msg==30) {p=player;l=1;s=int(state_.scene().value(p==state_.perspectivePlayer?"ownDeck":"opponentDeck").toList().size())-1-i;}
+            else if(msg==42) {p=player;l=64;s=top-i;}
+            if(!l || (msg==31 && !(l&14)))continue;
+            const int id=state_.instanceAt(p,l,s);auto card=state_.card(id),from=before.card(id);
+            if(!id)continue;
+            // 此条确认消息明确公开身份；只在公开表现期间显示牌面。
+            card["code"]=code&0x7fffffff;card["known"]=true;card["faceDown"]=false;
+            if(l==1 || l==64 || from.value("faceDown").toBool()) {from["known"]=false;from["code"]=0;}
+            const int duration=count>5?367:917;
+            events.append(QVariantMap{{"kind","reveal"},{"from",state_.locationOf(id)},{"to",state_.locationOf(id)},
+                {"fromCard",from},{"card",card},{"duration",duration},{"delay",i*duration}});
+        }
+    } else if(msg==160) {
+        const int p=r.u8(),l=r.u8(),s=r.u8();r.u8();const int type=r.u8();const auto value=r.u32();
+        if(type==1 && value)events.append(QVariantMap{{"kind","showCard"},{"style","turnCounter"},{"duration",500},{"number",value},{"card",cardAt(state_,p,l,s,0)}});
+    }
+    // 手牌增减后，其余手牌也滑动到新位置，避免只有操作卡移动、其余卡瞬移。
+    if(msg==50 || msg==90) for(int p=0;p<2;++p) {
+        const auto key=p==state_.perspectivePlayer?"ownHand":"opponentHand";
+        const auto old=before.scene().value(key).toList(),now=state_.scene().value(key).toList();
+        for(int i=0;i<old.size();++i) {
+            const auto card=old[i].toMap();const int id=card.value("instance").toInt();const auto to=state_.locationOf(id);
+            if(to.value("location").toInt()!=2 || to.value("player").toInt()!=(p^state_.perspectivePlayer))continue;
+            if(old.size()==now.size() && to.value("sequence").toInt()==i)continue;
+            auto from=location(p,2,i,1);from["count"]=old.size();
+            events.append(QVariantMap{{"kind","move"},{"duration",167},{"from",from},{"to",to},{"fromCard",card},{"card",state_.card(id)}});
+        }
+    }
+    if(quickAnimation) for(auto& value:events) {
+        auto event=value.toMap();const auto kind=event.value("kind").toString();
+        if(kind=="showCard" || kind=="banner" || kind=="highlight" || kind=="zones" || kind=="appear" || kind=="disappear" || kind=="rps")
+            event["duration"]=qMin(200,event.value("duration").toInt());
+        else if(kind=="reveal") {event["delay"]=event.value("delay").toInt()/event.value("duration").toInt()*367;event["duration"]=367;}
+        else if(kind=="life")event["duration"]=367;
+        value=event;
     }
     return events;
 }
@@ -262,6 +473,8 @@ void DuelSession::updateEvent(const QByteArray& message) {
         if(type==1) eventText_=desc(id);
         else if(type==3) selectionHint_=desc(id);
         else if(type==2) log(desc(id));
+        else if(type==4 || type==6 || type==7 || type==8 || type==9) log(QStringLiteral("已选择：")+
+            (type==4?desc(id):type==8?name(id):(type==6||type==7)&&hintDescription?hintDescription(type,id):QString::number(id)));
     } else if(msg==53 || msg==54 || msg==55) eventText_=desc(1600+msg-53);
     else if(msg==60 || msg==62 || msg==64) {
         eventText_=formatQuestion(desc(1603+msg-60),{name(r.u32())});summoning_=true;
@@ -281,8 +494,12 @@ void DuelSession::updateEvent(const QByteArray& message) {
             names.append(l?name(state_.card(state_.instanceAt(p,l,s)).value("code").toUInt()):QString());
         }
         eventText_=formatQuestion(desc(names[1].isEmpty()?1620:1619),names);
-    } else if(msg==112) eventText_=QStringLiteral("伤害步骤开始");
-    else if(msg==113) eventText_=QStringLiteral("伤害步骤结束");
+    } else if(msg==112) eventText_=QStringLiteral("攻击被无效");
+    else if(msg==130 || msg==131) {
+        r.u8();const int count=r.u8();QStringList values;
+        for(int i=0;i<count;++i){const int value=r.u8();values.append(msg==130?(value?QStringLiteral("正面"):QStringLiteral("反面")):QString::number(value));}
+        log((msg==130?QStringLiteral("投掷硬币："):QStringLiteral("投掷骰子："))+values.join(" · "));
+    }
 }
 void DuelSession::clearRequest() {request_.clear();responses_.clear();++serial_;emit requestChanged();}
 QVariantMap DuelSession::option(const QString& label,const QByteArray& response,quint32 code,quint32 descriptionId) {
@@ -307,7 +524,7 @@ bool DuelSession::prompt(const QByteArray& body) {
     const int msg=quint8(body[0]);
     if(!((msg>=10&&msg<=26)||msg==132||(msg>=140&&msg<=143))) return false;
     if(observer()) throw Error("观战连接收到了需要对战玩家响应的请求");
-    clearRequest(); responseOpcode_=1; requestMessage_=msg; lastPrompt_=body;
+    clearRequest();waiting_=false;responseOpcode_=1;requestMessage_=msg;lastPrompt_=body;
     Reader r(body); r.u8();
     const int sumMode=msg==23?r.u8():0;
     const int selectingPlayer=r.u8();
@@ -333,8 +550,8 @@ bool DuelSession::prompt(const QByteArray& body) {
         if(msg==11&&r.u8()) options.append(option(QStringLiteral("整理手牌"),wire::integer(8)));
         publishRequest(QStringLiteral("请选择操作"),options);
     } else if(msg==12||msg==13) {
-        quint32 code=0,d;int location=0,sequence=0;
-        if(msg==12) {code=r.u32();r.u8();location=r.u8();sequence=r.u8();r.u8();}
+        quint32 code=0,d;int location=0,sequence=0,player=0,sub=0;
+        if(msg==12) {code=r.u32();player=r.u8();location=r.u8();sequence=r.u8();sub=r.u8();}
         d=r.u32(); options.append(option(QStringLiteral("是"),wire::integer(1)));options.append(option(QStringLiteral("否"),wire::integer(0)));
         QString title;
         if(msg==13) title=desc(d);
@@ -345,6 +562,7 @@ bool DuelSession::prompt(const QByteArray& body) {
             if(!eventText_.isEmpty()) title=eventText_+"\n"+title;
         } else title=formatQuestion(desc(d),{name(code)});
         publishRequest(title,options);
+        if(msg==12 && location!=1) {request_["highlightInstance"]=state_.instanceAt(player,location,sequence,sub);emit requestChanged();}
     } else if(msg==14||msg==143) {
         int n=r.u8(); for(int i=0;i<n;++i) {auto d=r.u32();options.append(option(msg==14?desc(d):QString::number(d),wire::integer(i)));}
         publishRequest(msg==14?QStringLiteral("选择效果或选项"):QStringLiteral("选择数值"),options);
@@ -541,6 +759,10 @@ bool DuelSession::answer(int serial,const QVariantList& choices) {
     if(!active_||request_.isEmpty()||serial!=serial_) return false;
     const int min=request_.value("min").toInt(),max=request_.value("max").toInt();
     if(choices.size()<min||choices.size()>max) return false;
+    if(request_.value("localOnly").toBool()) {
+        if(choices.size()!=1 || choices[0].toInt()!=0)return false;
+        clearRequest();QTimer::singleShot(0,this,&DuelSession::drainPresentation);return true;
+    }
     QSet<int> used; QByteArray response;
     const auto mode=request_.value("mode").toString();
     if(mode=="sum") {
@@ -565,11 +787,11 @@ bool DuelSession::answer(int serial,const QVariantList& choices) {
     }
     if(response.size()>256) {error_=QStringLiteral("响应超过当前协议长度限制");emit changed();return false;}
     error_.clear();
-    send(quint8(responseOpcode_),response);clearRequest();return true;
+    send(quint8(responseOpcode_),response);timePlayer_=-1;clearRequest();emit changed();return true;
 }
 void DuelSession::cancelRequest(int serial) {
     if(!active_||request_.isEmpty()||serial!=serial_||!request_.value("cancelable").toBool()) return;
     QByteArray response=request_.value("mode")=="places"?QByteArray(3,'\0'):wire::integer(-1);
-    send(quint8(responseOpcode_),response);clearRequest();
+    send(quint8(responseOpcode_),response);timePlayer_=-1;clearRequest();emit changed();
 }
 }

@@ -56,16 +56,23 @@ public:
     QVariantMap info() const;
     QVariantMap request() const { return request_; }
     const DuelState& state() const { return state_; }
+    void setPresentationEnabled(bool enabled) {presentationEnabled_=enabled;}
+    bool quickAnimation=false,drawSingleChain=false;
     std::function<QString(quint32)> cardName;
     std::function<QString(quint32)> description;
+    std::function<quint32(quint32)> cardType;
+    std::function<QString(int,quint32)> hintDescription;
+    std::function<QString(quint32)> victoryReason;
 signals:
     void changed();
     void stateChanged();
     void requestChanged();
     void packetSent(quint8 opcode, const QByteArray& payload);
     void animationRequested(const QVariantMap& event);
+    void soundRequested(const QString& sound);
 private:
     void receive();
+    void drainPresentation();
     void handle(quint8 opcode, const QByteArray& body);
     bool prompt(const QByteArray& body);
     void send(quint8 opcode, const QByteArray& body={});
@@ -73,14 +80,23 @@ private:
     void log(const QString& message);
     void clearRequest();
     void publishRequest(QString title, QVariantList options, int min=1, int max=1, bool cancel=false, QString mode="single");
+    void publishNotice(const QString& title, const QVariantList& cards={});
     QVariantMap option(const QString& label, const QByteArray& response, quint32 code=0, quint32 desc=0);
     QVariantMap located(QVariantMap option, int p, int l, int s, int sub=0) const;
     QString name(quint32 code) const;
     QString desc(quint32 code) const;
     void updateEvent(const QByteArray& message);
+    void playMessageSound(const QByteArray& message);
     QVariantList visualEvents(const QByteArray& message, const DuelState& before) const;
     QTcpSocket socket_;
     QTimer timeout_;
+    QTimer presentationTimer_;
+    QTimer clockTimer_;
+    int timeLimit_=0, timePlayer_=-1, timeLeft_[2]={0,0};
+    int lifeChangeMessage_=0,lifeChangePlayer_=0;
+    bool waiting_=false;
+    QList<QPair<quint8,QByteArray>> pendingPresentation_;
+    bool presentationEnabled_ = false;
     QByteArray incoming_;
     QString address_, nickname_, password_;
     QString status_=QStringLiteral("未连接"), error_;

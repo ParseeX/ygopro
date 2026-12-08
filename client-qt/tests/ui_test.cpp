@@ -19,6 +19,9 @@ class UiSetup : public QObject {
 signals:
     void sentChatsChanged();
 public slots:
+    void sendFixtureMessage(const QString& hex) {
+        if(fixturePeer_)fixturePeer_->write(ygo::quick::wire::packet(1,QByteArray::fromHex(hex.toLatin1())));
+    }
     QStringList sentChats() const { return sentChats_; }
     void pressReturn(QQuickItem* input) {
         // Main 是独立窗口，键盘事件应发给输入框所在窗口。

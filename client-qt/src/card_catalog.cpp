@@ -20,6 +20,7 @@ bool CardCatalog::load(const QString& root, QString* error) {
     order_.clear();
     strings_.clear();
     counterNames_.clear();
+    victoryReasons_.clear();
     effects_.clear();
     if(error) error->clear();
     if(!readDatabase(QDir(root_).filePath("cards.cdb"), error)) {
@@ -40,6 +41,7 @@ bool CardCatalog::load(const QString& root, QString* error) {
         QTextStream stream(&file);
         const QRegularExpression pattern("^!system\\s+(\\d+)\\s+(.+)$");
         const QRegularExpression counterPattern("^!counter\\s+([0-9a-fA-FxX]+)\\s+(.+)$");
+        const QRegularExpression victoryPattern("^!victory\\s+([0-9a-fA-FxX]+)\\s+(.+)$");
         while(!stream.atEnd()) {
             const auto line = stream.readLine();
             const auto match = pattern.match(line);
@@ -50,6 +52,8 @@ bool CardCatalog::load(const QString& root, QString* error) {
                 const auto type = counter.captured(1).toUInt(&valid, 16);
                 if(valid) counterNames_.insert(type, counter.captured(2));
             }
+            const auto victory=victoryPattern.match(line);
+            if(victory.hasMatch()) {bool valid=false;const auto id=victory.captured(1).toUInt(&valid,16);if(valid)victoryReasons_[id]=victory.captured(2);}
         }
     }
     order_ = cards_.keys().toVector();

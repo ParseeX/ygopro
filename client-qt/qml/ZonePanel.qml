@@ -9,6 +9,7 @@ Rectangle {
     property real cardHeight: 100
     property var interaction: null
     property var movingInstances: []
+    readonly property bool locked: cards.some(c=>c.viewLocked)
     signal cardActivated(int instance, var anchor)
     color: "#121c29"
     radius: 8
@@ -30,7 +31,7 @@ Rectangle {
             clip: true
             cellWidth: panel.cardHeight * 177 / 254 + 8
             cellHeight: panel.cardHeight + 8
-            model: panel.cards.slice().reverse()
+            model: panel.locked ? [] : panel.cards.slice().reverse()
             ScrollBar.vertical: ScrollBar {}
             delegate: CardTile {
                 required property var modelData
@@ -45,5 +46,6 @@ Rectangle {
                 onClicked: panel.cardActivated(modelData.instance, this)
             }
         }
+        Label {visible: panel.locked;text: "当前不能查看墓地";color: "#a9b7c8";Layout.alignment: Qt.AlignHCenter}
     }
 }

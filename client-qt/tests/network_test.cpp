@@ -1,4 +1,5 @@
 #include "duel_session.h"
+#include "client_controller.h"
 #include <QtTest>
 #include <QTcpServer>
 #include <QSignalSpy>
@@ -21,6 +22,117 @@ QByteArray room(int type) {return wire::packet(0x12,QByteArray(20,'\0'))+wire::p
 class NetworkTest:public QObject {
     Q_OBJECT
 private slots:
+    void graveRestrictionAlsoBlocksHoverDetails() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));ClientController client;auto& s=client.duelSession();
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(0)+wire::packet(1,start())+wire::packet(1,move(0,0,0,0,16,0,1,100)));
+        QTRY_COMPARE(s.state().scene()["ownGrave"].toList().size(),1);const int id=s.state().instanceAt(0,16,0);
+        client.hoverCard(id);QCOMPARE(client.detail()["code"].toUInt(),100u);
+        QByteArray hint=QByteArray::fromHex("a50006");wire::u32(hint,38723936);peer->write(wire::packet(1,hint));
+        QTRY_VERIFY(s.info()["cannotCheckGrave"].toBool());QVERIFY(client.detail().isEmpty());
+        client.hoverCard(id);QVERIFY(client.detail().isEmpty());client.activateCard(id);QVERIFY(client.detail().isEmpty());
+    }
+    void localNoticesBlockFollowingPromptWithoutSendingResponse() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(0)+wire::packet(1,start()));QTRY_VERIFY(s.state().started);
+        QSignalSpy sent(&s,&DuelSession::packetSent);
+        QByteArray hint=QByteArray::fromHex("020200");wire::u32(hint,123);
+        peer->write(wire::packet(1,hint)+wire::packet(3,{}));QTRY_VERIFY(s.request()["localOnly"].toBool());
+        const int serial=s.request()["serial"].toInt();QVERIFY(!s.answer(serial,{1}));QVERIFY(s.answer(serial,{0}));
+        QTRY_COMPARE(s.request()["title"].toString(),QStringLiteral("选择猜拳"));
+        QCOMPARE(sent.size(),0);
+    }
+    void revealCounterHintsAndGraveRestriction() {
+        DuelState s;s.apply(start());s.apply(move(0,0,0,0,16,0,1,100));
+        const int id=s.instanceAt(0,16,0);
+        QByteArray hint=QByteArray::fromHex("a50006");wire::u32(hint,38723936);s.apply(hint);
+        QVERIFY(s.card(id)["viewLocked"].toBool());QVERIFY(s.info()["cannotCheckGrave"].toBool());
+        hint[2]=7;s.apply(hint);QVERIFY(!s.card(id)["viewLocked"].toBool());
+        QByteArray turn=QByteArray::fromHex("a00010000001");wire::u32(turn,3);s.apply(turn);
+        QCOMPARE(s.card(id)["hintValue"].toInt(),3);
+        QByteArray query=QByteArray::fromHex("07001000");wire::u32(query,16);wire::u32(query,0x800000);wire::u32(query,2);wire::u32(query,0x82);s.apply(query);
+        QCOMPARE(s.card(id)["linkMarkers"].toUInt(),0x82u);
+    }
+    void battleEventsDoNotMislabelAttackDisabled() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(0)+wire::packet(1,start())+wire::packet(1,QByteArray::fromHex("70")));
+        QTRY_COMPARE(s.eventText(),QStringLiteral("攻击被无效"));
+        peer->write(wire::packet(1,QByteArray::fromHex("71"))+wire::packet(1,QByteArray::fromHex("72")));
+        QTest::qWait(30);QVERIFY(s.active());QCOMPARE(s.eventText(),QStringLiteral("攻击被无效"));
+    }
+    void presentationOrdersBoardButDoesNotDelayChat() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(0)+wire::packet(1,start()));QTRY_VERIFY(s.state().started);
+        s.setPresentationEnabled(true);
+        QByteArray chat;wire::u16(chat,8);chat+=wire::utf16("now",4);
+        peer->write(wire::packet(1,draw(0,100))+wire::packet(1,move(0,2,0,0,16,0,1,100))+wire::packet(3,{})+wire::packet(0x19,chat));
+        QTRY_COMPARE(s.chatMessages().size(),1);
+        QCOMPARE(s.state().scene()["ownHand"].toList().size(),1);QVERIFY(s.request().isEmpty());
+        QTRY_COMPARE(s.state().scene()["ownGrave"].toList().size(),1);
+        QTRY_VERIFY(!s.request().isEmpty());QVERIFY(s.active());
+        s.leave();QVERIFY(!s.active());
+    }
+    void legacyRelationsFollowInstancesAndClearAtEnd() {
+        DuelState s;s.apply(start());s.apply(move(0,0,0,0,8,0,1,100));s.apply(move(1,0,0,1,4,1,1,200));
+        const int source=s.instanceAt(0,8,0),target=s.instanceAt(1,4,1);
+        s.apply(QByteArray::fromHex("5d0008000001040100"));
+        QVERIFY(s.card(source)["equipRelated"].toList().contains(target));
+        QVERIFY(s.card(target)["equipRelated"].toList().contains(source));
+        s.apply(QByteArray::fromHex("600008000001040100"));
+        QVERIFY(s.card(target)["targetRelated"].toList().contains(source));
+        s.apply(QByteArray::fromHex("610008000001040100"));
+        QVERIFY(s.card(target)["targetRelated"].toList().isEmpty());
+        QByteArray chain(1,char(70));wire::u32(chain,100);chain+=QByteArray::fromHex("00080000000800");wire::u32(chain,0);wire::u8(chain,1);s.apply(chain);
+        s.apply(QByteArray::fromHex("4701"));s.apply(QByteArray::fromHex("530101040100"));
+        QVERIFY(s.card(target)["chainRelated"].toList().contains(source));
+        QCOMPARE(s.info()["chainLinks"].toList().size(),1);
+        s.apply(move(0,8,0,0,16,0,1,100));
+        QVERIFY(s.card(target)["equipRelated"].toList().isEmpty());
+        QVERIFY(s.card(target)["chainRelated"].toList().contains(source));
+        s.apply(QByteArray::fromHex("4a"));QVERIFY(s.card(target)["chainRelated"].toList().isEmpty());
+    }
+    void legacyStateMessagesContinueAndPreserveIdentity() {
+        DuelState s;s.apply(start());
+        s.apply(move(0,0,0,0,4,0,8,100));s.apply(move(0,0,0,0,4,1,8,200));
+        const int a=s.instanceAt(0,4,0),b=s.instanceAt(0,4,1);
+        // 洗切后只能保留服务器明确给出的对应关系，不能保留旧卡名。
+        const auto shuffle=QByteArray::fromHex("24040200040000000401000004010000040000");
+        try {s.apply(shuffle);} catch(const wire::Error& e) {QFAIL(e.what());}
+        QCOMPARE(s.instanceAt(0,4,0),b);QCOMPARE(s.instanceAt(0,4,1),a);
+        QCOMPARE(s.card(a)["code"].toUInt(),0u);
+        const auto snapshot=s.scene();
+        QVERIFY_EXCEPTION_THROWN(s.apply(shuffle.chopped(1)),wire::Error);QCOMPARE(s.scene(),snapshot);
+        s.apply(QByteArray::fromHex("25"));QVERIFY(s.info()["deckReversed"].toBool());
+        QByteArray top=QByteArray::fromHex("260000");wire::u32(top,0x80000064u);s.apply(top);
+        QVERIFY(s.scene()["ownDeck"].toList().last().toMap()["faceDown"].toBool());
+        s.apply(QByteArray::fromHex("25"));
+        QVERIFY(!s.scene()["ownDeck"].toList().last().toMap()["faceDown"].toBool());
+        s.apply(QByteArray::fromHex("3801000002"));
+        QCOMPARE(s.info()["disabledField"].toUInt(),0x02000001u);
+        QVERIFY(s.scene()["ownMonsters"].toList()[0].toMap()["zoneDisabled"].toBool());
+        QVERIFY(s.scene()["opponentSpells"].toList()[1].toMap()["zoneDisabled"].toBool());
+        s.apply(move(0,0,0,0,16,0,1,300));s.apply(move(0,0,0,0,16,1,1,400));
+        QByteArray query=QByteArray::fromHex("07001001");wire::u32(query,12);wire::u32(query,8);wire::u32(query,0x40);s.apply(query);
+        const int fusion=s.instanceAt(0,16,1),normal=s.instanceAt(0,16,0);
+        s.apply(QByteArray::fromHex("2300"));
+        QCOMPARE(s.scene()["ownGrave"].toList().size(),40);QCOMPARE(s.scene()["ownDeck"].toList().size(),1);
+        QCOMPARE(s.instanceAt(0,1,0),normal);QCOMPARE(s.scene()["ownExtra"].toList().size(),16);
+        QVERIFY(s.card(fusion)["faceDown"].toBool());QCOMPARE(s.card(fusion)["location"].toInt(),64);
+    }
+    void legacyBattleStatsAndExtraConfirmation() {
+        DuelState s;s.apply(start());s.apply(move(0,0,0,0,4,0,1,100));s.apply(move(1,0,0,1,4,0,1,200));
+        QByteArray battle(1,char(111));
+        for(int p:{0,1}) {for(int v:{p,4,0,1})wire::u8(battle,v);wire::u32(battle,2100+p);wire::u32(battle,1200+p);wire::u8(battle,0);}
+        s.apply(battle);QCOMPARE(s.card(s.instanceAt(0,4,0))["attack"].toInt(),2100);
+        QCOMPARE(s.card(s.instanceAt(1,4,0))["defense"].toInt(),1201);
+        s.apply(move(0,0,0,0,64,15,1,500));
+        QByteArray confirm=QByteArray::fromHex("2a0001");wire::u32(confirm,600);confirm.append(QByteArray::fromHex("00400e"));s.apply(confirm);
+        QCOMPARE(s.scene()["ownExtra"].toList()[14].toMap()["code"].toUInt(),600u);
+        QCOMPARE(s.scene()["ownExtra"].toList()[15].toMap()["code"].toUInt(),500u);
+    }
     void materialCompletionKeepsOptionalExtraMaterials() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
@@ -195,8 +307,9 @@ private slots:
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester","",false));
         QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(0)+wire::packet(1,start()));QTRY_VERIFY(s.state().started);
         QSignalSpy animations(&s,&DuelSession::animationRequested);
-        peer->write(room(0)+wire::packet(1,start())+wire::packet(1,draw(1,0))+wire::packet(1,draw(0,89631139)));
+        peer->write(wire::packet(1,draw(1,0))+wire::packet(1,draw(0,89631139)));
         QTRY_COMPARE(animations.size(),2);
         QCOMPARE(animations[0][0].toMap()["card"].toMap()["code"].toUInt(),0u);
         QVERIFY(!animations[0][0].toMap()["card"].toMap()["known"].toBool());

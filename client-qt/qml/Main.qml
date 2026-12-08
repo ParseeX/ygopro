@@ -24,6 +24,8 @@ ApplicationWindow {
     palette.highlightedText: "#10251f"
     readonly property var scene: client.scene
     readonly property var session: client.session
+    property int waitTick: 0
+    Timer {interval: 500;repeat: true;running: window.session.inDuel && window.session.info.waiting===true;onTriggered: window.waitTick=(window.waitTick+1)%3}
     readonly property real informationHeight: 184 + Math.min(24, Math.max(0, (height - 760) * 0.04))
     // 四个侧栏统一按我方墓地的尺寸略微缩小，不随各区域的场上深度变化。
     readonly property real sideCardHeight: duelField.zoneCardHeight(0, 16) * 0.95
@@ -37,6 +39,7 @@ ApplicationWindow {
         leftPadding: 14
         rightPadding: 14
         hoverEnabled: true
+        onPressed: client.playUiSound("button")
         background: Rectangle {
             radius: 6
             color: !action.enabled ? "#202b39" : action.primary ? (action.down ? "#54b99f" : "#71dfc7")
@@ -157,6 +160,7 @@ ApplicationWindow {
                         onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
                     }
                     DuelField {
+                        hintedZones: duelAnimations.hintedZones
                         id: duelField
                         objectName: "duelField"
                         width: parent.width; height: projectedHeight * duelStage.sceneScale
@@ -324,7 +328,7 @@ ApplicationWindow {
                     Label { visible: !client.liveMode; text: client.liveMode ? window.session.status : client.selecting ? "选择手牌  ·  " + client.selectedCount + " / 2" : "选卡交互"; color: "#71dfc7"; font.weight: Font.DemiBold }
                     Label {
                         Layout.fillWidth: true
-                        text: client.liveMode ? (window.session.error || window.session.request.title || window.session.eventText || "等待服务器消息") : client.feedback
+                        text: client.liveMode ? (window.session.error || window.session.request.title || (window.session.info.waiting ? "等待对方"+"·".repeat(window.waitTick+1) : window.session.eventText) || "等待服务器消息") : client.feedback
                         maximumLineCount: 1; elide: Text.ElideRight
                         wrapMode: Text.Wrap
                         color: "#b7c8d9"
@@ -348,8 +352,14 @@ ApplicationWindow {
                     RowLayout {
                         objectName: "cardResponseActions"
                         visible: client.liveMode && (duelInteraction.cardRequest || duelInteraction.placeRequest)
-                        ActionButton { text: "确认"; enabled: duelInteraction.canConfirm; onClicked: duelInteraction.confirm() }
-                        ActionButton { text: window.session.request.cancelLabel || "取消"; visible: window.session.request.cancelable === true; onClicked: window.session.cancelRequest(window.session.request.serial) }
+                        ActionButton {
+                            text: "确认"; enabled: duelInteraction.canConfirm; onClicked: duelInteraction.confirm()
+                            SelectionOutline {anchors.fill: parent;visible: duelInteraction.canConfirm;accent: "#ffe16d"}
+                        }
+                        ActionButton {
+                            text: window.session.request.cancelLabel || "取消";visible: window.session.request.cancelable===true;onClicked: window.session.cancelRequest(window.session.request.serial)
+                            SelectionOutline {anchors.fill: parent;visible: window.session.request.finishable===true;accent: "#ffe16d"}
+                        }
                         ActionButton { text: "卡图选卡"; visible: duelInteraction.cardRequest; onClicked: duelInteraction.showChoices() }
                     }
                     RowLayout {
