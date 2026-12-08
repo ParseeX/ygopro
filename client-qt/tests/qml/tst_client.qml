@@ -13,6 +13,7 @@ Item {
     Component { id: statusComponent; App.CardStatus { width: 128; height: 128 } }
     Component { id: zoneComponent; App.ZonePanel { width: 290; height: 350 } }
     Component { id: animationComponent; App.DuelAnimations { width: 900; height: 600 } }
+    Component { id: activityComponent; App.CardActivity { width: 80; height: 80*254/177; visible: false } }
     Component { id: pileComponent; App.CardPile { width: 80; height: 80*254/177; back: true } }
     Component { id: handComponent; App.FieldRow { width: 460; height: 130 } }
     Component {
@@ -67,6 +68,21 @@ Item {
             ui.width = 1100
             ui.height = 760
             waitForRendering(ui.contentItem)
+        }
+        function test_activityGeometryScalesWithCard() {
+            const activity=createTemporaryObject(activityComponent,ui.contentItem)
+            activity.waveProgress=0.5
+            const stroke=activity.strokeWidth,spread=activity.waveSpread,padding=activity.wavePadding
+            for(const scale of [0.5,1,1.5,2]) {
+                activity.width=80*scale;activity.height=80*254/177*scale
+                verify(Math.abs(activity.strokeWidth-stroke*scale)<0.001)
+                verify(Math.abs(activity.waveSpread-spread*scale)<0.001)
+                verify(Math.abs(activity.wavePadding-padding*scale)<0.001)
+            }
+            activity.visible=true
+            const before=activity.waveSpread
+            wait(160)
+            verify(activity.waveSpread!==before,"可发动光波必须向外扩散，不能仅改变透明度")
         }
         function test_projectedCardsAreNotSquashed() {
             for(const id of [33, 42]) {
@@ -353,6 +369,33 @@ Item {
             mouseClick(findChild(board.field,"phaseAction-"+end.index))
             compare(testSession.answeredChoices,[end.index])
         }
+        function test_activationHintsFollowLegacyRequests() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const options=[
+                {index:0,instance:11,location:2,relativePlayer:0,action:"发动效果"},
+                {index:1,instance:22,location:4,relativePlayer:0,action:"发动效果"},
+                {index:2,instance:33,location:16,relativePlayer:0,action:"发动效果"},
+                {index:3,instance:44,location:8,relativePlayer:0,action:"适用效果",operationEffect:true},
+                {index:4,instance:55,location:64,relativePlayer:0,action:"特殊召唤"},
+                {index:5,instance:66,location:32,relativePlayer:1,action:"适用效果",operationEffect:true}
+            ]
+            for(const message of [10,11,16]) {
+                testSession.request={serial:100+message,message:message,min:1,max:1,options:options}
+                compare(board.control.activatable(11),message===16,"普通指令不能让手牌效果一直播放动画")
+                compare(board.control.activatable(22),message===16)
+                verify(!board.control.activatable(33),"墓地提示区域，不给每张卡播放光波")
+                verify(!board.control.activatable(44),"适用效果不属于普通连锁候选")
+                verify(board.control.selectable(11),"收紧动画不能改变卡片可操作性")
+                verify(board.control.zoneActivatable(0,16),"墓地候选不在堆顶也应点亮区域")
+                verify(board.control.zoneActivatable(0,64),"额外特殊召唤也提示区域")
+                verify(!board.control.zoneActivatable(1,32))
+                verify(!board.control.zoneActivatable(1,16),"不能点亮错误玩家的区域")
+                verify(!board.control.zoneActivatable(0,2))
+            }
+            testSession.request={}
+            verify(!board.control.activatable(11))
+            verify(!board.control.zoneActivatable(0,16))
+        }
         function test_chainQuestionReturnsToBoard() {
             const board = createTemporaryObject(boardFixture, ui.contentItem)
             const fallback = createTemporaryObject(responseComponent, ui.contentItem,
@@ -372,8 +415,8 @@ Item {
             verify(candidate.activatable,"确认是否连锁之前就应显示可发动提示")
             const glow=findChild(candidate,"cardActivityLoader")
             tryVerify(()=>glow.item!==null)
-            const breath=glow.item.breath
-            wait(120);verify(glow.item.breath!==breath,"可发动四角应缓慢明暗呼吸")
+            const spread=glow.item.waveSpread
+            wait(120);verify(glow.item.waveSpread!==spread,"可发动光波必须持续扩散")
             board.control.activateCard(11,candidate)
             verify(!board.control.menu.opened,"亮起候选卡不应绕过是否连锁的确认")
             mouseClick(findChild(question.contentItem, "chainYes"))
@@ -865,11 +908,11 @@ Item {
             verify(available.activatable)
             const availableGlow=findChild(available,"cardActivityLoader").item
             verify(availableGlow!==null)
-            const progress=sourceGlow.item.progress, availableProgress=availableGlow.progress, breath=availableGlow.breath
+            const progress=sourceGlow.item.progress, availableProgress=availableGlow.progress, wave=availableGlow.waveProgress
             wait(120)
             verify(sourceGlow.item.progress!==progress,"正在发动使用绕边流光")
             compare(availableGlow.progress,availableProgress,"可发动标记不应再绕边移动")
-            verify(availableGlow.breath!==breath,"可发动使用四角呼吸")
+            verify(availableGlow.waveProgress!==wave,"可发动使用向外扩散光波")
             testDriver.finishChainActivity()
             // 状态刷新会重建卡片委托，检查当前实例对应的新控件。
             tryVerify(()=>{const card=findChild(ui.contentItem,"card-"+sourceId);return card && card.effectActive===false})

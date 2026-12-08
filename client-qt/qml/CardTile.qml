@@ -12,6 +12,8 @@ AbstractButton {
     property bool activatable: false
     property bool effectActive: cardData.effectActive === true && client.session.active
     property color edgeColor: "#354254"
+    readonly property real markerScale: Math.min(width/80, height/(80*254/177))
+    readonly property color operableColor: "#6bdac27d"
     readonly property bool artworkReady: artwork.status === Image.Ready
     readonly property bool emptySlot: cardData.empty === true
     readonly property bool concealed: cardData.kind === "hidden"
@@ -47,9 +49,9 @@ AbstractButton {
     background: Rectangle {
         radius: 2
         color: tile.emptySlot ? "#151e29" : (tile.concealed ? "#202c3a" : "#283240")
-        border.width: tile.chosen ? 4 : tile.selectable ? 3 : 1
+        border.width: tile.chosen ? 4 : 1
         border.color: tile.chosen ? "#71dfc7"
-                    : tile.selectable && !tile.activatable ? "#ffff00" : tile.hovered ? "#8b9db1" : tile.edgeColor
+                    : tile.selectable && !tile.activatable ? tile.operableColor : tile.hovered ? "#8b9db1" : tile.edgeColor
     }
     contentItem: Item {
         clip: true
@@ -109,8 +111,8 @@ AbstractButton {
         objectName: "cardSelectionOutline"
         anchors.fill: parent; color: "transparent"; radius: 2
         visible: tile.chosen || (tile.selectable && !tile.activatable)
-        border.width: tile.chosen ? 4 : 3
-        border.color: tile.chosen ? "#71dfc7" : "#ffff00"
+        border.width: tile.chosen ? 4 : tile.markerScale
+        border.color: tile.chosen ? "#71dfc7" : tile.operableColor
     }
     Loader {
         objectName: "cardActivityLoader"

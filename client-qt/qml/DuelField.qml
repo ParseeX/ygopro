@@ -182,9 +182,7 @@ Item {
                             count: modelData.cards ? modelData.cards.length : modelData.count || 0
                             topCard: parent.topCard; back: modelData.back === true; opponent: modelData.player === 1
                             moving: field.movingInstances.indexOf(topCard.instance) >= 0
-                            activatable: !!field.interaction && (modelData.back
-                                ? field.interaction.zoneActivatable(modelData.player, modelData.location)
-                                : field.interaction.activatable(topCard.instance))
+                            activatable: !!field.interaction && field.interaction.zoneActivatable(modelData.player, modelData.location)
                             onActivated: (instance, anchor) => {
                                 if(parent.actionable) field.interaction.activateZone(modelData.player,modelData.location)
                                 else if(instance) field.cardActivated(instance,anchor)

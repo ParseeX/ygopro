@@ -42,9 +42,16 @@ Item {
     }
     function optionsFor(instance) { return options.filter(o => o.instance === instance && instance > 0) }
     function selectable(instance) { return (commandRequest || chainRequest || cardRequest) && optionsFor(instance).length > 0 }
-    function activatable(instance) { return (commandRequest || chainRequest) && optionsFor(instance).some(o => chainRequest || o.action === "发动效果") }
+    // 原版只有连锁选择将手牌/场上候选标为 is_selectable；普通指令只设置 cmdFlag。
+    function activatable(instance) {
+        return chainRequest && optionsFor(instance).some(o => !o.operationEffect && !o.decline
+            && [2,4,8].indexOf(o.location) >= 0)
+    }
     function zoneActivatable(player, location) {
-        return (commandRequest || chainRequest) && options.some(o => o.relativePlayer === player && o.location === location && (chainRequest || o.action === "发动效果"))
+        // 卡堆按区域提示，候选卡不必位于最上层；普通阶段的特殊召唤也会点亮区域。
+        return (commandRequest || chainRequest) && [1,16,32,64].indexOf(location) >= 0
+            && options.some(o => o.relativePlayer === player && o.location === location && !o.operationEffect && !o.decline
+                && (chainRequest || o.action === "特殊召唤" || (location !== 1 && o.action === "发动效果")))
     }
     function chosen(instance) {
         return cardRequest && (optionsFor(instance).some(o => selected.indexOf(o.index) >= 0 || o.alreadySelected)
@@ -255,7 +262,6 @@ Item {
                             : ({code: 0, kind: "hidden", name: "未公开卡片", known: false, empty: false})
                         chosen: interaction.selected.indexOf(galleryCard.modelData.index) >= 0 || galleryCard.modelData.alreadySelected === true
                         selectable: true; compact: true
-                        activatable: interaction.actionRequest && (interaction.chainRequest || galleryCard.modelData.action === "发动效果")
                         ToolTip.text: galleryCard.modelData.description || galleryCard.modelData.label || ""
                         onHoveredChanged: if(hovered && galleryCard.modelData.code) client.inspectCode(galleryCard.modelData.code)
                         onClicked: {

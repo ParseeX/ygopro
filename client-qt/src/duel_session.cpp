@@ -318,12 +318,14 @@ bool DuelSession::prompt(const QByteArray& body) {
         for(int group=0;group<labels.size();++group) {
             int n=r.u8();
             for(int i=0;i<n;++i) {
-                auto code=r.u32()&0x7fffffff; int p=r.u8(),l=r.u8(),s=r.u8();
+                const auto rawCode=r.u32();auto code=rawCode&0x7fffffff; int p=r.u8(),l=r.u8(),s=r.u8();
                 quint32 d=0;
                 if((msg==11&&group==5)||(msg==10&&group==0)) d=r.u32();
                 if(msg==10&&group==1) r.u8();
                 auto item=located(option(labels[group]+QStringLiteral(" · ")+name(code),wire::integer((i<<16)|group),code,d),p,l,s);
-                item.insert("action",labels[group]);options.append(item);
+                item.insert("action",labels[group]);
+                item.insert("operationEffect",((msg==11&&group==5)||(msg==10&&group==0)) && (rawCode&0x80000000)!=0);
+                options.append(item);
             }
         }
         if(r.u8()) {auto item=option(msg==11?QStringLiteral("进入战斗阶段"):QStringLiteral("进入主要阶段 2"),wire::integer(msg==11?6:2));item.insert("phase",msg==11?8:256);options.append(item);}
@@ -356,6 +358,7 @@ bool DuelSession::prompt(const QByteArray& body) {
             int flag=r.u8();forced|=r.u8()!=0;auto code=r.u32();int p=r.u8(),l=r.u8(),s=r.u8(),sub=r.u8();auto d=r.u32();
             auto item=located(option(QStringLiteral("发动 · ")+name(code),wire::integer(i),code,d),p,l,s,sub);
             item.insert("action",flag&2?QStringLiteral("重置"):flag&1?QStringLiteral("适用效果"):QStringLiteral("发动效果"));
+            item.insert("operationEffect",(flag&1)!=0);
             options.append(item);
         }
         if(!forced) {auto decline=option(QStringLiteral("不连锁"),wire::integer(-1));decline.insert("decline",true);options.append(decline);}

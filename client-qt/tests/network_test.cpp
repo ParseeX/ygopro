@@ -326,13 +326,15 @@ private slots:
         for(bool forced:{false,true}) {
             QByteArray chain=QByteArray::fromHex("10000201");chain.append(8,'\0');
             for(int i=0;i<2;++i) {
-                wire::u8(chain,0);wire::u8(chain,forced);wire::u32(chain,89631139);
+                wire::u8(chain,i==0?1:0);wire::u8(chain,forced);wire::u32(chain,89631139);
                 chain+=QByteArray::fromHex("00020000");wire::u32(chain,0);
             }
             peer->write(wire::packet(1,chain));QTRY_VERIFY(!s.request().isEmpty());
             const auto options=s.request()["options"].toList();
             QCOMPARE(options.size(),forced?2:3);
             QCOMPARE(options[0].toMap()["instance"],s.state().scene()["ownHand"].toList()[0].toMap()["instance"]);
+            QVERIFY(options[0].toMap()["operationEffect"].toBool());
+            QVERIFY(!options[1].toMap()["operationEffect"].toBool());
             QCOMPARE(options[1].toMap()["action"].toString(),QStringLiteral("发动效果"));
             if(!forced) QVERIFY(options[2].toMap()["decline"].toBool());
             QVERIFY(s.answer(s.request()["serial"].toInt(),{forced?1:2}));
