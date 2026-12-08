@@ -24,7 +24,7 @@ ApplicationWindow {
     palette.highlightedText: "#10251f"
     readonly property var scene: client.scene
     readonly property var session: client.session
-    readonly property real informationScale: Math.max(1, Math.min(1.7, width / 1100, height / 760))
+    readonly property real informationHeight: 184 + Math.min(24, Math.max(0, (height - 760) * 0.04))
 
     readonly property real sidePanelWidth: Math.max(230, (width - 44 - Math.max(470, (duelStage.height - 12) * 1000 / duelStage.sceneHeight + 12)) / 2)
 
@@ -108,30 +108,7 @@ ApplicationWindow {
                     interaction: duelInteraction
                     onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
                 }
-                Rectangle {
-                    objectName: "chatPanel"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: Math.max(112, Math.min(156, window.height * 0.16))
-                    color: "#121c29"; radius: 8; border.color: "#263747"
-                    ColumnLayout {
-                        anchors.fill: parent; anchors.margins: 12; spacing: 8
-                        Label { text: "聊天"; font.pixelSize: 14; font.weight: Font.DemiBold; color: "#e5ecf4" }
-                        ListView {
-                            id: chatMessages; objectName: "chatMessages"
-                            Layout.fillWidth: true; Layout.fillHeight: true
-                            clip: true; spacing: 6
-                            model: window.session.chatMessages
-                            ScrollBar.vertical: ScrollBar {}
-                            onCountChanged: Qt.callLater(positionViewAtEnd)
-                            delegate: Text {
-                                required property string modelData
-                                width: ListView.view.width
-                                text: modelData; textFormat: Text.PlainText
-                                wrapMode: Text.Wrap; color: "#c4d1df"; font.pixelSize: 12
-                            }
-                        }
-                    }
-                }
+
             }
             Rectangle {
                 id: duelStage
@@ -141,7 +118,7 @@ ApplicationWindow {
                 // 与场上卡片共用 116 的物理高度，对方按远端的透视深度缩放。
                 readonly property real ownHandSize: 116
                 readonly property real opponentHandSize: 116 * duelField.depthScale(232)
-                readonly property real sceneHeight: duelField.projectedHeight + ownHandSize + opponentHandSize - 70
+                readonly property real sceneHeight: duelField.projectedHeight + ownHandSize + opponentHandSize - 45
                 readonly property real sceneScale: Math.min((width - 12) / 1000, (height - 12) / sceneHeight)
                 color: "#101a27"
                 radius: 8
@@ -169,7 +146,7 @@ ApplicationWindow {
                         id: duelField
                         objectName: "duelField"
                         width: parent.width; height: projectedHeight * duelStage.sceneScale
-                        y: opponentHand.height - 35 * duelStage.sceneScale
+                        y: opponentHand.height - 10 * duelStage.sceneScale
                         scene: window.scene
                         interaction: duelInteraction
                         phase: window.session.info.phase || 0
@@ -222,18 +199,40 @@ ApplicationWindow {
         Rectangle {
             objectName: "cardInformationPanel"
             Layout.fillWidth: true
-            Layout.preferredHeight: 210 * window.informationScale
+            Layout.preferredHeight: window.informationHeight
             color: "#1a2533"
             radius: 10
             border.color: "#314054"
             RowLayout {
-                x: 14 * window.informationScale; y: 14 * window.informationScale
-                width: parent.width / window.informationScale - 28
-                height: parent.height / window.informationScale - 28
-                scale: window.informationScale; transformOrigin: Item.TopLeft
-                spacing: 14
+                anchors.fill: parent; anchors.margins: 8
+                spacing: 12
+                Rectangle {
+                    objectName: "chatPanel"
+                    Layout.preferredWidth: Math.max(200, Math.min(240, window.width * 0.17))
+                    Layout.fillHeight: true
+                    color: "#121c29"; radius: 8; border.color: "#263747"
+                    ColumnLayout {
+                        anchors.fill: parent; anchors.margins: 8; spacing: 8
+                        Label { text: "聊天"; font.pixelSize: 14; font.weight: Font.DemiBold; color: "#e5ecf4" }
+                        ListView {
+                            id: chatMessages; objectName: "chatMessages"
+                            Layout.fillWidth: true; Layout.fillHeight: true
+                            clip: true; spacing: 6
+                            model: window.session.chatMessages
+                            ScrollBar.vertical: ScrollBar {}
+                            onCountChanged: Qt.callLater(positionViewAtEnd)
+                            delegate: Text {
+                                required property string modelData
+                                width: ListView.view.width
+                                text: modelData; textFormat: Text.PlainText
+                                wrapMode: Text.Wrap; color: "#c4d1df"; font.pixelSize: 12
+                            }
+                        }
+                    }
+                }
+                Rectangle { Layout.fillHeight: true; width: 1; color: "#344458" }
                 CardTile {
-                    Layout.preferredHeight: 156
+                    Layout.preferredHeight: Math.min(156, window.height * 0.19)
                     Layout.preferredWidth: Layout.preferredHeight * 177 / 254
                     cardData: client.detail
                     enabled: false

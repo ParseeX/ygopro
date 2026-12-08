@@ -577,8 +577,10 @@ Item {
             verify(hp.x + hand.width < rt.x)
             verify(hand.width > 420)
             verify(leftTop.height > leftBottom.height && rightBottom.height > rightTop.height,"墓地应比除外区更高")
-            compare(Math.round(info.height),Math.round(210*ui.informationScale))
-            if(data.h>1000) verify(info.height>300,"大窗口底部信息区也要放大")
+            verify(info.height>=184 && info.height<=208,"底栏仅小幅增加高度")
+            if(data.h===760) compare(Math.round(info.height),184)
+            compare(duelInfo.parent.scale,1)
+            compare(item("cardEffectText").font.pixelSize,14)
             const field=item("duelField")
             for(let player=0;player<2;++player) {
                 const row=item(player===0?"ownHandRow":"opponentHandRow")
@@ -588,7 +590,14 @@ Item {
                 verify(ratio>=0.98 && ratio<=1.12,"手牌与同侧场上卡片共用尺寸，仅按深度修正："+ratio)
             }
             const chat=item("chatPanel"), cp=chat.mapToItem(ui.contentItem,0,0)
-            verify(cp.y>=lb.y+leftBottom.height && cp.y+chat.height<ip.y,"聊天区位于左下角且不能溢出")
+            const effect=item("detailName"), ep=effect.mapToItem(ui.contentItem,0,0)
+            verify(cp.y>=ip.y && cp.y+chat.height<=ip.y+info.height,"聊天区应位于底栏内")
+            verify(cp.x+chat.width<ep.x,"聊天区应在卡图及效果文字左侧")
+            const opponent=item("opponentHandRow"), plane=item("duelPlane")
+            const handBottom=opponent.mapToItem(ui.contentItem,0,opponent.height)
+            const fieldEdge=plane.mapToItem(ui.contentItem,500,10)
+            const overlap=handBottom.y-fieldEdge.y
+            verify(overlap>=0 && overlap<=6,"对方手牌只搭住场地外边缘一点："+overlap)
             verify(lb.y + leftBottom.height < ip.y)
             verify(rb.y + rightBottom.height < ip.y)
             for(const object of [leftTop, leftBottom, rightTop, rightBottom, info]) {
