@@ -368,6 +368,14 @@ Item {
             const question = findChild(board.control, "chainQuestion")
             verify(question !== null)
             tryCompare(question, "opened", true)
+            const candidate=findChild(board,"card-11")
+            verify(candidate.activatable,"确认是否连锁之前就应显示可发动提示")
+            const glow=findChild(candidate,"cardActivityLoader")
+            tryVerify(()=>glow.item!==null)
+            const progress=glow.item.progress
+            wait(120);verify(glow.item.progress!==progress,"可发动边框应持续流动")
+            board.control.activateCard(11,candidate)
+            verify(!board.control.menu.opened,"亮起候选卡不应绕过是否连锁的确认")
             mouseClick(findChild(question.contentItem, "chainYes"))
             tryCompare(question, "opened", false)
             compare(testSession.answeredSerial, -1, "点是只是回到场地，不能发送发动响应")
@@ -378,6 +386,7 @@ Item {
             mouseClick(findChild(board.control.menu.contentItem, "cardAction-1"))
             compare(testSession.answeredSerial, 80)
             compare(testSession.answeredChoices, [1])
+            tryVerify(()=>!candidate.activatable)
         }
         function test_fieldRotationRespectsZone() {
             const board = createTemporaryObject(boardFixture, ui.contentItem)
@@ -420,7 +429,7 @@ Item {
                 options: choices.concat([{index: 1, decline: true}])}
             tryCompare(question, "opened", true)
             tryCompare(board.control.menu, "visible", false)
-            verify(!board.control.selectable(11))
+            verify(board.control.selectable(11),"新的连锁询问也应提前显示候选卡")
             compare(testSession.answeredSerial, 81)
         }
         function test_boardCardMenuAndSameNameInstances() {
@@ -812,6 +821,23 @@ Item {
             control.confirm()
             tryVerify(() => client.session.request.serial===undefined)
             verify(client.session.active)
+            testDriver.showChainActivity()
+            tryVerify(()=>client.session.request.message===16)
+            const sourceId=client.scene.opponentMonsters[2].instance
+            const source=item("card-"+sourceId)
+            tryCompare(source,"effectActive",true)
+            const sourceGlow=findChild(source,"cardActivityLoader")
+            tryVerify(()=>sourceGlow.item!==null && sourceGlow.item.effectActive)
+            const availableId=client.scene.ownHand[0].instance
+            const available=item("card-"+availableId)
+            verify(available.activatable)
+            verify(findChild(available,"cardActivityLoader").item!==null)
+            testDriver.finishChainActivity()
+            // 状态刷新会重建卡片委托，检查当前实例对应的新控件。
+            tryVerify(()=>{const card=findChild(ui.contentItem,"card-"+sourceId);return card && card.effectActive===false})
+            const question=item("chainQuestion")
+            mouseClick(findChild(question.contentItem,"chainNo"))
+            tryVerify(()=>{const card=findChild(ui.contentItem,"card-"+availableId);return card && !card.activatable})
             client.session.leave()
         }
     }

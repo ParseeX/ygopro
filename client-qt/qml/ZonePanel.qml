@@ -39,6 +39,7 @@ Rectangle {
                 compact: true
                 chosen: !!panel.interaction && panel.interaction.chosen(modelData.instance)
                 selectable: !!panel.interaction && panel.interaction.selectable(modelData.instance)
+                activatable: !!panel.interaction && panel.interaction.activatable(modelData.instance)
                 cardData: modelData
                 opacity: panel.movingInstances.indexOf(modelData.instance) >= 0 ? 0 : 1
                 onClicked: panel.cardActivated(modelData.instance, this)

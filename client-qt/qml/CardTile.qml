@@ -9,6 +9,8 @@ AbstractButton {
     property bool showName: true
     property bool chosen: false
     property bool selectable: false
+    property bool activatable: false
+    property bool effectActive: cardData.effectActive === true && client.session.active
     property color edgeColor: "#354254"
     readonly property bool artworkReady: artwork.status === Image.Ready
     readonly property bool emptySlot: cardData.empty === true
@@ -47,7 +49,7 @@ AbstractButton {
         color: tile.emptySlot ? "#151e29" : (tile.concealed ? "#202c3a" : "#283240")
         border.width: tile.chosen || tile.activeFocus || tile.selectable ? 2 : 1
         border.color: tile.chosen || tile.activeFocus ? "#71dfc7"
-                    : tile.selectable ? "#ffff00" : tile.hovered ? "#8b9db1" : tile.edgeColor
+                    : tile.selectable && !tile.activatable ? "#ffff00" : tile.hovered ? "#8b9db1" : tile.edgeColor
     }
     contentItem: Item {
         clip: true
@@ -109,5 +111,11 @@ AbstractButton {
         width: 20; height: 20; radius: 10
         color: "#71dfc7"
         Text { anchors.centerIn: parent; text: "✓"; color: "#122720"; font.pixelSize: 13 }
+    }
+    Loader {
+        objectName: "cardActivityLoader"
+        anchors.fill: parent
+        active: tile.visible && (tile.effectActive || (tile.activatable && !tile.chosen))
+        sourceComponent: CardActivity { effectActive: tile.effectActive }
     }
 }

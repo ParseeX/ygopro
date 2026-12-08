@@ -8,6 +8,7 @@ Item {
     property bool back: false
     property bool opponent: false
     property bool moving: false
+    property bool activatable: false
     readonly property color edgeColor: "#354254"
     property real fieldCenterX: 500
     property real fieldCenterY: 360
@@ -34,6 +35,7 @@ Item {
         cardData: pile.back ? ({code: 0, kind: "hidden", known: false, empty: false}) : pile.topCard
         rotation: pile.opponent ? 180 : 0
         compact: true
+        activatable: pile.activatable
         onClicked: pile.activated(cardData.instance || 0, this)
     }
 }

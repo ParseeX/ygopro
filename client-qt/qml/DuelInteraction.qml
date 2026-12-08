@@ -40,7 +40,11 @@ Item {
             || (option.location === 8 && option.sequence <= 5) || option.location === 16 || option.location === 32)
     }
     function optionsFor(instance) { return options.filter(o => o.instance === instance && instance > 0) }
-    function selectable(instance) { return (actionRequest || cardRequest) && optionsFor(instance).length > 0 }
+    function selectable(instance) { return (commandRequest || chainRequest || cardRequest) && optionsFor(instance).length > 0 }
+    function activatable(instance) { return (commandRequest || chainRequest) && optionsFor(instance).some(o => chainRequest || o.action === "发动效果") }
+    function zoneActivatable(player, location) {
+        return (commandRequest || chainRequest) && options.some(o => o.relativePlayer === player && o.location === location && (chainRequest || o.action === "发动效果"))
+    }
     function chosen(instance) {
         return cardRequest && (optionsFor(instance).some(o => selected.indexOf(o.index) >= 0 || o.alreadySelected)
             || (request.requiredCards || []).some(o => o.instance === instance && instance > 0))
@@ -91,7 +95,7 @@ Item {
         cardGallery.open()
     }
     function zoneSelectable(relativePlayer, location) {
-        return actionRequest && (relativePlayer === 0 || relativePlayer === 1) && location > 0
+        return (commandRequest || chainRequest) && (relativePlayer === 0 || relativePlayer === 1) && location > 0
             && options.some(o => o.relativePlayer === relativePlayer && o.location === location)
     }
     function cancelOrFinish() {
@@ -242,6 +246,7 @@ Item {
                             : ({code: 0, kind: "hidden", name: "未公开卡片", known: false, empty: false})
                         chosen: interaction.selected.indexOf(galleryCard.modelData.index) >= 0 || galleryCard.modelData.alreadySelected === true
                         selectable: true; compact: true
+                        activatable: interaction.actionRequest && (interaction.chainRequest || galleryCard.modelData.action === "发动效果")
                         ToolTip.text: galleryCard.modelData.description || galleryCard.modelData.label || ""
                         onHoveredChanged: if(hovered && galleryCard.modelData.code) client.inspectCode(galleryCard.modelData.code)
                         onClicked: {

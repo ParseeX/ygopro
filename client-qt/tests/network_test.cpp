@@ -21,6 +21,32 @@ QByteArray room(int type) {return wire::packet(0x12,QByteArray(20,'\0'))+wire::p
 class NetworkTest:public QObject {
     Q_OBJECT
 private slots:
+    void effectHighlightFollowsChainAndMovedInstance() {
+        DuelState s;s.apply(start());
+        s.apply(move(0,0,0,0,4,0,1,89631139));s.apply(move(1,0,0,1,4,2,1,46986414));
+        const int own=s.instanceAt(0,4,0), opponent=s.instanceAt(1,4,2);
+        const auto chaining=[](int p,int sequence,int link,quint32 code) {
+            QByteArray b(1,char(70));wire::u32(b,code);
+            for(int v:{p,4,sequence,0,p,4,sequence})wire::u8(b,v);
+            wire::u32(b,0);wire::u8(b,link);return b;
+        };
+        s.apply(chaining(0,0,1,89631139));
+        QVERIFY(s.card(own)["effectActive"].toBool());QVERIFY(!s.card(own)["effectResolving"].toBool());
+        s.apply(move(0,4,0,0,16,0,1,89631139));
+        QCOMPARE(s.instanceAt(0,16,0),own);QVERIFY(s.card(own)["effectActive"].toBool());
+        s.apply(chaining(1,2,2,46986414));
+        QVERIFY(!s.card(own)["effectActive"].toBool());QVERIFY(s.card(opponent)["effectActive"].toBool());
+        s.apply(QByteArray::fromHex("4802"));QVERIFY(s.card(opponent)["effectResolving"].toBool());
+        s.apply(QByteArray::fromHex("4902"));QVERIFY(!s.card(opponent)["effectActive"].toBool());
+        s.apply(QByteArray::fromHex("4801"));QVERIFY(s.card(own)["effectActive"].toBool());
+        QVERIFY(s.scene()["ownGrave"].toList()[0].toMap()["effectActive"].toBool());
+        s.apply(QByteArray::fromHex("4a"));QVERIFY(!s.card(own)["effectActive"].toBool());
+        s.apply(chaining(1,2,1,46986414));s.apply(QByteArray::fromHex("4b01"));
+        QVERIFY(!s.card(opponent)["effectActive"].toBool());
+        s.apply(QByteArray::fromHex("4801"));QVERIFY(!s.card(opponent)["effectActive"].toBool());
+        s.apply(QByteArray::fromHex("4a"));s.apply(chaining(1,2,1,46986414));
+        s.apply(QByteArray::fromHex("050000"));QVERIFY(!s.card(opponent)["effectActive"].toBool());
+    }
     void chatNamesFollowTurnOrder_data() {
         QTest::addColumn<int>("seat");QTest::addColumn<bool>("swapped");
         for(int seat:{0,1,7}) for(bool swapped:{false,true})

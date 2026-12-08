@@ -111,6 +111,7 @@ Item {
                                     compact: true
                                     chosen: !!field.interaction && field.interaction.chosen(modelData.instance)
                                     selectable: !!field.interaction && field.interaction.selectable(modelData.instance)
+                                    activatable: !!field.interaction && field.interaction.activatable(modelData.instance)
                                     onClicked: field.cardActivated(modelData.instance, this)
                                 }
                                 MouseArea {
@@ -181,6 +182,9 @@ Item {
                             count: modelData.cards ? modelData.cards.length : modelData.count || 0
                             topCard: parent.topCard; back: modelData.back === true; opponent: modelData.player === 1
                             moving: field.movingInstances.indexOf(topCard.instance) >= 0
+                            activatable: !!field.interaction && (modelData.back
+                                ? field.interaction.zoneActivatable(modelData.player, modelData.location)
+                                : field.interaction.activatable(topCard.instance))
                             onActivated: (instance, anchor) => {
                                 if(parent.actionable) field.interaction.activateZone(modelData.player,modelData.location)
                                 else if(instance) field.cardActivated(instance,anchor)
@@ -219,6 +223,7 @@ Item {
                             rotation: modelData.opponent ? 180 : 0
                             chosen: !!field.interaction && field.interaction.chosen(cardData.instance)
                             selectable: !!field.interaction && field.interaction.selectable(cardData.instance)
+                            activatable: !!field.interaction && field.interaction.activatable(cardData.instance)
                             onClicked: field.cardActivated(cardData.instance, this)
                         }
                         MouseArea { anchors.fill: parent; z: 3; enabled: parent.pick >= 0; onClicked: field.interaction.activatePlace(parent.player, 8, 5) }

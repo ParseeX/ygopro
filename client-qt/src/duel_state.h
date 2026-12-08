@@ -37,7 +37,10 @@ private:
     void insert(int p, int l, int s, int sub, DuelCard card);
     DuelCard create();
     void query(DuelCard& card, const QByteArray& bytes);
-    static QVariantMap present(const DuelCard& card, int location);
+    QVariantMap present(const DuelCard& card, int location) const;
+    QMap<int,int> chainCards_;
+    int activeEffect_ = 0;
+    bool resolvingEffect_ = false;
     QMap<int, Zone> zones_;
     int nextId_ = 1000;
 };

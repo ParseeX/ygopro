@@ -43,6 +43,7 @@ Item {
                 opacity: row.movingInstances.indexOf(modelData.instance)>=0 ? 0 : 1
                 chosen: row.selectedInstances.indexOf(modelData.instance)>=0 || (!!row.interaction && row.interaction.chosen(modelData.instance))
                 selectable: row.selectionActive || (!!row.interaction && row.interaction.selectable(modelData.instance))
+                activatable: !!row.interaction && row.interaction.activatable(modelData.instance)
                 transform: Translate { y: handCard.hovered ? -7 : 0; Behavior on y { NumberAnimation { duration: 90 } } }
                 z: hovered ? row.cards.length+1 : index
                 onClicked: row.cardActivated(modelData.instance,this)

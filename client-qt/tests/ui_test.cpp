@@ -104,6 +104,18 @@ public slots:
         QByteArray command(1,char(11));command.append(7,'\0');command.append(3,char(1));
         fixturePeer_->write(ygo::quick::wire::packet(1,command));
     }
+    void showChainActivity() {
+        using namespace ygo::quick;
+        QByteArray activation(1,char(70));wire::u32(activation,46986414);
+        activation+=QByteArray::fromHex("01040200010402");wire::u32(activation,0);wire::u8(activation,1);
+        QByteArray choices=QByteArray::fromHex("10000201")+QByteArray(8,'\0');
+        for(int location:{2,16}) {
+            choices+=QByteArray(2,'\0');wire::u32(choices,location==2?89631139:10045474);
+            for(int v:{0,location,0,0})wire::u8(choices,v);wire::u32(choices,0);
+        }
+        fixturePeer_->write(wire::packet(1,activation)+wire::packet(1,QByteArray::fromHex("4701"))+wire::packet(1,choices));
+    }
+    void finishChainActivity() {fixturePeer_->write(ygo::quick::wire::packet(1,QByteArray::fromHex("4a")));}
     void showSumSelection() {
         using namespace ygo::quick;
         QByteArray b=QByteArray::fromHex("170000");wire::u32(b,11);b+=QByteArray::fromHex("010201");
