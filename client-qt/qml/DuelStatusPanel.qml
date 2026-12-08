@@ -18,7 +18,7 @@ ColumnLayout {
         property real displayedLife: life
         Behavior on displayedLife { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
         objectName: "playerFrame-" + relativePlayer
-        implicitHeight: 26; radius: 4
+        implicitHeight: 24; radius: 4
         color: current ? "#e0254c45" : "#dc142130"
         border.color: current ? "#71dfc7" : "#41576b"
         Behavior on color { ColorAnimation { duration: 140 } }

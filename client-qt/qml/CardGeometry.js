@@ -1,6 +1,12 @@
 .pragma library
 
-function stackDepth(count) { return Math.min(12, Math.sqrt(Math.max(0, count - 1)) * 2) }
+// 以带卡套实卡的观感校准：每张增加相同高度，40 张明显厚于 15 张。
+function stackDepth(count) { return Math.max(0, count - 1) * 0.65 }
+// 卡堆共用高度轴消失点，升高时左右分向外侧，远近卡堆保持同一透视关系。
+function stackLift(depth, centerX, centerY) {
+    const scale = 1 / (1 - depth / 1400)
+    return {scale: scale, x: (centerX - 500) * (scale - 1), y: (centerY - 1440) * (scale - 1)}
+}
 function pose(corners, rotation) {
     const center = {x: 0, y: 0}
     for(const point of corners) { center.x += point.x / 4; center.y += point.y / 4 }

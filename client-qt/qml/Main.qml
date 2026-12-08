@@ -137,7 +137,7 @@ ApplicationWindow {
                 }
                 DuelStatusPanel {
                     id: fieldStatus; objectName: "fieldStatusPanel"
-                    anchors.left: parent.left; anchors.top: parent.top; anchors.leftMargin: 10; anchors.topMargin: 8
+                    anchors.left: parent.left; anchors.top: parent.top; anchors.leftMargin: 10; anchors.topMargin: 2
                     width: Math.min(236, Math.max(196, duelStage.width * 0.27)); z: 5
                     info: window.session.info; live: client.liveMode
                 }

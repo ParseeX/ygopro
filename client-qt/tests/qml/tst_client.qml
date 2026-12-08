@@ -150,8 +150,35 @@ Item {
             compare(pile.stackDepth,0);compare(pile.layerCount,0)
             pile.count=1;compare(pile.stackDepth,0)
             pile.count=6;const six=pile.stackDepth;verify(six>0)
-            pile.count=40;verify(pile.stackDepth>six);verify(pile.stackDepth<=12)
+            pile.count=15;const fifteen=pile.stackDepth;compare(pile.layerCount,14)
+            pile.count=40;verify(pile.stackDepth>six);compare(pile.layerCount,39)
+            verify(Math.abs(pile.stackDepth/fifteen-39/14)<0.001,"40 张与 15 张使用相同单张厚度")
             pile.count=0;compare(pile.stackDepth,0)
+        }
+        function test_pilePerspectiveAndLanding() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const scene=Object.assign({},client.scene)
+            for(const side of ["own","opponent"]) for(const zone of ["Deck","Extra","Grave","Banished"])
+                scene[side+zone]=Array.from({length:40},(_,i)=>({instance:900+i,code:89631139,known:true}))
+            board.field.scene=scene
+            board.field.live=true;board.field.phase=4
+            waitForRendering(board)
+            for(const player of [0,1]) for(const location of [1,64,16,32]) {
+                const pile=findChild(board.field,"cardPile-"+player+"-"+location)
+                const top=findChild(pile,"card-"+([1,64].indexOf(location)>=0?0:939))
+                verify(top!==null)
+                const base=pile.mapToItem(board,pile.width/2,pile.height/2)
+                const elevated=top.mapToItem(board,top.width/2,top.height/2)
+                verify(elevated.y<base.y,"卡堆顶部必须高于底部")
+                verify((elevated.x-base.x)*(pile.fieldCenterX-500)>0,"左右卡堆升高时应向各自外侧投影")
+                const pose=board.field.pointFor({player:player,location:location,sequence:39,position:1},board)
+                for(let i=0;i<4;++i) {
+                    const xy=[[0,0],[top.width,0],[top.width,top.height],[0,top.height]][i]
+                    const actual=top.mapToItem(board,xy[0],xy[1])
+                    verify(Math.hypot(actual.x-pose.corners[i].x,actual.y-pose.corners[i].y)<0.5,"卡堆全部四角须与动画落点吻合")
+                }
+            }
+            if(captureDirectory) grabImage(board.field).save(captureDirectory+"/pile-perspective.png")
         }
         function test_singleChoiceSubmitsImmediately_data() {
             return [{tag: "rock-paper-scissors", message: 0, title: "选择猜拳"},
@@ -277,6 +304,22 @@ Item {
                 {tag:"main2-end",phases:[256,512]},
                 {tag:"reordered",phases:[512,8]}
             ]
+        }
+        function test_currentPhaseStaysInLeftCell() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            board.field.live=true
+            const indicator=findChild(board.field,"currentPhaseIndicator")
+            const plane=findChild(board.field,"duelPlane")
+            for(const entry of [[1,"DP"],[2,"SP"],[4,"M1"],[8,"BP"],[16,"BP"],[32,"BP"],[64,"BP"],[128,"BP"],[256,"M2"],[512,"EP"]]) {
+                board.field.phase=entry[0]
+                compare(indicator.text,entry[1]);verify(indicator.visible)
+                const center=indicator.mapToItem(plane,indicator.width/2,indicator.height/2)
+                verify(Math.abs(center.x-244)<0.01 && Math.abs(center.y-360)<0.01)
+                mouseClick(indicator)
+                compare(testSession.answeredSerial,-1,"当前阶段仅展示，点击不提交响应")
+            }
+            board.field.phase=0;verify(!indicator.visible)
+            board.field.phase=4;board.field.live=false;verify(!indicator.visible)
         }
         function test_phaseButtonsHaveFixedCells(data) {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
@@ -605,9 +648,14 @@ Item {
             verify(dp.x > ui.width / 2 && dp.y >= ip.y, "操作入口仍应位于右下角")
             const stage=item("duelStage"), hud=item("fieldStatusPanel")
             const hudPoint=hud.mapToItem(stage,0,0)
-            compare(hudPoint.x,10);compare(hudPoint.y,8)
+            compare(hudPoint.x,10);compare(hudPoint.y,2)
             const pile=item("pile-1-1"), pileTop=pile.mapToItem(stage,0,0)
             verify(hudPoint.y+hud.height<=pileTop.y,"状态面板不能遮挡卡组："+(hudPoint.y+hud.height)+" / "+pileTop.y)
+            if(client.liveMode) {
+                const deckTop=findChild(pile,"card-0")
+                const corners=[[0,0],[deckTop.width,0],[deckTop.width,deckTop.height],[0,deckTop.height]].map(p=>deckTop.mapToItem(stage,p[0],p[1]))
+                verify(hudPoint.y+hud.height<=Math.min(...corners.map(p=>p.y)),"卡堆升高后也不能被玩家信息遮挡："+data.tag+" / "+(hudPoint.y+hud.height)+" / "+Math.min(...corners.map(p=>p.y)))
+            }
             const action = client.liveMode ? item("cardResponseActions") : item("beginSelectionButton")
             const ap = action.mapToItem(info, 0, 0)
             verify(ap.y + action.height <= info.height, "操作按钮不能溢出底部面板")

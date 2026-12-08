@@ -8,22 +8,25 @@ Item {
     property bool back: false
     property bool opponent: false
     property bool moving: false
+    property real fieldCenterX: 500
+    property real fieldCenterY: 360
     readonly property real stackDepth: Geometry.stackDepth(count)
-    readonly property int layerCount: Math.min(8, Math.max(0, count - 1))
+    readonly property var topLift: Geometry.stackLift(stackDepth, fieldCenterX, fieldCenterY)
+    readonly property int layerCount: Math.min(60, Math.max(0, count - 1))
     signal activated(int instance, var anchor)
     Repeater {
         model: pile.layerCount
         Rectangle {
             required property int index
+            readonly property var lift: Geometry.stackLift(pile.stackDepth * index / pile.layerCount, pile.fieldCenterX, pile.fieldCenterY)
             width: pile.width; height: pile.height
-            x: pile.stackDepth * 0.18 * index / pile.layerCount
-            y: -pile.stackDepth * index / pile.layerCount
-            color: index % 2 ? "#d8d1bd" : "#827d70"; border.color: "#292b2e"; border.width: 0.7
+            x: lift.x; y: lift.y; scale: lift.scale
+            color: index % 2 ? "#aeb2b5" : "#979b9e"; border.color: "#65717a"; border.width: 0.35
         }
     }
     CardTile {
         width: pile.width; height: pile.height
-        x: pile.stackDepth * 0.18; y: -pile.stackDepth
+        x: pile.topLift.x; y: pile.topLift.y; scale: pile.topLift.scale
         visible: pile.count > 0 && !pile.moving
         cardData: pile.back ? ({code: 0, kind: "hidden", known: false, empty: false}) : pile.topCard
         rotation: pile.opponent ? 180 : 0

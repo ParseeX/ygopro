@@ -25,8 +25,9 @@ Item {
         const isPile = [1,16,32,64].indexOf(l) >= 0
         const key = (p === 0 ? "own" : "opponent") + ({1:"Deck",16:"Grave",32:"Banished",64:"Extra"})[l]
         const depth = isPile ? Geometry.stackDepth((scene[key] || []).length) : 0
-        const h = isPile ? 113 : 116, w = h * 177 / 254
-        const cx = x + 64 + depth * 0.18, cy = y + 64 - depth
+        const lift = Geometry.stackLift(depth, x + 64, y + 64)
+        const h = (isPile ? 113 : 116) * lift.scale, w = h * 177 / 254
+        const cx = x + 64 + lift.x, cy = y + 64 + lift.y
         const angle = (p === 1 ? 180 : 0) - (l === 4 && (location.position & 12) ? 90 : 0)
         const flat = Geometry.rectangle(cx-w/2,cy-h/2,w,h,angle)
         return Geometry.pose(flat.corners.map(point => plane.mapToItem(target,point.x,point.y)),angle)
@@ -127,6 +128,17 @@ Item {
                         }
                     }
                 }
+                Label {
+                    objectName: "currentPhaseIndicator"
+                    visible: field.live && text.length > 0
+                    x: 180 + (128 - width) / 2; y: 296 + (128 - height) / 2
+                    width: 100; height: 43
+                    text: field.phaseLabel(field.phase); font.pixelSize: 22
+                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                    color: "#a6c5c4"
+                    background: Rectangle { color: "#d020303d"; border.color: "#526a7b"; radius: 2 }
+                    Accessible.name: "当前阶段 " + text
+                }
                 Repeater {
                     model: field.interaction ? field.interaction.phaseOptions : []
                     delegate: Button {
@@ -162,8 +174,10 @@ Item {
                         antialiasing: true
                         MouseArea { anchors.fill: parent; enabled: parent.actionable; onClicked: field.interaction.activateZone(modelData.player, modelData.location) }
                         CardPile {
+                            objectName: "cardPile-" + modelData.player + "-" + modelData.location
                             anchors.centerIn: parent
                             height: 113; width: height * 177 / 254
+                            fieldCenterX: modelData.x + 64; fieldCenterY: modelData.y + 64
                             count: modelData.cards ? modelData.cards.length : modelData.count || 0
                             topCard: parent.topCard; back: modelData.back === true; opponent: modelData.player === 1
                             moving: field.movingInstances.indexOf(topCard.instance) >= 0
@@ -174,11 +188,12 @@ Item {
                         }
                         Rectangle {
                             anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 7 }
-                            width: 82; height: 25; radius: 3; color: "#d0111e2b"
+                            width: 82; height: 25; color: "transparent"
                             Text {
                                 anchors.centerIn: parent
                                 text: modelData.name + "  " + (modelData.cards ? modelData.cards.length : modelData.count || 0)
                                 color: "#c3d1dc"; font.pixelSize: 14
+                                style: Text.Outline; styleColor: "#101722"
                             }
                         }
                     }
