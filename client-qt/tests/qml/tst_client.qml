@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import "../../qml" as App
 import "../../qml/CardGeometry.js" as Geometry
@@ -154,6 +155,20 @@ Item {
             pile.count=40;verify(pile.stackDepth>six);compare(pile.layerCount,39)
             verify(Math.abs(pile.stackDepth/fifteen-39/14)<0.001,"40 张与 15 张使用相同单张厚度")
             pile.count=0;compare(pile.stackDepth,0)
+        }
+        function test_cardBackDoesNotOpenEmptyTooltip() {
+            const pile=createTemporaryObject(pileComponent,ui.contentItem,{x:400,y:200,count:40})
+            const top=findChild(pile,"card-0")
+            mouseMove(top,top.width/2,top.height/2)
+            tryCompare(top,"hovered",true)
+            wait(550)
+            compare(top.ToolTip.text,"")
+            verify(!top.ToolTip.visible,"卡组卡背没有提示内容时不能弹出空框")
+            pile.back=false;pile.topCard={name:"测试公开卡",known:true,empty:false}
+            tryCompare(top.ToolTip,"visible",true)
+            compare(top.ToolTip.text,"测试公开卡")
+            pile.topCard={empty:true}
+            tryCompare(top.ToolTip,"visible",false)
         }
         function test_pilePerspectiveAndLanding() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
