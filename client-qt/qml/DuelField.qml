@@ -41,6 +41,11 @@ Item {
     readonly property real projectedHeight: 720 * tiltSine / (1 + depthRatio)
     readonly property real fitScale: Math.min(width / 1000, height / projectedHeight)
     function depthScale(y) { return 1 / (1 + perspective * (1 - y / 720)) }
+    // 列表卡面保持正向，宽度采用对应场上卡堆中心处的投影比例。
+    function zoneCardHeight(player, location) {
+        const centerY = location === 16 ? (player === 0 ? 488 : 232) : 360
+        return 113 * depthScale(centerY) * fitScale
+    }
 
     Item {
         width: 1000 * field.fitScale
@@ -64,6 +69,7 @@ Item {
                     x: 7; y: 10; width: 986; height: 700
                     radius: 10; color: "#81101c2a"; border.color: "#456078"; border.width: 2
                 }
+                FieldGrid { anchors.fill: parent }
                 Repeater {
                     model: [
                         {cards: field.scene.opponentSpells || [], y: 40, opponent: true, location: 8},
@@ -90,9 +96,10 @@ Item {
                                 objectName: "fieldSlot-" + (zoneRow.modelData.extra ? "extra-" + index : placePlayer + "-" + zoneRow.modelData.location + "-" + index)
                                 x: 180 + (zoneRow.modelData.extra ? index * 2 + 1 : zoneRow.modelData.opponent ? 4 - index : index) * 128
                                 width: 128; height: 128
-                                color: picked ? "#9663bca9" : pick >= 0 ? "#505cbaa4" : "#321a2b3a"
+                                color: picked ? "#9663bca9" : pick >= 0 ? "#505cbaa4" : "transparent"
                                 border.color: pick >= 0 ? "#ffff00" : zoneRow.modelData.extra ? "#84969e" : "#677f92"
-                                border.width: 1.5
+                                border.width: pick >= 0 ? 1.5 : 0
+                                antialiasing: true
                                 CardTile {
                                     anchors.centerIn: parent
                                     height: 116; width: height * 177 / 254
@@ -150,7 +157,8 @@ Item {
                         objectName: "pile-" + modelData.player + "-" + modelData.location
                         readonly property var topCard: modelData.cards && modelData.cards.length ? modelData.cards[modelData.cards.length - 1] : ({empty: true})
                         readonly property bool actionable: !!field.interaction && field.interaction.zoneSelectable(modelData.player, modelData.location)
-                        color: "#65142230"; border.color: actionable ? "#8ee4cd" : "#50687c"; border.width: actionable ? 2.5 : 1.5
+                        color: "transparent"; border.color: "#8ee4cd"; border.width: actionable ? 2.5 : 0
+                        antialiasing: true
                         MouseArea { anchors.fill: parent; enabled: parent.actionable; onClicked: field.interaction.activateZone(modelData.player, modelData.location) }
                         CardPile {
                             anchors.centerIn: parent
@@ -185,7 +193,8 @@ Item {
                         readonly property int player: modelData.opponent ? 1 : 0
                         readonly property int pick: field.placeIndex(player, 8, 5)
                         objectName: "fieldSlot-" + player + "-8-5"
-                        color: pick >= 0 ? "#505cbaa4" : "#65142230"; border.color: pick >= 0 ? "#8ee4cd" : "#50687c"
+                        color: pick >= 0 ? "#505cbaa4" : "transparent"; border.color: "#8ee4cd"
+                        border.width: pick >= 0 ? 1.5 : 0; antialiasing: true
                         Text { anchors.centerIn: parent; text: "场地"; color: "#8b9eaf"; font.pixelSize: 14 }
                         CardTile {
                             anchors.centerIn: parent; height: 116; width: height * 177 / 254

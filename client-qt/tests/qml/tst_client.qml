@@ -540,6 +540,17 @@ Item {
             compare(client.detail.code, 10045474)
         }
         function test_fieldGridEdgesMeet() {
+            const grid=item("fieldGrid"), lines=grid.geometry.segments
+            compare(grid.geometry.cells.length,32)
+            verify(grid.antialiasing && grid.smooth)
+            // 共线区段不能重复覆盖，否则透视后会重新出现双边框。
+            for(let i=0;i<lines.length;++i) for(let j=i+1;j<lines.length;++j) {
+                const a=lines[i], b=lines[j], horizontal=a[1]===a[3]
+                if(horizontal!==(b[1]===b[3])) continue
+                const fixed=horizontal?1:0, along=horizontal?0:1
+                if(a[fixed]!==b[fixed]) continue
+                verify(Math.min(a[along+2],b[along+2])<=Math.max(a[along],b[along]),"同一条边只能描一次")
+            }
             for(const pair of [["fieldSlot-1-8-0","fieldSlot-1-4-0"],
                                 ["fieldSlot-0-4-0","fieldSlot-0-8-0"],
                                 ["pile-1-1","pile-1-16"]]) {
@@ -576,17 +587,26 @@ Item {
             verify(lt.x + leftTop.width < hp.x)
             verify(hp.x + hand.width < rt.x)
             verify(hand.width > 420)
-            for(const panel of [leftTop,leftBottom,rightTop,rightBottom]) {
+            const field=item("duelField"), fieldPlane=item("duelPlane")
+            const ownCard=findChild(hand,"card-"+hand.cards[0].instance)
+            const nearLeft=fieldPlane.mapToItem(ui.contentItem,500-116*177/254/2,710)
+            const nearRight=fieldPlane.mapToItem(ui.contentItem,500+116*177/254/2,710)
+            verify(Math.abs(ownCard.width/(nearRight.x-nearLeft.x)-1)<0.005,"我方手牌与近端边缘的宽度误差应低于 0.5%")
+            const comparisons=[]
+            for(const entry of [[leftTop,1,16],[leftBottom,1,32],[rightTop,0,32],[rightBottom,0,16]]) {
+                const panel=entry[0]
                 const card=findChild(panel,"card-"+panel.cards[0].instance)
                 verify(card!==null)
-                verify(Math.abs(card.height-hand.height)<0.5,"墓地和除外列表不能独立放大卡图")
+                const pose=field.pointFor({player:entry[1],location:entry[2],sequence:0,position:1},ui.contentItem)
+                const width=(Math.abs(pose.corners[1].x-pose.corners[0].x)+Math.abs(pose.corners[2].x-pose.corners[3].x))/2
+                comparisons.push({zone:panel.title,ratio:card.width/width})
             }
+            verify(comparisons.every(c=>Math.abs(c.ratio-1)<0.01),"列表应匹配对应场上卡堆的宽度："+JSON.stringify(comparisons))
             verify(leftTop.height > leftBottom.height && rightBottom.height > rightTop.height,"墓地应比除外区更高")
             verify(info.height>=184 && info.height<=208,"底栏仅小幅增加高度")
             if(data.h===760) compare(Math.round(info.height),184)
             compare(duelInfo.parent.scale,1)
             compare(item("cardEffectText").font.pixelSize,14)
-            const field=item("duelField")
             for(let player=0;player<2;++player) {
                 const row=item(player===0?"ownHandRow":"opponentHandRow")
                 const pose=field.pointFor({player:player,location:4,sequence:2,position:1},ui.contentItem)
