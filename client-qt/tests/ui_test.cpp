@@ -9,10 +9,21 @@
 #include <QImage>
 #include <QDir>
 #include <QTcpServer>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QTest>
 
 class UiSetup : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QStringList sentChats READ sentChats NOTIFY sentChatsChanged)
+signals:
+    void sentChatsChanged();
 public slots:
+    QStringList sentChats() const { return sentChats_; }
+    void pressReturn(QQuickItem* input) {
+        // Main 是独立窗口，键盘事件应发给输入框所在窗口。
+        QTest::keyClick(input->window(), Qt::Key_Return);
+    }
     void applicationAvailable() {
         QQuickStyle::setStyle("Basic");
         {
@@ -52,6 +63,9 @@ public slots:
     }
     void startLiveFixture() {
         using namespace ygo::quick;
+        connect(&controller_.duelSession(),&DuelSession::packetSent,this,[this](quint8 opcode,const QByteArray& payload) {
+            if(opcode==0x16) {sentChats_.append(ygo::quick::wire::text(payload));emit sentChatsChanged();}
+        });
         if(!server_.listen(QHostAddress::LocalHost,0)) qFatal("Cannot start loopback UI fixture");
         connect(&server_,&QTcpServer::newConnection,this,[this] {
             auto peer=server_.nextPendingConnection();
@@ -99,6 +113,7 @@ public slots:
         fixturePeer_->write(wire::packet(1,b));
     }
 private:
+    QStringList sentChats_;
     QTemporaryDir directory_;
     ygo::quick::ClientController controller_;
     QTcpServer server_;

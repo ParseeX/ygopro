@@ -114,6 +114,7 @@ ApplicationWindow {
             }
             Rectangle {
                 id: duelStage
+                objectName: "duelStage"
                 Layout.fillWidth: true
                 Layout.preferredWidth: 700
                 Layout.fillHeight: true
@@ -132,6 +133,12 @@ ApplicationWindow {
                     fillMode: Image.PreserveAspectCrop
                     opacity: 0.3
                 }
+                DuelStatusPanel {
+                    id: fieldStatus; objectName: "fieldStatusPanel"
+                    anchors.left: parent.left; anchors.top: parent.top; anchors.leftMargin: 10; anchors.topMargin: 8
+                    width: Math.min(236, Math.max(196, duelStage.width * 0.27)); z: 5
+                    info: window.session.info; live: client.liveMode
+                }
                 Item {
                     width: parent.width - 12; height: duelStage.sceneHeight * duelStage.sceneScale
                     anchors.centerIn: parent
@@ -142,6 +149,7 @@ ApplicationWindow {
                         y: (duelField.projectedHeight * 10 / 720 * duelField.depthScale(10) - 10) * duelStage.sceneScale
                         cards: window.scene.opponentHand || []
                         reverseCards: true
+                        leftInset: fieldStatus.width + 12
                         movingInstances: duelAnimations.movingInstances
                         interaction: duelInteraction
                         onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
@@ -214,12 +222,21 @@ ApplicationWindow {
                 spacing: 12
                 Rectangle {
                     objectName: "chatPanel"
-                    Layout.preferredWidth: Math.max(200, Math.min(240, window.width * 0.17))
+                    Layout.preferredWidth: Math.max(300, Math.min(560, window.width * 0.30))
                     Layout.fillHeight: true
                     color: "#121c29"; radius: 8; border.color: "#263747"
                     ColumnLayout {
-                        anchors.fill: parent; anchors.margins: 8; spacing: 8
-                        Label { text: "聊天"; font.pixelSize: 14; font.weight: Font.DemiBold; color: "#e5ecf4" }
+                        anchors.fill: parent; anchors.margins: 8; spacing: 6
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label { text: "聊天"; font.pixelSize: 14; font.weight: Font.DemiBold; color: "#e5ecf4" }
+                            Item { Layout.fillWidth: true }
+                            Button {
+                                objectName: "sendTipButton"; text: "发送tip"; implicitWidth: 84; implicitHeight: 26
+                                enabled: window.session.active && window.session.joined
+                                onClicked: window.session.sendChat("/tip")
+                            }
+                        }
                         ListView {
                             id: chatMessages; objectName: "chatMessages"
                             Layout.fillWidth: true; Layout.fillHeight: true
@@ -232,6 +249,22 @@ ApplicationWindow {
                                 width: ListView.view.width
                                 text: modelData; textFormat: Text.PlainText
                                 wrapMode: Text.Wrap; color: "#c4d1df"; font.pixelSize: 12
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true; spacing: 6
+                            TextField {
+                                id: chatInput; objectName: "chatInput"
+                                Layout.fillWidth: true; implicitHeight: 30; maximumLength: 255
+                                placeholderText: window.session.joined ? "输入消息" : "加入房间后聊天"
+                                enabled: window.session.active && window.session.joined
+                                function sendMessage() { if(window.session.sendChat(text)) clear() }
+                                onAccepted: sendMessage()
+                            }
+                            Button {
+                                objectName: "sendChatButton"; text: "发送"; implicitWidth: 64; implicitHeight: 30
+                                enabled: chatInput.enabled && chatInput.text.trim().length > 0
+                                onClicked: chatInput.sendMessage()
                             }
                         }
                     }
@@ -285,7 +318,6 @@ ApplicationWindow {
                     objectName: "duelInformationPanel"
                     Layout.preferredWidth: 310; Layout.minimumWidth: 310; Layout.maximumWidth: 310; Layout.fillHeight: true
                     spacing: 3
-                    DuelStatusPanel { Layout.fillWidth: true; info: window.session.info; live: client.liveMode }
                     TimingControls { visible: client.liveMode; enabled: window.session.inDuel && !window.session.observer }
                     Label { visible: !client.liveMode; text: client.liveMode ? window.session.status : client.selecting ? "选择手牌  ·  " + client.selectedCount + " / 2" : "选卡交互"; color: "#71dfc7"; font.weight: Font.DemiBold }
                     Label {

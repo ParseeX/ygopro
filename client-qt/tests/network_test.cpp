@@ -21,6 +21,27 @@ QByteArray room(int type) {return wire::packet(0x12,QByteArray(20,'\0'))+wire::p
 class NetworkTest:public QObject {
     Q_OBJECT
 private slots:
+    void chatAndTipUseLegacyWireFormat() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(!s.sendChat(QStringLiteral("离线消息")));
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(0));QTRY_VERIFY(s.joined());
+        QTRY_VERIFY(peer->bytesAvailable()>0);peer->readAll();
+        QSignalSpy sent(&s,&DuelSession::packetSent);
+        QVERIFY(!s.sendChat("   "));QVERIFY(!s.sendChat(QString(256,'x')));QVERIFY(!s.sendChat(QString(QChar(0))));
+        QCOMPARE(sent.size(),0);
+        for(const QString& message:{QStringLiteral("你好，测试聊天！"),QStringLiteral("/tip"),QString(255,'x')}) {
+            QVERIFY(s.sendChat(message));
+            const auto expected=wire::packet(0x16,wire::utf16(message,int(message.size())+1));
+            QTRY_COMPARE(peer->bytesAvailable(),expected.size());
+            QCOMPARE(peer->readAll(),expected);
+        }
+        QVERIFY(s.chatMessages().isEmpty()); // 不用本地回显伪装服务端接收成功。
+        QByteArray echoed;wire::u16(echoed,0);echoed+=wire::utf16(QStringLiteral("已收到"),4);
+        peer->write(wire::packet(0x19,echoed));QTRY_COMPARE(s.chatMessages().size(),1);
+        s.leave();QVERIFY(!s.sendChat("/tip"));
+    }
     void sumSelectionVariants() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));

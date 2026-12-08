@@ -87,6 +87,12 @@ void DuelSession::leave() {
     active_=false; send(0x13); socket_.flush(); socket_.disconnectFromHost(); timeout_.stop();
     joined_=inDuel_=ready_=false; password_.clear(); clearRequest(); status_=QStringLiteral("已离开房间"); emit changed();
 }
+bool DuelSession::sendChat(const QString& message) {
+    if(!active_ || !joined_ || message.trimmed().isEmpty() || message.size()>255 || message.contains(QChar(0))) return false;
+    // 原版 CTOS_CHAT：UTF-16LE 文本和一个结尾空字符；显示等待服务器回送。
+    send(0x16,wire::utf16(message,int(message.size())+1));
+    return active_;
+}
 void DuelSession::fail(const QString& message) {
     error_=message; status_=QStringLiteral("连接已停止"); active_=joined_=inDuel_=ready_=false;
     password_.clear(); timeout_.stop(); clearRequest(); socket_.abort(); emit changed();

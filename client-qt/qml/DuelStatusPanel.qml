@@ -18,24 +18,26 @@ ColumnLayout {
         property real displayedLife: life
         Behavior on displayedLife { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
         objectName: "playerFrame-" + relativePlayer
-        implicitHeight: 28; radius: 4
-        color: current ? "#254c45" : "#182332"
-        border.color: current ? "#71dfc7" : "#34465b"
+        implicitHeight: 26; radius: 4
+        color: current ? "#e0254c45" : "#dc142130"
+        border.color: current ? "#71dfc7" : "#41576b"
         Behavior on color { ColorAnimation { duration: 140 } }
         RowLayout {
             anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6; spacing: 5
             Rectangle { width: 6; height: 6; radius: 3; color: player.current ? "#8ef2cf" : "#526172" }
-            Label { Layout.fillWidth: true; text: player.playerName; elide: Text.ElideRight; color: "#e5ecf4" }
+            Label { Layout.fillWidth: true; text: player.playerName; elide: Text.ElideRight; color: "#e5ecf4"; font.pixelSize: 12 }
             Label {
                 objectName: "firstBadge-" + player.relativePlayer
-                visible: player.first; text: "先"; color: "#f0d08a"; font.pixelSize: 11
+                visible: status.live && (status.info.started || status.info.finished)
+                text: player.first ? "先" : "后"; color: player.first ? "#f0d08a" : "#a9bdd0"; font.pixelSize: 11
                 padding: 2; background: Rectangle { color: "#443c2b"; radius: 3 }
             }
-            Label { text: status.live ? "LP " + Math.round(player.displayedLife) : "LP —"; color: player.tint; font.pixelSize: 17 }
+            Label { text: status.live ? "LP " + Math.round(player.displayedLife) : "LP —"; color: player.tint; font.pixelSize: 16 }
         }
         HoverHandler { id: playerHover }
         ToolTip.visible: playerHover.hovered
-        ToolTip.text: (first ? "先攻" : "后攻") + (current ? " · 当前回合" : "")
+        ToolTip.text: (relativePlayer===0 ? "我方 · " : "对方 · ") + playerName
+            + (status.info.started || status.info.finished ? (first ? " · 先攻" : " · 后攻") : "") + (current ? " · 当前回合" : "")
         Accessible.name: playerName + (first ? "，先攻" : "") + (current ? "，当前回合" : "")
     }
     PlayerLine { Layout.fillWidth: true; relativePlayer: 1; playerName: status.info.opponentName || "对方"; life: status.info.opponentLP || 0; tint: "#e6b5ad" }

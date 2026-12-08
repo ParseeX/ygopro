@@ -577,7 +577,12 @@ Item {
             const hp = hand.mapToItem(ui.contentItem, 0, 0)
             const ip = info.mapToItem(ui.contentItem, 0, 0)
             const dp = duelInfo.mapToItem(ui.contentItem, 0, 0)
-            verify(dp.x > ui.width / 2 && dp.y >= ip.y, "对局信息应集中在右下角")
+            verify(dp.x > ui.width / 2 && dp.y >= ip.y, "操作入口仍应位于右下角")
+            const stage=item("duelStage"), hud=item("fieldStatusPanel")
+            const hudPoint=hud.mapToItem(stage,0,0)
+            compare(hudPoint.x,10);compare(hudPoint.y,8)
+            const pile=item("pile-1-1"), pileTop=pile.mapToItem(stage,0,0)
+            verify(hudPoint.y+hud.height<=pileTop.y,"状态面板不能遮挡卡组："+(hudPoint.y+hud.height)+" / "+pileTop.y)
             const action = client.liveMode ? item("cardResponseActions") : item("beginSelectionButton")
             const ap = action.mapToItem(info, 0, 0)
             verify(ap.y + action.height <= info.height, "操作按钮不能溢出底部面板")
@@ -615,6 +620,11 @@ Item {
                 if(player===0) verify(ratio>=0.98 && ratio<=1.12,"我方手牌与场上卡片保持尺寸关系："+ratio)
             }
             const chat=item("chatPanel"), cp=chat.mapToItem(ui.contentItem,0,0)
+            verify(chat.width>=300,"聊天区需要拓宽")
+            for(const name of ["chatInput","sendChatButton","sendTipButton"]) {
+                const control=item(name), p=control.mapToItem(chat,0,0)
+                verify(p.x>=0 && p.y>=0 && p.x+control.width<=chat.width && p.y+control.height<=chat.height,"聊天控件不能溢出")
+            }
             const effect=item("detailName"), ep=effect.mapToItem(ui.contentItem,0,0)
             verify(cp.y>=ip.y && cp.y+chat.height<=ip.y+info.height,"聊天区应位于底栏内")
             verify(cp.x+chat.width<ep.x,"聊天区应在卡图及效果文字左侧")
@@ -623,6 +633,8 @@ Item {
             // 对方手牌旋转 180°，本地顶边对应屏幕上的下边缘。
             const handLeft=handCard.mapToItem(ui.contentItem,0,0)
             const handRight=handCard.mapToItem(ui.contentItem,handCard.width,0)
+            const handInStage=handCard.mapToItem(stage,handCard.width,handCard.height)
+            verify(handInStage.x>=hudPoint.x+hud.width,"对手手牌不能被状态面板遮挡")
             const cardWidth=116*177/254
             const edgeLeft=plane.mapToItem(ui.contentItem,500-cardWidth/2,10)
             const edgeRight=plane.mapToItem(ui.contentItem,500+cardWidth/2,10)
@@ -653,7 +665,7 @@ Item {
             tryCompare(item("duelAnimations"), "activeCount", 0)
             for(const data of test_layout_data()) {
                 test_layout(data)
-                const summary = item("duelInformationPanel")
+                const summary = item("fieldStatusPanel")
                 const phase = item("duelPhaseSummary")
                 const phasePoint = phase.mapToItem(summary, 0, 0)
                 verify(phasePoint.y + phase.height <= summary.height)
@@ -674,6 +686,21 @@ Item {
             const shufflePoint=shuffle.mapToItem(status,0,0)
             verify(shufflePoint.x>=0 && shufflePoint.y>=0 && shufflePoint.y+shuffle.height<=status.height,"整理手牌必须位于右下角信息框")
             compare(item("chatMessages").count,1)
+            const chatInput=item("chatInput"), sendTip=item("sendTipButton")
+            chatInput.text="你好，测试发送"
+            mouseClick(item("sendChatButton"))
+            tryCompare(testDriver,"sentChats",["你好，测试发送"])
+            compare(chatInput.text,"")
+            chatInput.text="保留草稿"
+            mouseClick(sendTip)
+            tryCompare(testDriver,"sentChats",["你好，测试发送","/tip"])
+            compare(chatInput.text,"保留草稿")
+            chatInput.forceActiveFocus()
+            verify(chatInput.activeFocus)
+            testDriver.pressReturn(chatInput)
+            tryCompare(testDriver,"sentChats",["你好，测试发送","/tip","保留草稿"])
+            compare(chatInput.text,"")
+            item("duelStage").forceActiveFocus()
             for(const name of ["pile-0-1","pile-0-64"]) {
                 mouseClick(item(name))
                 verify(!ui.activeFocusItem || ui.activeFocusItem.cursorVisible!==true,"点击卡组和额外不应出现输入光标")

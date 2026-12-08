@@ -8,18 +8,20 @@ Item {
     property bool selectionActive: false
     property real maximumCardHeight: Infinity
     property bool reverseCards: false
+    property real leftInset: 0
     property var interaction: null
     property var movingInstances: []
     // 多张手牌通过重叠排列容纳，不再因张数增加而缩小卡面。
     function heightFor(count) { return Math.min(maximumCardHeight,height,width*254/177) }
     function stepFor(count) {
         const w=heightFor(count)*177/254
-        return count>1 ? Math.min(w+8,Math.max(0,(width-w)/(count-1))) : 0
+        return count>1 ? Math.min(w+8,Math.max(0,(width-leftInset-w)/(count-1))) : 0
     }
+    function firstX(count) { return Math.max(leftInset,(width-heightFor(count)*177/254-Math.max(0,count-1)*stepFor(count))/2) }
     function pointFor(sequence,target,count) {
         count = count || cards.length || 1
         const h=heightFor(count), w=h*177/254
-        const step=stepFor(count), x=(width-w-(count-1)*step)/2+Math.min(sequence,count-1)*step, y=(height-h)/2
+        const step=stepFor(count), x=firstX(count)+Math.min(sequence,count-1)*step, y=(height-h)/2
         const pose=Geometry.rectangle(x,y,w,h,reverseCards?180:0)
         return Geometry.pose(pose.corners.map(p => row.mapToItem(target,p.x,p.y)),pose.rotation)
     }
@@ -34,7 +36,7 @@ Item {
                 required property var modelData
                 required property int index
                 height: row.heightFor(row.cards.length); width: height*177/254
-                x: (row.width-width-(row.cards.length-1)*row.stepFor(row.cards.length))/2+index*row.stepFor(row.cards.length)
+                x: row.firstX(row.cards.length)+index*row.stepFor(row.cards.length)
                 y: (row.height-height)/2
                 rotation: row.reverseCards ? 180 : 0
                 compact: true; cardData: modelData

@@ -33,6 +33,7 @@ public:
     Q_INVOKABLE void startDuel();
     Q_INVOKABLE void setObserver(bool value);
     Q_INVOKABLE bool submitDeck(const QUrl& file);
+    Q_INVOKABLE bool sendChat(const QString& message);
     Q_INVOKABLE bool answer(int serial, const QVariantList& choices);
     Q_INVOKABLE bool sumSelectionValid(int serial, const QVariantList& choices) const;
     Q_INVOKABLE void cancelRequest(int serial);
