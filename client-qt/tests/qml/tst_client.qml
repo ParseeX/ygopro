@@ -598,15 +598,16 @@ Item {
             const nearRight=fieldPlane.mapToItem(ui.contentItem,500+116*177/254/2,710)
             verify(Math.abs(ownCard.width/(nearRight.x-nearLeft.x)-1)<0.005,"我方手牌与近端边缘的宽度误差应低于 0.5%")
             const comparisons=[]
+            const gravePose=field.pointFor({player:0,location:16,sequence:0,position:1},ui.contentItem)
+            const graveWidth=(Math.abs(gravePose.corners[1].x-gravePose.corners[0].x)+Math.abs(gravePose.corners[2].x-gravePose.corners[3].x))/2
             for(const entry of [[leftTop,1,16],[leftBottom,1,32],[rightTop,0,32],[rightBottom,0,16]]) {
                 const panel=entry[0]
                 const card=findChild(panel,"card-"+panel.cards[0].instance)
                 verify(card!==null)
-                const pose=field.pointFor({player:entry[1],location:entry[2],sequence:0,position:1},ui.contentItem)
-                const width=(Math.abs(pose.corners[1].x-pose.corners[0].x)+Math.abs(pose.corners[2].x-pose.corners[3].x))/2
-                comparisons.push({zone:panel.title,ratio:card.width/width})
+                compare(card.height,rightBottom.cardHeight,"四个侧栏的卡图尺寸必须一致")
+                comparisons.push({zone:panel.title,ratio:card.width/graveWidth})
             }
-            verify(comparisons.every(c=>Math.abs(c.ratio-1)<0.01),"列表应匹配对应场上卡堆的宽度："+JSON.stringify(comparisons))
+            verify(comparisons.every(c=>Math.abs(c.ratio-0.95)<0.01),"侧栏统一比我方墓地卡堆宽度小约 5%："+JSON.stringify(comparisons))
             verify(leftTop.height > leftBottom.height && rightBottom.height > rightTop.height,"墓地应比除外区更高")
             verify(info.height>=184 && info.height<=208,"底栏仅小幅增加高度")
             if(data.h===760) compare(Math.round(info.height),184)

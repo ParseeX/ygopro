@@ -173,7 +173,9 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
     case 0x18: {int player=r.u8(); r.u8(); r.u16(); r.end(); if(!observer()&&player==state_.perspectivePlayer) send(0x15); break;}
     case 0x19: {
         const int player=r.u16();
-        const auto author=player<4&&!names_[player].isEmpty()?names_[player]:player<8?QStringLiteral("观战者"):QStringLiteral("系统");
+        // 开局后聊天使用 core 编号；昵称仍按房间座位保存，需还原先后攻交换。
+        const int authorSeat=player<2&&state_.started ? player^state_.perspectivePlayer^(seat_==1?1:0) : player;
+        const auto author=authorSeat<4&&!names_[authorSeat].isEmpty()?names_[authorSeat]:player<8?QStringLiteral("观战者"):QStringLiteral("系统");
         chatMessages_.append(QStringLiteral("%1：%2").arg(author,wire::text(r.take(r.left()))));
         while(chatMessages_.size()>100) chatMessages_.removeFirst();
         break;

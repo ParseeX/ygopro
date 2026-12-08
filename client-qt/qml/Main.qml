@@ -25,6 +25,8 @@ ApplicationWindow {
     readonly property var scene: client.scene
     readonly property var session: client.session
     readonly property real informationHeight: 184 + Math.min(24, Math.max(0, (height - 760) * 0.04))
+    // 四个侧栏统一按我方墓地的尺寸略微缩小，不随各区域的场上深度变化。
+    readonly property real sideCardHeight: duelField.zoneCardHeight(0, 16) * 0.95
 
     readonly property real sidePanelWidth: Math.max(230, (width - 44 - Math.max(470, (duelStage.height - 12) * 1000 / duelStage.sceneHeight + 12)) / 2)
 
@@ -94,7 +96,7 @@ ApplicationWindow {
                     objectName: "opponentGravePanel"
                     Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 1.25
                     title: "对方墓地"
-                    cardHeight: duelField.zoneCardHeight(1, 16)
+                    cardHeight: window.sideCardHeight
                     cards: window.scene.opponentGrave || []
                     movingInstances: duelAnimations.movingInstances
                     interaction: duelInteraction
@@ -104,7 +106,7 @@ ApplicationWindow {
                     objectName: "opponentBanishedPanel"
                     Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 1
                     title: "对方除外"
-                    cardHeight: duelField.zoneCardHeight(1, 32)
+                    cardHeight: window.sideCardHeight
                     cards: window.scene.opponentBanished || []
                     movingInstances: duelAnimations.movingInstances
                     interaction: duelInteraction
@@ -191,7 +193,7 @@ ApplicationWindow {
                     objectName: "ownBanishedPanel"
                     Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 1
                     title: "我方除外"
-                    cardHeight: duelField.zoneCardHeight(0, 32)
+                    cardHeight: window.sideCardHeight
                     cards: window.scene.ownBanished || []
                     movingInstances: duelAnimations.movingInstances
                     interaction: duelInteraction
@@ -201,7 +203,7 @@ ApplicationWindow {
                     objectName: "ownGravePanel"
                     Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 1.25
                     title: "我方墓地"
-                    cardHeight: duelField.zoneCardHeight(0, 16)
+                    cardHeight: window.sideCardHeight
                     cards: window.scene.ownGrave || []
                     movingInstances: duelAnimations.movingInstances
                     interaction: duelInteraction

@@ -21,6 +21,33 @@ QByteArray room(int type) {return wire::packet(0x12,QByteArray(20,'\0'))+wire::p
 class NetworkTest:public QObject {
     Q_OBJECT
 private slots:
+    void chatNamesFollowTurnOrder_data() {
+        QTest::addColumn<int>("seat");QTest::addColumn<bool>("swapped");
+        for(int seat:{0,1,7}) for(bool swapped:{false,true})
+            QTest::newRow(qPrintable(QString("seat-%1-swapped-%2").arg(seat).arg(swapped)))<<seat<<swapped;
+    }
+    void chatNamesFollowTurnOrder() {
+        QFETCH(int,seat);QFETCH(bool,swapped);
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester","",seat==7));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        auto a=wire::utf16("Alice",20);a.append(char(0));auto b=wire::utf16("Bob",20);b.append(char(1));
+        const auto chat=[](int player) {QByteArray b;wire::u16(b,player);b+=wire::utf16("hello",6);return wire::packet(0x19,b);};
+        peer->write(room(seat)+wire::packet(0x20,a)+wire::packet(0x20,b)+chat(0)+chat(1));
+        QTRY_COMPARE(s.chatMessages().size(),2);
+        QCOMPARE(s.chatMessages(),QStringList({"Alice：hello","Bob：hello"}));
+        const int perspective=(seat==1?1:0)^int(swapped);
+        peer->write(wire::packet(0x15,{})+wire::packet(1,start((seat==7?0x10:0)|perspective))+chat(0)+chat(1));
+        QTRY_COMPARE(s.chatMessages().size(),4);
+        QCOMPARE(s.chatMessages()[2],swapped?QStringLiteral("Bob：hello"):QStringLiteral("Alice：hello"));
+        QCOMPARE(s.chatMessages()[3],swapped?QStringLiteral("Alice：hello"):QStringLiteral("Bob：hello"));
+        QCOMPARE(s.info()["ownName"].toString(),seat==1?QStringLiteral("Bob"):QStringLiteral("Alice"));
+        // 单局结束时服务器尚未恢复座位编号，聊天仍沿用该局的编号。
+        peer->write(wire::packet(0x16,{})+chat(0)+chat(1)+chat(7)+chat(8));
+        QTRY_COMPARE(s.chatMessages().size(),8);
+        QCOMPARE(s.chatMessages()[4],s.chatMessages()[2]);QCOMPARE(s.chatMessages()[5],s.chatMessages()[3]);
+        QCOMPARE(s.chatMessages()[6],QStringLiteral("观战者：hello"));QCOMPARE(s.chatMessages()[7],QStringLiteral("系统：hello"));
+    }
     void chatAndTipUseLegacyWireFormat() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(!s.sendChat(QStringLiteral("离线消息")));
