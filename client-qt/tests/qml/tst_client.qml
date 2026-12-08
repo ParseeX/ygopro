@@ -270,6 +270,31 @@ Item {
             verify(button !== null);compare(button.text, "BP")
             mouseClick(button);compare(testSession.answeredChoices, [4])
         }
+        function test_phaseButtonsHaveFixedCells_data() {
+            return [
+                {tag:"end-only",phases:[512]},
+                {tag:"battle-end",phases:[8,512]},
+                {tag:"main2-end",phases:[256,512]},
+                {tag:"reordered",phases:[512,8]}
+            ]
+        }
+        function test_phaseButtonsHaveFixedCells(data) {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const options=data.phases.map((phase,i)=>({index:7+i,phase:phase,label:"阶段"}))
+            testSession.request={serial:90,message:11,min:1,max:1,options:options}
+            waitForRendering(board)
+            const plane=findChild(board.field,"duelPlane")
+            for(const option of options) {
+                const button=findChild(board.field,"phaseAction-"+option.index)
+                verify(button!==null)
+                const center=button.mapToItem(plane,button.width/2,button.height/2)
+                verify(Math.abs(center.x-(option.phase===512?756:500))<0.01,"EP 固定在右格，BP/M2 固定在中格并水平居中")
+                verify(Math.abs(center.y-360)<0.01,"阶段按钮应在格子内垂直居中")
+            }
+            const end=options.find(o=>o.phase===512)
+            mouseClick(findChild(board.field,"phaseAction-"+end.index))
+            compare(testSession.answeredChoices,[end.index])
+        }
         function test_chainQuestionReturnsToBoard() {
             const board = createTemporaryObject(boardFixture, ui.contentItem)
             const fallback = createTemporaryObject(responseComponent, ui.contentItem,

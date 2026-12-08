@@ -131,9 +131,10 @@ Item {
                     model: field.interaction ? field.interaction.phaseOptions : []
                     delegate: Button {
                         required property var modelData
-                        required property int index
                         objectName: "phaseAction-" + modelData.index
-                        x: index === 0 ? 448 : 716; y: 337; width: 100; height: 43
+                        // EP 始终占右格，BP/M2 占中格；可选项数量和顺序不改变按钮位置。
+                        x: (modelData.phase === 512 ? 692 : 436) + (128 - width) / 2
+                        y: 296 + (128 - height) / 2; width: 100; height: 43
                         text: field.phaseLabel(modelData.phase); font.pixelSize: 22
                         ToolTip.visible: hovered; ToolTip.text: modelData.label
                         onClicked: field.interaction.send(modelData.index, field.interaction.request.serial)
