@@ -11,9 +11,11 @@ Item {
     property var movingInstances: []
     property double hintedZones: 0
     function presentationCenterFor(target) {
-        // 显式读取布局尺寸，确保窗口缩放后重新计算投影坐标。
+        // 场地外层都是普通布局项；逐层读取位置，建立祖先移动的绑定依赖。
         const scale = fitScale
-        const origin = field.mapToItem(target, width/2, height/2)
+        const origin = Qt.point(width/2, height/2)
+        for(let item=field;item;item=item.parent) {origin.x+=item.x;origin.y+=item.y}
+        for(let item=target;item;item=item.parent) {origin.x-=item.x;origin.y-=item.y}
         const middleY = projectedHeight*0.5/(1+perspective*0.5)
         return Qt.point(origin.x, origin.y+(middleY-projectedHeight/2)*scale)
     }

@@ -319,6 +319,24 @@ Item {
                 tryCompare(card, "artworkReady", true)
             }
         }
+        function test_fiveColumnRowsAndOverflow() {
+            const panel=createTemporaryObject(zoneComponent,ui.contentItem,{width:264,columns:5,visibleRows:3,cardHeight:66})
+            panel.height=panel.implicitHeight
+            panel.cards=Array.from({length:20},(_,i)=>Object.assign({},client.cardInfo(89631139),{instance:9100+i,known:true}))
+            const grid=findChild(panel,"zoneCardsView")
+            waitForRendering(panel)
+            const first=findChild(panel,"card-9119"),fifth=findChild(panel,"card-9115"),sixth=findChild(panel,"card-9114")
+            verify(first!==null && fifth!==null && sixth!==null)
+            compare(first.y,fifth.y);verify(sixth.y>first.y)
+            const lastVisible=findChild(panel,"card-9105")
+            verify(lastVisible!==null)
+            const point=lastVisible.mapToItem(grid,0,0)
+            verify(point.y+lastVisible.height<=grid.height,"第三行卡图必须完整显示")
+            grid.positionViewAtIndex(19,GridView.End)
+            waitForRendering(panel)
+            const last=findChild(panel,"card-9100"),end=last.mapToItem(grid,0,0)
+            verify(end.y>=0 && end.y+last.height<=grid.height,"超出行数后仍可滚动查看最后一张")
+        }
         function test_gravePanelRefreshesFromEmpty() {
             const panel = createTemporaryObject(zoneComponent, ui.contentItem)
             panel.cards = []
@@ -798,6 +816,7 @@ Item {
                 verify(Math.hypot(top.x-bottom.x,top.y-bottom.y)<0.5,"上下格子的边线必须相接")
             }
         }
+        function stageX() {return item("duelStage").mapToItem(ui.contentItem,0,0).x}
         function test_layout(data) {
             ui.width = data.w
             ui.height = data.h
@@ -816,7 +835,11 @@ Item {
             const hp = hand.mapToItem(ui.contentItem, 0, 0)
             const ip = info.mapToItem(ui.contentItem, 0, 0)
             const dp = duelInfo.mapToItem(ui.contentItem, 0, 0)
-            verify(dp.x > ui.width / 2 && dp.y >= ip.y, "操作入口仍应位于右下角")
+            const ownExtra=item("ownExtraPanel"), opponentExtra=item("opponentExtraPanel"), operation=item("operationPanel")
+            const xp=ownExtra.mapToItem(ui.contentItem,0,0), op=operation.mapToItem(ui.contentItem,0,0)
+            verify(op.x===lt.x && op.y>=xp.y+ownExtra.height,"操作区在我方额外下方")
+            verify(dp.x<ip.x && ip.x>=lt.x+leftTop.width,"效果栏位于中间")
+            verify(Math.abs(ip.x-stageX())<1,"效果栏与场地左边缘对齐")
             const stage=item("duelStage"), hud=item("fieldStatusPanel")
             const hudPoint=hud.mapToItem(stage,0,0)
             compare(hudPoint.x,10);compare(hudPoint.y,2)
@@ -828,9 +851,9 @@ Item {
                 verify(hudPoint.y+hud.height<=Math.min(...corners.map(p=>p.y)),"卡堆升高后也不能被玩家信息遮挡："+data.tag+" / "+(hudPoint.y+hud.height)+" / "+Math.min(...corners.map(p=>p.y)))
             }
             const action = client.liveMode ? item("cardResponseActions") : item("beginSelectionButton")
-            const ap = action.mapToItem(info, 0, 0)
-            verify(ap.y + action.height <= info.height, "操作按钮不能溢出底部面板")
-            verify(leftTop.width >= 230 && rightTop.width >= 230, "墓地和除外区域应拓宽")
+            const ap = action.mapToItem(duelInfo, 0, 0)
+            verify(ap.y>=0 && ap.y + action.height <= duelInfo.height + 1, "操作按钮不能溢出左下面板")
+            verify(leftTop.width >= 190 && rightTop.width === leftTop.width, "左右卡片区域保持同宽")
             verify(lt.y + leftTop.height <= lb.y)
             verify(rt.y + rightTop.height <= rb.y)
             verify(lt.x + leftTop.width < hp.x)
@@ -851,7 +874,16 @@ Item {
                 compare(card.height,rightBottom.cardHeight,"四个侧栏的卡图尺寸必须一致")
                 comparisons.push({zone:panel.title,ratio:card.width/graveWidth})
             }
-            verify(comparisons.every(c=>Math.abs(c.ratio-0.95)<0.01),"侧栏统一比我方墓地卡堆宽度小约 5%："+JSON.stringify(comparisons))
+            verify(comparisons.every(c=>c.ratio<=1),"侧栏卡图不应大于场上我方墓地卡面")
+            for(const [panel,rows] of [[leftTop,3],[leftBottom,2],[ownExtra,3],[opponentExtra,1],[rightTop,2],[rightBottom,3]]) {
+                compare(panel.cardHeight,rightBottom.cardHeight)
+                compare(panel.columns,5);compare(panel.visibleRows,rows)
+                const grid=findChild(panel,"zoneCardsView")
+                compare(Math.floor(grid.width/grid.cellWidth),5,"每行必须可容纳五张卡")
+                verify(grid.cellWidth>=panel.cardHeight*177/254,"卡图不能横向重叠")
+                verify(grid.height+1>=rows*grid.cellHeight-panel.cardGap,"完整显示约定行数")
+                verify(grid.height<rows*grid.cellHeight+4,"区域不留额外大块空白")
+            }
             verify(leftTop.height > leftBottom.height && rightBottom.height > rightTop.height,"墓地应比除外区更高")
             verify(info.height>=184 && info.height<=208,"底栏仅小幅增加高度")
             if(data.h===760) compare(Math.round(info.height),184)
@@ -865,14 +897,16 @@ Item {
                 if(player===0) verify(ratio>=0.98 && ratio<=1.12,"我方手牌与场上卡片保持尺寸关系："+ratio)
             }
             const chat=item("chatPanel"), cp=chat.mapToItem(ui.contentItem,0,0)
-            verify(chat.width>=300,"聊天区需要拓宽")
+            compare(chat.width,rightBottom.width)
+            verify(cp.y>=rb.y+rightBottom.height,"聊天位于我方墓地下方")
+            verify(chat.height>info.height,"聊天吸收右栏剩余高度")
             for(const name of ["chatInput","sendChatButton","sendTipButton"]) {
                 const control=item(name), p=control.mapToItem(chat,0,0)
                 verify(p.x>=0 && p.y>=0 && p.x+control.width<=chat.width && p.y+control.height<=chat.height,"聊天控件不能溢出")
             }
             const effect=item("detailName"), ep=effect.mapToItem(ui.contentItem,0,0)
-            verify(cp.y>=ip.y && cp.y+chat.height<=ip.y+info.height,"聊天区应位于底栏内")
-            verify(cp.x+chat.width<ep.x,"聊天区应在卡图及效果文字左侧")
+            verify(Math.abs(cp.y+chat.height-ip.y-info.height)<1,"聊天底部与效果栏底部对齐")
+            verify(ip.x+info.width<cp.x,"聊天区应在效果栏右侧")
             const opponent=item("opponentHandRow"), plane=item("duelPlane")
             const handCard=findChild(opponent,"card-"+opponent.cards[0].instance)
             // 对方手牌旋转 180°，本地顶边对应屏幕上的下边缘。
@@ -898,7 +932,7 @@ Item {
                 const p = object.mapToItem(ui.contentItem, 0, 0)
                 verify(p.x >= 0 && p.y >= 0)
                 verify(p.x + object.width <= ui.width)
-                verify(p.y + object.height <= ui.height)
+                verify(p.y + object.height <= ui.height,object.objectName+" 超出窗口："+(p.y+object.height)+" / "+ui.height)
             }
         }
         // 最后运行真实消息驱动的布局检查，避免改变前面示例场面的测试条件。
@@ -924,12 +958,30 @@ Item {
                     grabImage(ui.contentItem).save(captureDirectory + "/live-" + data.tag + ".png")
                 }
             }
+            testDriver.showExtraCardsFixture()
+            tryVerify(()=>client.scene.ownExtra.every(c=>c.code===89631139))
+            const ownExtra=item("ownExtraPanel"),opponentExtra=item("opponentExtraPanel")
+            compare(ownExtra.cards.length,15)
+            tryCompare(opponentExtra,"cards",[client.scene.opponentExtra[0]])
+            verify(client.scene.opponentExtra[1].known && client.scene.opponentExtra[1].faceDown)
+            verify(!client.scene.opponentExtra[2].known && !client.scene.opponentExtra[2].faceDown)
+            const extraId=client.scene.ownExtra[0].instance
+            const extraCard=findChild(ownExtra,"card-"+extraId)
+            verify(extraCard!==null && !extraCard.concealed,"自己的里侧额外仍显示已知卡图")
+            mouseMove(extraCard,extraCard.width/2,extraCard.height/2)
+            tryVerify(()=>client.detail.code===89631139)
+            testDriver.sendFixtureMessage("0f0000010101a3a9570500400000")
+            tryVerify(()=>client.session.request.message===15)
+            wait(100)
+            verify(!item("duelInteraction").gallery.visible,"侧栏已有额外候选时不应自动遮挡场地")
+            mouseClick(findChild(ownExtra,"card-"+extraId))
+            tryVerify(()=>client.session.request.serial===undefined)
             testDriver.showIdleCommand()
             tryVerify(() => client.session.request.message===11)
             waitForRendering(ui.contentItem)
             const shuffle=item("utilityAction-2"), status=item("duelInformationPanel")
             const shufflePoint=shuffle.mapToItem(status,0,0)
-            verify(shufflePoint.x>=0 && shufflePoint.y>=0 && shufflePoint.y+shuffle.height<=status.height,"整理手牌必须位于右下角信息框")
+            verify(shufflePoint.x>=0 && shufflePoint.y>=0 && shufflePoint.y+shuffle.height<=status.height,"整理手牌必须位于左下角操作框")
             compare(item("chatMessages").count,1)
             const chatInput=item("chatInput"), sendTip=item("sendTipButton")
             chatInput.text="你好，测试发送"

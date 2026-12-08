@@ -39,7 +39,9 @@ Item {
 
     function onBoard(option) {
         return !!option.instance && (option.location === 2 || option.location === 4
-            || (option.location === 8 && option.sequence <= 5) || option.location === 16 || option.location === 32)
+            || (option.location === 8 && option.sequence <= 5) || option.location === 16 || option.location === 32
+            || (option.location === 64 && (client.scene[option.relativePlayer === 1 ? "opponentExtra" : "ownExtra"] || [])
+                .some(c => c.instance === option.instance && (option.relativePlayer === 0 || (c.faceDown === false && c.known && c.code > 0)))))
     }
     function optionsFor(instance) { return options.filter(o => o.instance === instance && instance > 0) }
     function selectable(instance) { return (commandRequest || chainRequest || cardRequest) && optionsFor(instance).length > 0 }

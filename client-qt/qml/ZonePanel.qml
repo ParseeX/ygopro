@@ -7,6 +7,12 @@ Rectangle {
     property string title: ""
     property var cards: []
     property real cardHeight: 100
+    property int columns: 0
+    property int visibleRows: 0
+    readonly property real cardGap: columns > 0 ? 3 : 8
+    readonly property real horizontalPadding: columns > 0 ? 7 : 12
+    readonly property real verticalPadding: columns > 0 ? 5 : 12
+    implicitHeight: visibleRows > 0 ? 32 + visibleRows * (cardHeight + cardGap) : 200
     property var interaction: null
     property var movingInstances: []
     readonly property bool locked: cards.some(c=>c.viewLocked)
@@ -16,21 +22,24 @@ Rectangle {
     border.color: "#263747"
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 12
-        spacing: 10
+        anchors.leftMargin: panel.horizontalPadding; anchors.rightMargin: panel.horizontalPadding
+        anchors.topMargin: panel.verticalPadding; anchors.bottomMargin: panel.verticalPadding
+        spacing: panel.columns > 0 ? 4 : 10
         RowLayout {
             Layout.fillWidth: true
-            Label { text: panel.title; font.pixelSize: 14; font.weight: Font.DemiBold; color: "#e5ecf4" }
+            Layout.preferredHeight: 18
+            Label { text: panel.title; font.pixelSize: 13; font.weight: Font.DemiBold; color: "#e5ecf4" }
             Item { Layout.fillWidth: true }
             Label { text: panel.cards.length; font.pixelSize: 13; color: "#93a8bf" }
         }
         GridView {
             id: cardsView
+            objectName: "zoneCardsView"
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            cellWidth: panel.cardHeight * 177 / 254 + 8
-            cellHeight: panel.cardHeight + 8
+            cellWidth: panel.columns > 0 ? Math.floor(width / panel.columns) : panel.cardHeight * 177 / 254 + panel.cardGap
+            cellHeight: panel.cardHeight + panel.cardGap
             model: panel.locked ? [] : panel.cards.slice().reverse()
             ScrollBar.vertical: ScrollBar {}
             delegate: CardTile {

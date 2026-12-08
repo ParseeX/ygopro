@@ -19,6 +19,19 @@ class UiSetup : public QObject {
 signals:
     void sentChatsChanged();
 public slots:
+    void showExtraCardsFixture() {
+        using namespace ygo::quick;
+        QByteArray messages;
+        for(int player=0;player<2;++player) for(int sequence=0;sequence<15;++sequence) {
+            QByteArray query;wire::u8(query,7);wire::u8(query,player);wire::u8(query,64);wire::u8(query,sequence);
+            wire::u32(query,16);wire::u32(query,3);
+            wire::u32(query,player==0?89631139u:sequence==0?14558127u:sequence==1?46986414u:0u);
+            const int position=player==1 && (sequence==0 || sequence==2)?1:8;
+            wire::u32(query,quint32(position)<<24);
+            messages+=wire::packet(1,query);
+        }
+        if(fixturePeer_)fixturePeer_->write(messages);
+    }
     void sendFixtureMessage(const QString& hex) {
         if(fixturePeer_)fixturePeer_->write(ygo::quick::wire::packet(1,QByteArray::fromHex(hex.toLatin1())));
     }
