@@ -62,9 +62,12 @@ Item {
     function phaseLabel(value) { return ({1:"DP",2:"SP",4:"M1",8:"BP",16:"BP",32:"BP",64:"BP",128:"BP",256:"M2",512:"EP"})[value] || "" }
     signal cardActivated(int instance, var anchor)
     function placeIndex(p, l, s) { return interaction ? interaction.placeOption(p, l, s) : -1 }
-    // 用户选定 3:4:5 三角形对应角度 acos(0.8)，约 36.87°。
-    readonly property real tiltSine: 0.8
-    readonly property real depthRatio: 0.07
+    readonly property real tiltDegrees: 30
+    readonly property real tiltSine: Math.cos(tiltDegrees * Math.PI / 180)
+    // 原版相机到场心距离 sqrt(8²+7.8²)，场深 8；按当前场深 720 换算。
+    // 固定相机距离，让远近透视随倾角变化；整体缩放仍由 Main 独立控制。
+    readonly property real cameraDistance: 90 * Math.sqrt(8*8 + 7.8*7.8)
+    readonly property real depthRatio: 360 * Math.sin(tiltDegrees * Math.PI / 180) / cameraDistance
     readonly property real perspective: 2 * depthRatio / (1 - depthRatio)
     readonly property real projectedHeight: 720 * tiltSine / (1 + depthRatio)
     readonly property real fitScale: Math.min(width / 1000, height / projectedHeight)
@@ -278,6 +281,7 @@ Item {
                         CardPile {
                             objectName: "cardPile-" + modelData.player + "-" + modelData.location
                             anchors.centerIn: parent
+                            anchors.alignWhenCentered: false
                             height: 113; width: height * 177 / 254
                             horizontal: modelData.location===32
                             fieldCenterX: modelData.x + 64; fieldCenterY: modelData.y + 64

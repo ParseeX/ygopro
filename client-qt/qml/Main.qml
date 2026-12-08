@@ -29,9 +29,10 @@ ApplicationWindow {
     readonly property real informationHeight: 184 + Math.min(24, Math.max(0, (height - 760) * 0.04))
     // 五列卡图共用尺寸；高度上限为左侧八行卡片和操作区预留空间。
     readonly property real sideCardHeight: Math.max(36, Math.min(
-        (Math.max(210, width * 260 / 1440) - 29) / 5 * 254 / 177,
+        (Math.max(210, width * 276 / 1440) - 29) / 5 * 254 / 177,
         (duelBody.height - 306) / 8))
-    readonly property real sidePanelWidth: 5 * (Math.ceil(sideCardHeight * 177 / 254) + 3) + 14
+    readonly property real sidePanelWidth: Math.max(Math.max(210, width * 276 / 1440),
+        5 * (Math.ceil(sideCardHeight * 177 / 254) + 3) + 14)
 
     component SideZone: ZonePanel {
         Layout.fillWidth: true
@@ -208,10 +209,15 @@ ApplicationWindow {
                     Layout.preferredWidth: 700
                     Layout.fillHeight: true
                     // 同一物理尺寸；立起的对手手牌按其落脚边缘的深度投影，不能用怪兽区深度。
-                    readonly property real ownHandSize: 116
+                    readonly property real ownHandSize: 116 * duelField.depthScale(710)
                     readonly property real opponentHandSize: 116 * duelField.depthScale(10)
                     readonly property real sceneHeight: duelField.projectedHeight + ownHandSize + opponentHandSize - 45
-                    readonly property real sceneScale: Math.min((width - 12) / 1000, (height - 12) / sceneHeight)
+                    readonly property real handTopSpace: Math.max(24, Math.min(48, height * 0.055))
+                    // 固定原先 28°、深度系数 0.07 的缩放预算；改倾角或透视均不触发补偿放大。
+                    readonly property real scaleHeight: Math.max(sceneHeight,
+                        720 * Math.cos(28 * Math.PI / 180) / 1.07 + 116
+                        + 116 / (1 + 2 * 0.07 / 0.93 * (1 - 10 / 720)) - 45)
+                    readonly property real sceneScale: Math.min((width - 12) / 1000, (height - 12 - handTopSpace) / scaleHeight)
                     color: "#101a27"
                     radius: 8
                     border.color: "#2e4153"
@@ -231,6 +237,7 @@ ApplicationWindow {
                     Item {
                         width: parent.width - 12; height: duelStage.sceneHeight * duelStage.sceneScale
                         anchors.centerIn: parent
+                        anchors.verticalCenterOffset: duelStage.handTopSpace / 2
                         FieldRow {
                             id: opponentHand; objectName: "opponentHandRow"
                             width: parent.width; height: duelStage.opponentHandSize * duelStage.sceneScale; z: 2

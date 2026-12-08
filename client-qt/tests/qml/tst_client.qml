@@ -183,8 +183,8 @@ Item {
                 const a = card.mapToItem(ui.contentItem, 0, 0), b = card.mapToItem(ui.contentItem, card.width, 0)
                 const c = card.mapToItem(ui.contentItem, 0, card.height)
                 const ratio = Math.hypot(b.x-a.x,b.y-a.y) / Math.hypot(c.x-a.x,c.y-a.y)
-                // 用户选定 cos=0.8；原卡面约 0.697 的宽高比经投影后接近 0.87，并受深度略微修正。
-                verify(ratio > 0.78 && ratio < 0.95, "36.87° 下的卡面比例应符合透视：" + ratio)
+                // 30° 下卡面保持近似 0.8 的投影宽高比，并随场上深度变化。
+                verify(ratio > 0.68 && ratio < 0.95, "30° 下的卡面比例应符合透视：" + ratio)
             }
         }
         function test_handOverlapKeepsCardSize() {
@@ -300,7 +300,8 @@ Item {
                 for(let i=0;i<4;++i) {
                     const xy=[[0,0],[top.width,0],[top.width,top.height],[0,top.height]][i]
                     const actual=top.mapToItem(board,xy[0],xy[1])
-                    verify(Math.hypot(actual.x-pose.corners[i].x,actual.y-pose.corners[i].y)<0.5,"卡堆全部四角须与动画落点吻合")
+                    verify(Math.hypot(actual.x-pose.corners[i].x,actual.y-pose.corners[i].y)<0.5,
+                        "卡堆全部四角须与动画落点吻合："+player+"/"+location+"/"+i+" delta="+(actual.x-pose.corners[i].x)+","+(actual.y-pose.corners[i].y))
                 }
             }
             if(captureDirectory) grabImage(board.field).save(captureDirectory+"/pile-perspective.png")
@@ -944,7 +945,7 @@ Item {
             const bl = plane.mapToItem(ui.contentItem, 0, plane.height)
             const br = plane.mapToItem(ui.contentItem, plane.width, plane.height)
             const farNearRatio = (tr.x - tl.x) / (br.x - bl.x)
-            verify(farNearRatio > 0.85 && farNearRatio < 0.89, "保留适中的场地纵深")
+            verify(farNearRatio > 0.69 && farNearRatio < 0.70, "30° 与原版相机距离对应的远近宽度比约为 0.696")
             verify(tl.y < bl.y && tl.x > bl.x && tr.x < br.x)
             // 必须能点击投影后的卡面，不能只画出倾斜效果。
             mouseClick(item("card-33"))
@@ -1050,7 +1051,8 @@ Item {
                 const pose=field.pointFor({player:player,location:4,sequence:2,position:1},ui.contentItem)
                 const a=pose.corners[0], b=pose.corners[1]
                 const ratio=row.heightFor(16)*177/254/Math.hypot(b.x-a.x,b.y-a.y)
-                if(player===0) verify(ratio>=0.98 && ratio<=1.12,"我方手牌与场上卡片保持尺寸关系："+ratio)
+                // 原版风格的近大远小：手牌位于近端，比怪兽区同尺寸卡片的投影宽约 17%。
+                if(player===0) verify(ratio>=1.15 && ratio<=1.19,"30° 下我方手牌与怪兽区的深度比例："+ratio)
             }
             const chat=item("chatPanel"), cp=chat.mapToItem(ui.contentItem,0,0)
             compare(chat.width,rightBottom.width)
@@ -1069,6 +1071,7 @@ Item {
             const handLeft=handCard.mapToItem(ui.contentItem,0,0)
             const handRight=handCard.mapToItem(ui.contentItem,handCard.width,0)
             const handInStage=handCard.mapToItem(stage,handCard.width,handCard.height)
+            verify(handInStage.y>=24,"对手手牌上方至少留 24 像素："+handInStage.y)
             verify(handInStage.x>=hudPoint.x+hud.width,"对手手牌不能被状态面板遮挡")
             const cardWidth=116*177/254
             const edgeLeft=plane.mapToItem(ui.contentItem,500-cardWidth/2,10)
@@ -1077,7 +1080,10 @@ Item {
             verify(Math.abs(widthRatio-1)<0.001,"手牌下边宽度必须使用场地边缘的透视比例："+widthRatio)
             const farCard=field.pointFor({player:1,location:8,sequence:2,position:1},ui.contentItem)
             const farTopWidth=Math.abs(farCard.corners[3].x-farCard.corners[2].x)
-            verify(Math.abs(Math.abs(handRight.x-handLeft.x)/farTopWidth-1)<0.01,"手牌下边应与远端场上卡片上边宽度近似一致")
+            // 手牌落脚点在 y=10，远端场上卡片上边在 y=46；更强透视下需计入这段深度差。
+            const expectedFarRatio=field.depthScale(10)/field.depthScale(46)
+            verify(Math.abs(Math.abs(handRight.x-handLeft.x)/farTopWidth-expectedFarRatio)<0.001,
+                "手牌与远端场上卡片应保持同一物理尺寸及相应深度差")
             const handBottom=opponent.mapToItem(ui.contentItem,0,opponent.height)
             const fieldEdge=plane.mapToItem(ui.contentItem,500,10)
             const overlap=handBottom.y-fieldEdge.y
