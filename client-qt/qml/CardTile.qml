@@ -50,7 +50,7 @@ AbstractButton {
     }
     contentItem: Item {
         clip: true
-        opacity: tile.setOnField && !tile.concealed ? 0.6 : 1
+        opacity: tile.setOnField && !tile.concealed ? 0.32 : 1
         Rectangle {
             visible: !tile.emptySlot && !tile.concealed && !tile.artworkReady
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 4 }
@@ -108,11 +108,5 @@ AbstractButton {
         width: 20; height: 20; radius: 10
         color: "#71dfc7"
         Text { anchors.centerIn: parent; text: "✓"; color: "#122720"; font.pixelSize: 13 }
-    }
-    Rectangle {
-        visible: tile.setOnField && !tile.concealed
-        anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 3 }
-        width: 34; height: 15; radius: 3; color: "#c01a2533"
-        Text { anchors.centerIn: parent; text: "盖放"; color: "#e2ebf4"; font.pixelSize: 9 }
     }
 }

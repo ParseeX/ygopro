@@ -15,7 +15,7 @@ Item {
     readonly property bool chainChoosing: chainRequest && (!declineOption || acceptedChainSerial === request.serial)
     readonly property bool actionRequest: commandRequest || chainChoosing
     readonly property var chainOptions: chainRequest ? options.filter(o => !o.decline) : []
-    readonly property bool cardRequest: [15, 20, 25, 26].indexOf(request.message) >= 0
+    readonly property bool cardRequest: [15, 20, 23, 25, 26].indexOf(request.message) >= 0
     readonly property bool placeRequest: (request.message === 18 || request.message === 24)
         && options.every(o => (o.location === 4 && o.sequence < 7) || (o.location === 8 && o.sequence < 6))
         // 共享额外区的双方索引同时出现时，保留列表以免一个格子吞掉另一种选择。
@@ -26,6 +26,7 @@ Item {
     readonly property var phaseOptions: commandRequest ? options.filter(o => o.phase !== undefined) : []
     readonly property var utilityOptions: commandRequest ? options.filter(o => !o.location && o.phase === undefined) : []
     readonly property bool canConfirm: (cardRequest || placeRequest) && request.message !== 26 && selected.length >= request.min && selected.length <= request.max
+        && (request.message !== 23 || session.sumSelectionValid(request.serial, selected))
     property var selected: []
     property var menuOptions: []
     property int menuSerial: -1
@@ -41,7 +42,8 @@ Item {
     function optionsFor(instance) { return options.filter(o => o.instance === instance && instance > 0) }
     function selectable(instance) { return (actionRequest || cardRequest) && optionsFor(instance).length > 0 }
     function chosen(instance) {
-        return cardRequest && optionsFor(instance).some(o => selected.indexOf(o.index) >= 0 || o.alreadySelected)
+        return cardRequest && (optionsFor(instance).some(o => selected.indexOf(o.index) >= 0 || o.alreadySelected)
+            || (request.requiredCards || []).some(o => o.instance === instance && instance > 0))
     }
     function placeOption(relativePlayer, location, sequence) {
         if(!placeRequest) return -1
@@ -60,7 +62,7 @@ Item {
         if(at >= 0) next.splice(at, 1)
         else if(next.length < request.max) next.push(index)
         selected = next
-        if(next.length === request.max && request.message !== 20) confirm()
+        if(next.length === request.max && request.message !== 20 && request.message !== 23) confirm()
     }
     function confirm() { if(canConfirm) session.answer(request.serial, selected) }
     function activatePlace(relativePlayer, location, sequence) {
@@ -216,6 +218,12 @@ Item {
         ColumnLayout {
             anchors.fill: parent
             Label { text: interaction.actionRequest ? "点击卡片执行对应操作" : "已选 " + interaction.selected.length + " / " + (interaction.request.max || 0); color: "#8ee4cd" }
+            Label {
+                Layout.fillWidth: true; wrapMode: Text.Wrap
+                visible: (interaction.request.requiredCards || []).length > 0
+                text: "必选：" + (interaction.request.requiredCards || []).map(c => c.label).join("、")
+                color: "#b7c8d9"
+            }
             GridView {
                 id: galleryGrid
                 Layout.fillWidth: true; Layout.fillHeight: true

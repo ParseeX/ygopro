@@ -20,7 +20,7 @@ AnimatedDialog {
         spacing: 10
         Label {
             Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#b7c8d9"; font.pixelSize: 12
-            text: "联机测试版：请先使用测试房间。换备、合计数值、指示物和卡名宣言仍未接入。"
+            text: "联机测试版：换备、指示物和卡名宣言仍未接入。"
         }
         GridLayout {
             columns: 2; Layout.fillWidth: true
@@ -34,7 +34,7 @@ AnimatedDialog {
             Label { text: "房间／入房参数" }
             TextField { id: password; Layout.fillWidth: true; echoMode: TextInput.Normal; maximumLength: 19 }
             Label { text: "连接方式" }
-            CheckBox { id: spectate; text: "以观战方式加入"; checked: true }
+            CheckBox { id: spectate; objectName: "spectateCheckBox"; text: "以观战方式加入"; checked: false }
         }
         RowLayout {
             Button { text: "连接"; enabled: !dialog.session.active; onClicked: { dialog.session.join(address.text, Number(port.text), nickname.text, password.text, spectate.checked); password.clear() } }
@@ -60,7 +60,11 @@ AnimatedDialog {
         ScrollView {
             Layout.fillWidth: true; Layout.fillHeight: true
             clip: true
-            TextArea { text: dialog.session.messages.join("\n"); readOnly: true; wrapMode: TextEdit.Wrap; color: "#b7c8d9"; font.pixelSize: 12; background: null }
+            TextArea {
+                text: dialog.session.messages.join("\n"); readOnly: true
+                activeFocusOnPress: false; cursorVisible: false; cursorDelegate: Item {}
+                wrapMode: TextEdit.Wrap; color: "#b7c8d9"; font.pixelSize: 12; background: null
+            }
         }
         Button { text: "返回场地"; onClicked: dialog.close() }
     }

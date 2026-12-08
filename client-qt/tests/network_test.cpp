@@ -21,6 +21,77 @@ QByteArray room(int type) {return wire::packet(0x12,QByteArray(20,'\0'))+wire::p
 class NetworkTest:public QObject {
     Q_OBJECT
 private slots:
+    void sumSelectionVariants() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        QSignalSpy sent(&s,&DuelSession::packetSent);
+        peer->write(room(0));QTRY_VERIFY(s.joined());
+        for(const auto& packet:sent) QVERIFY(packet[0].toInt()!=0x21); // 默认加入决斗席位。
+        struct Case {int mode,target,min,max;QList<quint32> values;QVariantList choices;bool valid;};
+        const Case cases[]={
+            {0,8,2,2,{3,quint32(5<<16)|4},{0,1},true},
+            {0,8,2,2,{3,4},{0,1},false},
+            {0,8,2,2,{8,1},{0},false},
+            {0,8,1,2,{4,4},{0,0},false},
+            {0,100000,1,1,{0x800186a0u},{0},true},
+            {1,8,0,0,{5,4},{0,1},true},
+            {1,8,0,0,{5,4,4},{0,1,2},false},
+            {1,8,0,0,{3,quint32(5<<16)|4},{0,1},true}
+        };
+        for(const auto& c:cases) {
+            QByteArray b;for(int v:{23,c.mode,1})wire::u8(b,v);wire::u32(b,c.target);
+            for(int v:{c.min,c.max,0,int(c.values.size())})wire::u8(b,v);
+            for(int i=0;i<c.values.size();++i) {wire::u32(b,89631139);for(int v:{1,4,i})wire::u8(b,v);wire::u32(b,c.values[i]);}
+            const int oldSerial=s.request()["serial"].toInt();peer->write(wire::packet(1,b));
+            QTRY_VERIFY(!s.active() || (!s.request().isEmpty() && s.request()["serial"].toInt()!=oldSerial));
+            QVERIFY2(s.active(),qPrintable(s.error()));sent.clear();
+            QCOMPARE(s.sumSelectionValid(s.request()["serial"].toInt(),c.choices),c.valid);
+            QCOMPARE(s.answer(s.request()["serial"].toInt(),c.choices),c.valid);
+            QCOMPARE(sent.size(),c.valid?1:0);
+            if(c.valid) {
+                QByteArray expected(1,char(c.choices.size()));for(const auto& choice:c.choices)expected.append(char(choice.toInt()));
+                QCOMPARE(sent.last()[1].toByteArray(),expected);
+            }
+        }
+    }
+    void chatIsSeparateFromConnectionLog() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        auto name=wire::utf16("Alice",20);wire::u8(name,1);
+        QByteArray chat;wire::u16(chat,1);chat+=wire::utf16(QStringLiteral("你好 <b>测试</b>"),32);
+        peer->write(room(0)+wire::packet(0x20,name)+wire::packet(0x19,chat));
+        QTRY_COMPARE(s.chatMessages().size(),1);
+        QCOMPARE(s.chatMessages().first(),QStringLiteral("Alice：你好 <b>测试</b>"));
+        QVERIFY(s.messages().isEmpty());
+        s.leave();QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QVERIFY(s.chatMessages().isEmpty());
+    }
+    void sumSelectionKeepsConnectionAlive() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester","",false));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(0));QTRY_VERIFY(s.joined());
+        // 消息 23 的模式字节在玩家字节之前。必选调整 3，加可选素材 4/5，合计 8。
+        QByteArray b=QByteArray::fromHex("170000");wire::u32(b,8);
+        b+=QByteArray::fromHex("010101");
+        wire::u32(b,89631139);b+=QByteArray::fromHex("000400");wire::u32(b,3);
+        wire::u8(b,2);
+        for(int i=0;i<2;++i) {wire::u32(b,46986414);wire::u8(b,0);wire::u8(b,4);wire::u8(b,i+1);wire::u32(b,i+4);}
+        peer->write(wire::packet(1,b));
+        QTRY_VERIFY(!s.request().isEmpty() || !s.active());
+        QVERIFY2(s.active(),qPrintable(s.error()));
+        QCOMPARE(s.request()["message"].toInt(),23);
+        QSignalSpy sent(&s,&DuelSession::packetSent);
+        QVERIFY(!s.answer(s.request()["serial"].toInt(),{0}));
+        QCOMPARE(sent.size(),0);
+        QVERIFY(s.answer(s.request()["serial"].toInt(),{1}));
+        QCOMPARE(sent.last()[1].toByteArray(),QByteArray::fromHex("020001"));
+        peer->write(wire::packet(1,QByteArray::fromHex("290400")));
+        QTRY_COMPARE(s.state().phase,4);
+        QVERIFY(s.active());
+    }
     void visualEventsKeepHiddenDrawsPrivate() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester","",false));

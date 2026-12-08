@@ -14,20 +14,19 @@ Item {
         let x, y
         if(l === 4) {
             x = s >= 5 ? 308 + (p === 0 ? s - 5 : 6 - s) * 256 : 180 + (p === 0 ? s : 4 - s) * 128
-            y = s >= 5 ? 328 : p === 0 ? 472 : 184
-        } else if(l === 8 && s < 5) { x = 180 + (p === 0 ? s : 4 - s) * 128; y = p === 0 ? 616 : 40 }
-        else if(l === 8 && s === 5) { x = p === 0 ? 38 : 858; y = p === 0 ? 472 : 184 }
-        else if(l === 1) { x = p === 0 ? 858 : 38; y = p === 0 ? 616 : 40 }
-        else if(l === 64) { x = p === 0 ? 38 : 858; y = p === 0 ? 616 : 40 }
-        else if(l === 16) { x = p === 0 ? 858 : 38; y = p === 0 ? 472 : 184 }
-        else if(l === 32) { x = p === 0 ? 858 : 38; y = 328 }
+            y = s >= 5 ? 296 : p === 0 ? 424 : 168
+        } else if(l === 8 && s < 5) { x = 180 + (p === 0 ? s : 4 - s) * 128; y = p === 0 ? 552 : 40 }
+        else if(l === 8 && s === 5) { x = p === 0 ? 52 : 820; y = p === 0 ? 424 : 168 }
+        else if(l === 1) { x = p === 0 ? 820 : 52; y = p === 0 ? 552 : 40 }
+        else if(l === 64) { x = p === 0 ? 52 : 820; y = p === 0 ? 552 : 40 }
+        else if(l === 16) { x = p === 0 ? 820 : 52; y = p === 0 ? 424 : 168 }
+        else if(l === 32) { x = p === 0 ? 820 : 52; y = 296 }
         else return null
-        const isSlot = l === 4 || (l === 8 && s < 5)
         const isPile = [1,16,32,64].indexOf(l) >= 0
         const key = (p === 0 ? "own" : "opponent") + ({1:"Deck",16:"Grave",32:"Banished",64:"Extra"})[l]
         const depth = isPile ? Geometry.stackDepth((scene[key] || []).length) : 0
         const h = isPile ? 113 : 116, w = h * 177 / 254
-        const cx = x + (isSlot ? 64 : 52) + depth * 0.18, cy = y + 64 - depth
+        const cx = x + 64 + depth * 0.18, cy = y + 64 - depth
         const angle = (p === 1 ? 180 : 0) - (l === 4 && (location.position & 12) ? 90 : 0)
         const flat = Geometry.rectangle(cx-w/2,cy-h/2,w,h,angle)
         return Geometry.pose(flat.corners.map(point => plane.mapToItem(target,point.x,point.y)),angle)
@@ -35,12 +34,13 @@ Item {
     function phaseLabel(value) { return ({1:"DP",2:"SP",4:"M1",8:"BP",16:"BP",32:"BP",64:"BP",128:"BP",256:"M2",512:"EP"})[value] || "" }
     signal cardActivated(int instance, var anchor)
     function placeIndex(p, l, s) { return interaction ? interaction.placeOption(p, l, s) : -1 }
-    // 相对正面仅倾斜 18°，减轻卡面的纵向压缩；保留轻微近大远小。
-    readonly property real tiltSine: Math.cos(18 * Math.PI / 180)
-    readonly property real depthRatio: 0.04
+    // 中等倾斜，保留卡桌纵深，同时避免卡面过度压扁。
+    readonly property real tiltSine: Math.cos(28 * Math.PI / 180)
+    readonly property real depthRatio: 0.07
     readonly property real perspective: 2 * depthRatio / (1 - depthRatio)
-    readonly property real projectedHeight: 760 * tiltSine / (1 + depthRatio)
+    readonly property real projectedHeight: 720 * tiltSine / (1 + depthRatio)
     readonly property real fitScale: Math.min(width / 1000, height / projectedHeight)
+    function depthScale(y) { return 1 / (1 + perspective * (1 - y / 720)) }
 
     Item {
         width: 1000 * field.fitScale
@@ -53,24 +53,24 @@ Item {
             Item {
                 id: plane
                 objectName: "duelPlane"
-                width: 1000; height: 760
+                width: 1000; height: 720
                 transform: Matrix4x4 {
-                    matrix: Qt.matrix4x4(1, -500 * field.perspective / 760, 0, 500 * field.perspective,
-                                         0, field.projectedHeight / 760, 0, 0,
+                    matrix: Qt.matrix4x4(1, -500 * field.perspective / 720, 0, 500 * field.perspective,
+                                         0, field.projectedHeight / 720, 0, 0,
                                          0, 0, 1, 0,
-                                         0, -field.perspective / 760, 0, 1 + field.perspective)
+                                         0, -field.perspective / 720, 0, 1 + field.perspective)
                 }
                 Rectangle {
-                    x: 7; y: 10; width: 986; height: 740
+                    x: 7; y: 10; width: 986; height: 700
                     radius: 10; color: "#81101c2a"; border.color: "#456078"; border.width: 2
                 }
                 Repeater {
                     model: [
                         {cards: field.scene.opponentSpells || [], y: 40, opponent: true, location: 8},
-                        {cards: field.scene.opponentMonsters || [], y: 184, opponent: true, location: 4},
-                        {cards: field.scene.extraMonsters || [], y: 328, extra: true, location: 4},
-                        {cards: field.scene.ownMonsters || [], y: 472, location: 4},
-                        {cards: field.scene.ownSpells || [], y: 616, location: 8}
+                        {cards: field.scene.opponentMonsters || [], y: 168, opponent: true, location: 4},
+                        {cards: field.scene.extraMonsters || [], y: 296, extra: true, location: 4},
+                        {cards: field.scene.ownMonsters || [], y: 424, location: 4},
+                        {cards: field.scene.ownSpells || [], y: 552, location: 8}
                     ]
                     delegate: Item {
                         id: zoneRow
@@ -126,7 +126,7 @@ Item {
                         required property var modelData
                         required property int index
                         objectName: "phaseAction-" + modelData.index
-                        x: index === 0 ? 448 : 716; y: 369; width: 100; height: 43
+                        x: index === 0 ? 448 : 716; y: 337; width: 100; height: 43
                         text: field.phaseLabel(modelData.phase); font.pixelSize: 22
                         ToolTip.visible: hovered; ToolTip.text: modelData.label
                         onClicked: field.interaction.send(modelData.index, field.interaction.request.serial)
@@ -134,19 +134,19 @@ Item {
                 }
                 Repeater {
                     model: [
-                        {x: 38, y: 40, name: "卡组", back: true, player: 1, location: 1, count: (field.scene.opponentDeck || []).length},
-                        {x: 858, y: 40, name: "额外", back: true, player: 1, location: 64, count: (field.scene.opponentExtra || []).length},
-                        {x: 38, y: 616, name: "额外", back: true, player: 0, location: 64, count: (field.scene.ownExtra || []).length},
-                        {x: 858, y: 616, name: "卡组", back: true, player: 0, location: 1, count: (field.scene.ownDeck || []).length},
-                        {x: 38, y: 184, name: "墓地", player: 1, location: 16, cards: field.scene.opponentGrave || []},
-                        {x: 38, y: 328, name: "除外", player: 1, location: 32, cards: field.scene.opponentBanished || []},
-                        {x: 858, y: 328, name: "除外", player: 0, location: 32, cards: field.scene.ownBanished || []},
-                        {x: 858, y: 472, name: "墓地", player: 0, location: 16, cards: field.scene.ownGrave || []}
+                        {x: 52, y: 40, name: "卡组", back: true, player: 1, location: 1, count: (field.scene.opponentDeck || []).length},
+                        {x: 820, y: 40, name: "额外", back: true, player: 1, location: 64, count: (field.scene.opponentExtra || []).length},
+                        {x: 52, y: 552, name: "额外", back: true, player: 0, location: 64, count: (field.scene.ownExtra || []).length},
+                        {x: 820, y: 552, name: "卡组", back: true, player: 0, location: 1, count: (field.scene.ownDeck || []).length},
+                        {x: 52, y: 168, name: "墓地", player: 1, location: 16, cards: field.scene.opponentGrave || []},
+                        {x: 52, y: 296, name: "除外", player: 1, location: 32, cards: field.scene.opponentBanished || []},
+                        {x: 820, y: 296, name: "除外", player: 0, location: 32, cards: field.scene.ownBanished || []},
+                        {x: 820, y: 424, name: "墓地", player: 0, location: 16, cards: field.scene.ownGrave || []}
                     ]
                     delegate: Rectangle {
                         required property var modelData
                         x: modelData.x; y: modelData.y
-                        width: 104; height: 128
+                        width: 128; height: 128
                         objectName: "pile-" + modelData.player + "-" + modelData.location
                         readonly property var topCard: modelData.cards && modelData.cards.length ? modelData.cards[modelData.cards.length - 1] : ({empty: true})
                         readonly property bool actionable: !!field.interaction && field.interaction.zoneSelectable(modelData.player, modelData.location)
@@ -176,12 +176,12 @@ Item {
                 }
                 Repeater {
                     model: [
-                        {x: 38, y: 472, cards: field.scene.ownSpecialSpells || [], opponent: false},
-                        {x: 858, y: 184, cards: field.scene.opponentSpecialSpells || [], opponent: true}
+                        {x: 52, y: 424, cards: field.scene.ownSpecialSpells || [], opponent: false},
+                        {x: 820, y: 168, cards: field.scene.opponentSpecialSpells || [], opponent: true}
                     ]
                     delegate: Rectangle {
                         required property var modelData
-                        x: modelData.x; y: modelData.y; width: 104; height: 128
+                        x: modelData.x; y: modelData.y; width: 128; height: 128
                         readonly property int player: modelData.opponent ? 1 : 0
                         readonly property int pick: field.placeIndex(player, 8, 5)
                         objectName: "fieldSlot-" + player + "-8-5"

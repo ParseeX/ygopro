@@ -19,6 +19,7 @@ class DuelSession : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QVariantList players READ players NOTIFY changed)
     Q_PROPERTY(QStringList messages READ messages NOTIFY changed)
+    Q_PROPERTY(QStringList chatMessages READ chatMessages NOTIFY changed)
     Q_PROPERTY(QVariantMap info READ info NOTIFY changed)
     Q_PROPERTY(QVariantMap request READ request NOTIFY requestChanged)
     Q_PROPERTY(int chainMode READ chainMode WRITE setChainMode NOTIFY changed)
@@ -26,13 +27,14 @@ class DuelSession : public QObject {
 public:
     explicit DuelSession(QObject* parent=nullptr);
     ~DuelSession() override;
-    Q_INVOKABLE bool join(const QString& address, int port, const QString& name, const QString& password, bool spectate=true, int version=0x1362);
+    Q_INVOKABLE bool join(const QString& address, int port, const QString& name, const QString& password, bool spectate=false, int version=0x1362);
     Q_INVOKABLE void leave();
     Q_INVOKABLE void setReady(bool value);
     Q_INVOKABLE void startDuel();
     Q_INVOKABLE void setObserver(bool value);
     Q_INVOKABLE bool submitDeck(const QUrl& file);
     Q_INVOKABLE bool answer(int serial, const QVariantList& choices);
+    Q_INVOKABLE bool sumSelectionValid(int serial, const QVariantList& choices) const;
     Q_INVOKABLE void cancelRequest(int serial);
     int chainMode() const { return chainMode_; }
     void setChainMode(int mode);
@@ -47,6 +49,7 @@ public:
     QString error() const { return error_; }
     QVariantList players() const;
     QStringList messages() const { return messages_; }
+    QStringList chatMessages() const { return chatMessages_; }
     QVariantMap info() const;
     QVariantMap request() const { return request_; }
     const DuelState& state() const { return state_; }
@@ -84,6 +87,7 @@ private:
     bool active_=false,joined_=false,inDuel_=false,host_=false,ready_=false,wantObserver_=true,deckSent_=false;
     DuelState state_;
     QStringList messages_;
+    QStringList chatMessages_;
     QVariantMap request_;
     QVector<QByteArray> responses_;
     int serial_=0, responseOpcode_=1, requestMessage_=0;

@@ -15,8 +15,8 @@ Rectangle {
     border.color: "#263747"
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 8
-        spacing: 6
+        anchors.margins: 12
+        spacing: 10
         RowLayout {
             Layout.fillWidth: true
             Label { text: panel.title; font.pixelSize: 14; font.weight: Font.DemiBold; color: "#e5ecf4" }

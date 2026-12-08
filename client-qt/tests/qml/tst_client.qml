@@ -13,6 +13,7 @@ Item {
     Component { id: zoneComponent; App.ZonePanel { width: 290; height: 350 } }
     Component { id: animationComponent; App.DuelAnimations { width: 900; height: 600 } }
     Component { id: pileComponent; App.CardPile { width: 80; height: 80*254/177; back: true } }
+    Component { id: handComponent; App.FieldRow { width: 460; height: 130 } }
     Component {
         id: boardFixture
         Item {
@@ -72,8 +73,30 @@ Item {
                 const a = card.mapToItem(ui.contentItem, 0, 0), b = card.mapToItem(ui.contentItem, card.width, 0)
                 const c = card.mapToItem(ui.contentItem, 0, card.height)
                 const ratio = Math.hypot(b.x-a.x,b.y-a.y) / Math.hypot(c.x-a.x,c.y-a.y)
-                verify(ratio > 0.65 && ratio < 0.81, "实际投影后的卡片不能被压成宽胖比例：" + ratio)
+                verify(ratio > 0.65 && ratio < 0.88, "实际投影后的卡片不能被压成宽胖比例：" + ratio)
             }
+        }
+        function test_handOverlapKeepsCardSize() {
+            const hand=createTemporaryObject(handComponent,ui.contentItem)
+            const cards=[]
+            for(let i=0;i<16;++i) cards.push({instance:900+i,kind:"hidden"})
+            hand.cards=cards
+            waitForRendering(ui.contentItem)
+            compare(hand.heightFor(16),130)
+            const first=findChild(hand,"card-900"), last=findChild(hand,"card-915")
+            compare(first.height,last.height)
+            verify(last.x+last.width<=hand.width+0.1)
+            verify(hand.stepFor(16)<first.width)
+        }
+        function test_setCardAndReadOnlyDetails() {
+            compare(item("card-53").contentItem.opacity,0.32)
+            const detail=item("cardEffectText")
+            mouseClick(item("card-53"))
+            mouseClick(detail,20,20)
+            verify(detail.readOnly)
+            verify(!detail.activeFocusOnPress)
+            verify(!detail.cursorVisible)
+            compare(item("spectateCheckBox").checked,false)
         }
         function test_landingCornersMatchActualCard() {
             const field = item("duelField"), card = item("card-42")
@@ -508,13 +531,22 @@ Item {
             const bl = plane.mapToItem(ui.contentItem, 0, plane.height)
             const br = plane.mapToItem(ui.contentItem, plane.width, plane.height)
             const farNearRatio = (tr.x - tl.x) / (br.x - bl.x)
-            verify(farNearRatio > 0.90 && farNearRatio < 0.95, "减弱倾斜但保留近大远小")
+            verify(farNearRatio > 0.85 && farNearRatio < 0.89, "保留适中的场地纵深")
             verify(tl.y < bl.y && tl.x > bl.x && tr.x < br.x)
             // 必须能点击投影后的卡面，不能只画出倾斜效果。
             mouseClick(item("card-33"))
             compare(client.detail.code, 46986414)
             mouseClick(item("card-53"))
             compare(client.detail.code, 10045474)
+        }
+        function test_fieldGridEdgesMeet() {
+            for(const pair of [["fieldSlot-1-8-0","fieldSlot-1-4-0"],
+                                ["fieldSlot-0-4-0","fieldSlot-0-8-0"],
+                                ["pile-1-1","pile-1-16"]]) {
+                const upper=item(pair[0]), lower=item(pair[1])
+                const bottom=upper.mapToItem(ui.contentItem,0,upper.height), top=lower.mapToItem(ui.contentItem,0,0)
+                verify(Math.hypot(top.x-bottom.x,top.y-bottom.y)<0.5,"上下格子的边线必须相接")
+            }
         }
         function test_layout(data) {
             ui.width = data.w
@@ -545,8 +577,18 @@ Item {
             verify(hp.x + hand.width < rt.x)
             verify(hand.width > 420)
             verify(leftTop.height > leftBottom.height && rightBottom.height > rightTop.height,"墓地应比除外区更高")
-            verify(info.height <= 190,"信息区应紧凑")
-            verify(item("opponentHandRow").height >= 88,"对方手牌需要放大")
+            compare(Math.round(info.height),Math.round(210*ui.informationScale))
+            if(data.h>1000) verify(info.height>300,"大窗口底部信息区也要放大")
+            const field=item("duelField")
+            for(let player=0;player<2;++player) {
+                const row=item(player===0?"ownHandRow":"opponentHandRow")
+                const pose=field.pointFor({player:player,location:4,sequence:2,position:1},ui.contentItem)
+                const a=pose.corners[0], b=pose.corners[1]
+                const ratio=row.heightFor(16)*177/254/Math.hypot(b.x-a.x,b.y-a.y)
+                verify(ratio>=0.98 && ratio<=1.12,"手牌与同侧场上卡片共用尺寸，仅按深度修正："+ratio)
+            }
+            const chat=item("chatPanel"), cp=chat.mapToItem(ui.contentItem,0,0)
+            verify(cp.y>=lb.y+leftBottom.height && cp.y+chat.height<ip.y,"聊天区位于左下角且不能溢出")
             verify(lb.y + leftBottom.height < ip.y)
             verify(rb.y + rightBottom.height < ip.y)
             for(const object of [leftTop, leftBottom, rightTop, rightBottom, info]) {
@@ -585,6 +627,29 @@ Item {
             const shuffle=item("utilityAction-2"), status=item("duelInformationPanel")
             const shufflePoint=shuffle.mapToItem(status,0,0)
             verify(shufflePoint.x>=0 && shufflePoint.y>=0 && shufflePoint.y+shuffle.height<=status.height,"整理手牌必须位于右下角信息框")
+            compare(item("chatMessages").count,1)
+            for(const name of ["pile-0-1","pile-0-64"]) {
+                mouseClick(item(name))
+                verify(!ui.activeFocusItem || ui.activeFocusItem.cursorVisible!==true,"点击卡组和额外不应出现输入光标")
+            }
+            testDriver.showSumSelection()
+            tryVerify(() => client.session.request.message===23)
+            const control=item("duelInteraction")
+            tryVerify(() => control.selected.length===0)
+            verify(control.handlesRequest)
+            verify(!control.canConfirm)
+            const mandatory=client.session.request.requiredCards[0].instance
+            verify(control.chosen(mandatory))
+            const candidates=client.session.request.options
+            mouseClick(item("card-"+candidates[0].instance))
+            compare(control.selected.length,1)
+            verify(!control.canConfirm)
+            mouseClick(item("card-"+candidates[1].instance))
+            compare(control.selected.length,2)
+            verify(control.canConfirm)
+            control.confirm()
+            tryVerify(() => client.session.request.serial===undefined)
+            verify(client.session.active)
             client.session.leave()
         }
     }

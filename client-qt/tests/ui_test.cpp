@@ -60,6 +60,8 @@ public slots:
             auto own=wire::utf16(QStringLiteral("我方测试玩家"),20);own.append(char(0));
             auto opponent=wire::utf16(QStringLiteral("对方测试玩家"),20);opponent.append(char(1));
             messages+=wire::packet(0x20,own)+wire::packet(0x20,opponent)+wire::packet(0x15,{});
+            QByteArray chat;wire::u16(chat,1);chat+=wire::utf16(QStringLiteral("你好，开始吧。"),32);
+            messages+=wire::packet(0x19,chat);
             QByteArray start=QByteArray::fromHex("040005");wire::u32(start,7500);wire::u32(start,6200);
             for(int v:{40,15,40,15})wire::u16(start,v);
             messages+=wire::packet(1,start);
@@ -87,6 +89,14 @@ public slots:
     void showIdleCommand() {
         QByteArray command(1,char(11));command.append(7,'\0');command.append(3,char(1));
         fixturePeer_->write(ygo::quick::wire::packet(1,command));
+    }
+    void showSumSelection() {
+        using namespace ygo::quick;
+        QByteArray b=QByteArray::fromHex("170000");wire::u32(b,11);b+=QByteArray::fromHex("010201");
+        wire::u32(b,89631139);b+=QByteArray::fromHex("000401");wire::u32(b,3);
+        wire::u8(b,2);
+        for(int i=0;i<2;++i) {wire::u32(b,89631139);for(int v:{0,2,i})wire::u8(b,v);wire::u32(b,4);}
+        fixturePeer_->write(wire::packet(1,b));
     }
 private:
     QTemporaryDir directory_;

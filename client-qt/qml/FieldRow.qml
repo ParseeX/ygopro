@@ -6,35 +6,43 @@ Item {
     property var cards: []
     property var selectedInstances: []
     property bool selectionActive: false
-    property real maximumCardHeight: 170
+    property real maximumCardHeight: Infinity
     property bool reverseCards: false
     property var interaction: null
     property var movingInstances: []
-    function heightFor(count) { return Math.min(maximumCardHeight,height,(width-Math.max(0,count-1)*8)/Math.max(1,count)*254/177) }
+    // 多张手牌通过重叠排列容纳，不再因张数增加而缩小卡面。
+    function heightFor(count) { return Math.min(maximumCardHeight,height,width*254/177) }
+    function stepFor(count) {
+        const w=heightFor(count)*177/254
+        return count>1 ? Math.min(w+8,Math.max(0,(width-w)/(count-1))) : 0
+    }
     function pointFor(sequence,target,count) {
         count = count || cards.length || 1
         const h=heightFor(count), w=h*177/254
-        const x=(width-count*w-(count-1)*8)/2+Math.min(sequence,count-1)*(w+8), y=(height-h)/2
+        const step=stepFor(count), x=(width-w-(count-1)*step)/2+Math.min(sequence,count-1)*step, y=(height-h)/2
         const pose=Geometry.rectangle(x,y,w,h,reverseCards?180:0)
         return Geometry.pose(pose.corners.map(p => row.mapToItem(target,p.x,p.y)),pose.rotation)
     }
     signal cardActivated(int instance,var anchor)
     implicitHeight: 100
-    Row {
-        anchors.centerIn: parent; spacing: 8
+    Item {
+        anchors.fill: parent
         Repeater {
             model: row.cards
             delegate: CardTile {
                 id: handCard
                 required property var modelData
+                required property int index
                 height: row.heightFor(row.cards.length); width: height*177/254
+                x: (row.width-width-(row.cards.length-1)*row.stepFor(row.cards.length))/2+index*row.stepFor(row.cards.length)
+                y: (row.height-height)/2
                 rotation: row.reverseCards ? 180 : 0
                 compact: true; cardData: modelData
                 opacity: row.movingInstances.indexOf(modelData.instance)>=0 ? 0 : 1
                 chosen: row.selectedInstances.indexOf(modelData.instance)>=0 || (!!row.interaction && row.interaction.chosen(modelData.instance))
                 selectable: row.selectionActive || (!!row.interaction && row.interaction.selectable(modelData.instance))
                 transform: Translate { y: handCard.hovered ? -7 : 0; Behavior on y { NumberAnimation { duration: 90 } } }
-                z: hovered ? 2 : 1
+                z: hovered ? row.cards.length+1 : index
                 onClicked: row.cardActivated(modelData.instance,this)
             }
         }

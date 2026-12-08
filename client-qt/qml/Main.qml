@@ -24,13 +24,14 @@ ApplicationWindow {
     palette.highlightedText: "#10251f"
     readonly property var scene: client.scene
     readonly property var session: client.session
+    readonly property real informationScale: Math.max(1, Math.min(1.7, width / 1100, height / 760))
 
-    readonly property real sidePanelWidth: Math.max(230, (width - 28 - Math.max(470, duelField.height * 1000 / duelField.projectedHeight + 12)) / 2)
+    readonly property real sidePanelWidth: Math.max(230, (width - 44 - Math.max(470, (duelStage.height - 12) * 1000 / duelStage.sceneHeight + 12)) / 2)
 
     component ActionButton: Button {
         id: action
         property bool primary: false
-        implicitHeight: 28
+        implicitHeight: 32
         leftPadding: 14
         rightPadding: 14
         hoverEnabled: true
@@ -53,11 +54,11 @@ ApplicationWindow {
     anchors.fill: parent
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 8
-        spacing: 6
+        anchors.margins: 12
+        spacing: 10
         RowLayout {
             Layout.fillWidth: true
-            spacing: 6
+            spacing: 10
             Label { text: "YGOPro"; font.pixelSize: 20; font.weight: Font.DemiBold; color: "#edf5fc" }
             Item { Layout.fillWidth: true }
             Label { text: "●  " + window.session.status; color: "#9aafc5"; font.pixelSize: 12 }
@@ -82,13 +83,13 @@ ApplicationWindow {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 6
+            spacing: 10
             ColumnLayout {
                 Layout.preferredWidth: window.sidePanelWidth
                 Layout.minimumWidth: Layout.preferredWidth
                 Layout.maximumWidth: Layout.preferredWidth
                 Layout.fillHeight: true
-                spacing: 6
+                spacing: 10
                 ZonePanel {
                     objectName: "opponentGravePanel"
                     Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 1.25
@@ -107,11 +108,41 @@ ApplicationWindow {
                     interaction: duelInteraction
                     onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
                 }
+                Rectangle {
+                    objectName: "chatPanel"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Math.max(112, Math.min(156, window.height * 0.16))
+                    color: "#121c29"; radius: 8; border.color: "#263747"
+                    ColumnLayout {
+                        anchors.fill: parent; anchors.margins: 12; spacing: 8
+                        Label { text: "聊天"; font.pixelSize: 14; font.weight: Font.DemiBold; color: "#e5ecf4" }
+                        ListView {
+                            id: chatMessages; objectName: "chatMessages"
+                            Layout.fillWidth: true; Layout.fillHeight: true
+                            clip: true; spacing: 6
+                            model: window.session.chatMessages
+                            ScrollBar.vertical: ScrollBar {}
+                            onCountChanged: Qt.callLater(positionViewAtEnd)
+                            delegate: Text {
+                                required property string modelData
+                                width: ListView.view.width
+                                text: modelData; textFormat: Text.PlainText
+                                wrapMode: Text.Wrap; color: "#c4d1df"; font.pixelSize: 12
+                            }
+                        }
+                    }
+                }
             }
             Rectangle {
+                id: duelStage
                 Layout.fillWidth: true
                 Layout.preferredWidth: 700
                 Layout.fillHeight: true
+                // 与场上卡片共用 116 的物理高度，对方按远端的透视深度缩放。
+                readonly property real ownHandSize: 116
+                readonly property real opponentHandSize: 116 * duelField.depthScale(232)
+                readonly property real sceneHeight: duelField.projectedHeight + ownHandSize + opponentHandSize - 70
+                readonly property real sceneScale: Math.min((width - 12) / 1000, (height - 12) / sceneHeight)
                 color: "#101a27"
                 radius: 8
                 border.color: "#2e4153"
@@ -122,13 +153,12 @@ ApplicationWindow {
                     fillMode: Image.PreserveAspectCrop
                     opacity: 0.3
                 }
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 6
-                    spacing: 3
+                Item {
+                    width: parent.width - 12; height: duelStage.sceneHeight * duelStage.sceneScale
+                    anchors.centerIn: parent
                     FieldRow {
                         id: opponentHand; objectName: "opponentHandRow"
-                        Layout.fillWidth: true; Layout.preferredHeight: Math.min(110, Math.max(88, window.height * 0.11))
+                        width: parent.width; height: duelStage.opponentHandSize * duelStage.sceneScale; z: 2
                         cards: window.scene.opponentHand || []
                         reverseCards: true
                         movingInstances: duelAnimations.movingInstances
@@ -138,8 +168,8 @@ ApplicationWindow {
                     DuelField {
                         id: duelField
                         objectName: "duelField"
-                        Layout.fillWidth: true; Layout.fillHeight: true
-                        Layout.minimumHeight: 180
+                        width: parent.width; height: projectedHeight * duelStage.sceneScale
+                        y: opponentHand.height - 35 * duelStage.sceneScale
                         scene: window.scene
                         interaction: duelInteraction
                         phase: window.session.info.phase || 0
@@ -150,7 +180,8 @@ ApplicationWindow {
                     FieldRow {
                         id: ownHand
                         objectName: "ownHandRow"
-                        Layout.fillWidth: true; Layout.preferredHeight: Math.min(132, window.height * 0.14)
+                        width: parent.width; height: duelStage.ownHandSize * duelStage.sceneScale; z: 2
+                        y: duelField.y + duelField.height - 35 * duelStage.sceneScale
                         cards: window.scene.ownHand || []
                         selectedInstances: client.selectedInstances
                         selectionActive: client.selecting
@@ -166,7 +197,7 @@ ApplicationWindow {
                 Layout.minimumWidth: Layout.preferredWidth
                 Layout.maximumWidth: Layout.preferredWidth
                 Layout.fillHeight: true
-                spacing: 6
+                spacing: 10
                 ZonePanel {
                     objectName: "ownBanishedPanel"
                     Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 1
@@ -191,16 +222,18 @@ ApplicationWindow {
         Rectangle {
             objectName: "cardInformationPanel"
             Layout.fillWidth: true
-            Layout.preferredHeight: 184
+            Layout.preferredHeight: 210 * window.informationScale
             color: "#1a2533"
             radius: 10
             border.color: "#314054"
             RowLayout {
-                anchors.fill: parent
-                anchors.margins: 8
-                spacing: 10
+                x: 14 * window.informationScale; y: 14 * window.informationScale
+                width: parent.width / window.informationScale - 28
+                height: parent.height / window.informationScale - 28
+                scale: window.informationScale; transformOrigin: Item.TopLeft
+                spacing: 14
                 CardTile {
-                    Layout.preferredHeight: Math.min(156, window.height * 0.19)
+                    Layout.preferredHeight: 156
                     Layout.preferredWidth: Layout.preferredHeight * 177 / 254
                     cardData: client.detail
                     enabled: false
@@ -226,7 +259,11 @@ ApplicationWindow {
                         contentWidth: availableWidth
                         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                         TextArea {
+                            objectName: "cardEffectText"
                             readOnly: true
+                            activeFocusOnPress: false
+                            cursorVisible: false
+                            cursorDelegate: Item {}
                             selectByMouse: true
                             text: client.detail.text || "载入本地卡库后，即可查看卡片效果。"
                             textFormat: TextEdit.PlainText
