@@ -8,6 +8,7 @@ Item {
     property bool back: false
     property bool opponent: false
     property bool moving: false
+    readonly property color edgeColor: "#354254"
     property real fieldCenterX: 500
     property real fieldCenterY: 360
     readonly property real stackDepth: Geometry.stackDepth(count)
@@ -21,10 +22,12 @@ Item {
             readonly property var lift: Geometry.stackLift(pile.stackDepth * index / pile.layerCount, pile.fieldCenterX, pile.fieldCenterY)
             width: pile.width; height: pile.height
             x: lift.x; y: lift.y; scale: lift.scale
-            color: index % 2 ? "#aeb2b5" : "#979b9e"; border.color: "#65717a"; border.width: 0.35
+            color: index % 2 ? pile.edgeColor : Qt.darker(pile.edgeColor, 1.15)
+            border.color: Qt.darker(pile.edgeColor, 1.5); border.width: 0.35
         }
     }
     CardTile {
+        edgeColor: pile.edgeColor
         width: pile.width; height: pile.height
         x: pile.topLift.x; y: pile.topLift.y; scale: pile.topLift.scale
         visible: pile.count > 0 && !pile.moving

@@ -9,6 +9,7 @@ AbstractButton {
     property bool showName: true
     property bool chosen: false
     property bool selectable: false
+    property color edgeColor: "#354254"
     readonly property bool artworkReady: artwork.status === Image.Ready
     readonly property bool emptySlot: cardData.empty === true
     readonly property bool concealed: cardData.kind === "hidden"
@@ -46,7 +47,7 @@ AbstractButton {
         color: tile.emptySlot ? "#151e29" : (tile.concealed ? "#202c3a" : "#283240")
         border.width: tile.chosen || tile.activeFocus || tile.selectable ? 2 : 1
         border.color: tile.chosen || tile.activeFocus ? "#71dfc7"
-                    : tile.selectable ? "#ffff00" : tile.hovered ? "#8b9db1" : "#354254"
+                    : tile.selectable ? "#ffff00" : tile.hovered ? "#8b9db1" : tile.edgeColor
     }
     contentItem: Item {
         clip: true
