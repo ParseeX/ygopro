@@ -30,7 +30,7 @@ Rectangle {
             clip: true
             cellWidth: panel.cardHeight * 177 / 254 + 8
             cellHeight: panel.cardHeight + 8
-            model: panel.cards
+            model: panel.cards.slice().reverse()
             ScrollBar.vertical: ScrollBar {}
             delegate: CardTile {
                 required property var modelData
