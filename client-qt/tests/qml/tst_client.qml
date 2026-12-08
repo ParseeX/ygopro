@@ -576,6 +576,11 @@ Item {
             verify(lt.x + leftTop.width < hp.x)
             verify(hp.x + hand.width < rt.x)
             verify(hand.width > 420)
+            for(const panel of [leftTop,leftBottom,rightTop,rightBottom]) {
+                const card=findChild(panel,"card-"+panel.cards[0].instance)
+                verify(card!==null)
+                verify(Math.abs(card.height-hand.height)<0.5,"墓地和除外列表不能独立放大卡图")
+            }
             verify(leftTop.height > leftBottom.height && rightBottom.height > rightTop.height,"墓地应比除外区更高")
             verify(info.height>=184 && info.height<=208,"底栏仅小幅增加高度")
             if(data.h===760) compare(Math.round(info.height),184)

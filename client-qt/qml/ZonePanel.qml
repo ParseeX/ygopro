@@ -6,7 +6,7 @@ Rectangle {
     id: panel
     property string title: ""
     property var cards: []
-    readonly property int columns: Math.max(2, Math.floor((width - 28) / 82))
+    property real cardHeight: 100
     property var interaction: null
     property var movingInstances: []
     signal cardActivated(int instance, var anchor)
@@ -28,14 +28,14 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            cellWidth: width / panel.columns
-            cellHeight: (cellWidth - 7) * 254 / 177 + 7
+            cellWidth: panel.cardHeight * 177 / 254 + 8
+            cellHeight: panel.cardHeight + 8
             model: panel.cards
             ScrollBar.vertical: ScrollBar {}
             delegate: CardTile {
                 required property var modelData
-                width: cardsView.cellWidth - 7
-                height: width * 254 / 177
+                width: panel.cardHeight * 177 / 254
+                height: panel.cardHeight
                 compact: true
                 chosen: !!panel.interaction && panel.interaction.chosen(modelData.instance)
                 selectable: !!panel.interaction && panel.interaction.selectable(modelData.instance)

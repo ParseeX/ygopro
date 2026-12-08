@@ -94,6 +94,7 @@ ApplicationWindow {
                     objectName: "opponentGravePanel"
                     Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 1.25
                     title: "对方墓地"
+                    cardHeight: ownHand.height
                     cards: window.scene.opponentGrave || []
                     movingInstances: duelAnimations.movingInstances
                     interaction: duelInteraction
@@ -103,6 +104,7 @@ ApplicationWindow {
                     objectName: "opponentBanishedPanel"
                     Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 1
                     title: "对方除外"
+                    cardHeight: ownHand.height
                     cards: window.scene.opponentBanished || []
                     movingInstances: duelAnimations.movingInstances
                     interaction: duelInteraction
@@ -179,6 +181,7 @@ ApplicationWindow {
                     objectName: "ownBanishedPanel"
                     Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 1
                     title: "我方除外"
+                    cardHeight: ownHand.height
                     cards: window.scene.ownBanished || []
                     movingInstances: duelAnimations.movingInstances
                     interaction: duelInteraction
@@ -188,6 +191,7 @@ ApplicationWindow {
                     objectName: "ownGravePanel"
                     Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 1.25
                     title: "我方墓地"
+                    cardHeight: ownHand.height
                     cards: window.scene.ownGrave || []
                     movingInstances: duelAnimations.movingInstances
                     interaction: duelInteraction
