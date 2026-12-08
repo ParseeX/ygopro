@@ -399,6 +399,7 @@ ApplicationWindow {
     DuelAnimations {
         id: duelAnimations; objectName: "duelAnimations"
         anchors.fill: parent; z: 50
+        presentationCenter: duelField.presentationCenterFor(duelAnimations)
         locate: location => location.location === 2
             ? (location.player === 0 ? ownHand : opponentHand).pointFor(location.sequence, duelAnimations, location.count)
             : duelField.pointFor(location, duelAnimations)

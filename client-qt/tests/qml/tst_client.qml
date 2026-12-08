@@ -245,10 +245,8 @@ Item {
             if(captureDirectory) grabImage(board.field).save(captureDirectory+"/pile-perspective.png")
         }
         function test_singleChoiceSubmitsImmediately_data() {
-            return [{tag: "rock-paper-scissors", message: 0, title: "选择猜拳"},
-                    {tag: "turn-order", message: 0, title: "选择先后攻"},
+            return [{tag: "turn-order", message: 0, title: "选择先后攻"},
                     {tag: "effect-option", message: 14, title: "选择效果"},
-                    {tag: "position", message: 19, title: "选择表示形式"},
                     {tag: "attribute", message: 141, mode: "mask", title: "宣言属性"},
                     {tag: "one-card", message: 15, mode: "cards", title: "选择一张卡"}]
         }
@@ -260,6 +258,53 @@ Item {
             mouseClick(findChild(dialog.contentItem, "responseOption-1"))
             compare(testSession.answeredSerial, 101)
             compare(testSession.answeredChoices, [1])
+        }
+        function test_imageChoices_data() {
+            return [{tag:"lobby-rps",mode:"rps",message:0,count:3},
+                    {tag:"duel-rps",mode:"rps",message:132,count:3},
+                    {tag:"position",mode:"position",message:19,count:4}]
+        }
+        function test_imageChoices(data) {
+            const dialog=createTemporaryObject(responseComponent,ui.contentItem,{session:testSession})
+            for(let selected=0;selected<data.count;++selected) {
+                testSession.request={serial:120+selected,message:data.message,title:"选择",min:1,max:1,mode:data.mode,
+                    options:Array.from({length:data.count},(_,i)=>({label:"选项"+i,code:89631139,position:1<<i}))}
+                tryCompare(dialog,"opened",true)
+                let lastX=-1, rowY=-1
+                for(let i=0;i<data.count;++i) {
+                    const button=findChild(dialog.contentItem,"imageOption-"+i)
+                    verify(button.visible)
+                    verify(button.x>lastX);lastX=button.x
+                    if(i)compare(button.y,rowY)
+                    rowY=button.y
+                    if(data.mode==="rps")tryCompare(findChild(button,"gestureImage-"+i),"status",Image.Ready)
+                    if(data.mode==="position") {
+                        const card=findChild(button,"positionCard-"+i)
+                        compare(card.rotation,i>=2?-90:0)
+                        compare(card.concealed,i===1||i===3)
+                        tryCompare(card,"artworkReady",true)
+                    }
+                }
+                mouseClick(findChild(dialog.contentItem,"imageOption-"+selected))
+                compare(testSession.answeredSerial,120+selected)
+                compare(testSession.answeredChoices,[selected])
+                tryCompare(dialog,"visible",false)
+            }
+        }
+        function test_largeCardCenteredOnField() {
+            const animation=item("duelAnimations"),field=item("duelField")
+            for(const size of [[1100,760],[1440,940],[2560,1440]]) {
+                ui.width=size[0];ui.height=size[1];wait(100)
+                for(const style of ["activate","special"]) {
+                    animation.play({kind:"showCard",style:style,card:{code:89631139,known:true},duration:1000})
+                    const show=animation.flights[0]
+                    const middle=findChild(field,"duelPlane").mapToItem(animation,500,360)
+                    verify(Math.abs(show.x+show.width/2-middle.x)<1)
+                    verify(Math.abs(show.y+show.height/2-middle.y)<1)
+                    compare(show.scale,1);compare(show.opacity,1);compare(show.clip,false)
+                    animation.clear()
+                }
+            }
         }
         function test_gravePileShowsTopCardAfterMove() {
             const board = createTemporaryObject(boardFixture, ui.contentItem)

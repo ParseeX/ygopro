@@ -22,6 +22,37 @@ QByteArray room(int type) {return wire::packet(0x12,QByteArray(20,'\0'))+wire::p
 class NetworkTest:public QObject {
     Q_OBJECT
 private slots:
+    void imageChoicesPreserveProtocol() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(0)+wire::packet(1,start()));QTRY_VERIFY(s.state().started);
+        QSignalSpy sent(&s,&DuelSession::packetSent);
+        for(int opcode:{3,1}) for(int i=0;i<3;++i) {
+            peer->write(wire::packet(quint8(opcode),opcode==3?QByteArray():QByteArray::fromHex("8400")));
+            QTRY_COMPARE(s.request()["mode"].toString(),QStringLiteral("rps"));
+            sent.clear();QVERIFY(s.answer(s.request()["serial"].toInt(),{i}));QCOMPARE(sent.size(),1);
+            QCOMPARE(sent[0][0].toInt(),opcode);
+            QCOMPARE(sent[0][1].toByteArray(),opcode==3?QByteArray(1,char(i+1)):wire::integer(i+1));
+        }
+        for(int mask:{5,9,15,1,2,4,8}) {
+            QByteArray prompt=QByteArray::fromHex("1300");wire::u32(prompt,89631139);wire::u8(prompt,mask);
+            sent.clear();peer->write(wire::packet(1,prompt));
+            if((mask&(mask-1))==0) {
+                QTRY_COMPARE(sent.size(),1);QVERIFY(s.request().isEmpty());
+                QCOMPARE(sent[0][1].toByteArray(),wire::integer(mask));
+            } else {
+                QTRY_COMPARE(s.request()["mode"].toString(),QStringLiteral("position"));
+                const auto options=s.request()["options"].toList();int index=0;
+                for(int bit:{1,2,4,8}) if(mask&bit) {
+                    QCOMPARE(options[index].toMap()["position"].toInt(),bit);
+                    QCOMPARE(options[index++].toMap()["code"].toUInt(),89631139u);
+                }
+                QCOMPARE(options.size(),index);
+                QVERIFY(s.answer(s.request()["serial"].toInt(),{index-1}));
+                QCOMPARE(sent.size(),1);QCOMPARE(sent[0][1].toByteArray(),wire::integer(options.last().toMap()["position"].toInt()));
+            }
+        }
+    }
     void graveRestrictionAlsoBlocksHoverDetails() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));ClientController client;auto& s=client.duelSession();
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();

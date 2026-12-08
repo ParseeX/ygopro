@@ -10,6 +10,13 @@ Item {
     property bool live: false
     property var movingInstances: []
     property double hintedZones: 0
+    function presentationCenterFor(target) {
+        // 显式读取布局尺寸，确保窗口缩放后重新计算投影坐标。
+        const scale = fitScale
+        const origin = field.mapToItem(target, width/2, height/2)
+        const middleY = projectedHeight*0.5/(1+perspective*0.5)
+        return Qt.point(origin.x, origin.y+(middleY-projectedHeight/2)*scale)
+    }
     function linkedZone(player,sequence,card) {
         const hover=client.hoveredCard, position=client.hoveredPosition
         if(!hover.code || hover.faceDown || !(Number(hover.type)&0x4000000) || position.location!==4) return 0

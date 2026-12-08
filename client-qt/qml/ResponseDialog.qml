@@ -11,14 +11,15 @@ AnimatedDialog {
     property var selected: []
     property int requestSerial: -1
     readonly property bool effectQuestion: request.message === 12 || request.message === 13
+    readonly property bool imageChoice: request.mode === "rps" || request.mode === "position"
     readonly property bool immediateChoice: request.min === 1 && request.max === 1
         && request.mode !== "tribute" && request.mode !== "sort"
     title: effectQuestion ? "效果确认" : (request.title || "等待操作")
     modal: false
     onOpened: client.playUiSound(request.localOnly ? "info" : "question")
     closePolicy: Popup.NoAutoClose
-    width: effectQuestion ? 440 : 590
-    height: request.revealedCards && request.revealedCards.length ? 420 : effectQuestion ? Math.min(400, effectText.implicitHeight + 150)
+    width: imageChoice ? Math.max(330, (request.options || []).length * 146 + 28) : effectQuestion ? 440 : 590
+    height: imageChoice ? 240 : request.revealedCards && request.revealedCards.length ? 420 : effectQuestion ? Math.min(400, effectText.implicitHeight + 150)
         : immediateChoice ? Math.min(470, Math.max(220, (request.options || []).length * 64 + 120)) : 470
     function syncRequest() {
         selected = []
@@ -30,6 +31,58 @@ AnimatedDialog {
     ColumnLayout {
         anchors.fill: parent
         spacing: 10
+        RowLayout {
+            visible: dialog.imageChoice
+            Layout.alignment: Qt.AlignHCenter
+            Layout.fillHeight: true
+            spacing: 10
+            Repeater {
+                model: dialog.imageChoice ? (dialog.request.options || []) : []
+                delegate: Button {
+                    id: imageOption
+                    required property var modelData
+                    required property int index
+                    objectName: "imageOption-" + index
+                    Layout.preferredWidth: 136
+                    Layout.preferredHeight: 168
+                    Accessible.name: modelData.label
+                    focusPolicy: Qt.NoFocus
+                    background: Rectangle {
+                        radius: 5
+                        color: imageOption.down ? "#325469" : imageOption.hovered ? "#2b4154" : "#223243"
+                        border.color: imageOption.hovered ? "#83d8c1" : "#415467"
+                    }
+                    contentItem: Column {
+                        spacing: 8
+                        Item {
+                            width: parent.width; height: 128
+                            HandGesture {
+                                objectName: "gestureImage-" + imageOption.index
+                                anchors.centerIn: parent; width: 116; height: 116
+                                gesture: imageOption.index + 1
+                                visible: dialog.request.mode === "rps"
+                            }
+                            CardTile {
+                                objectName: "positionCard-" + imageOption.index
+                                anchors.centerIn: parent; width: 82; height: 82*254/177
+                                visible: dialog.request.mode === "position"
+                                compact: true; enabled: false
+                                rotation: (imageOption.modelData.position & 12) ? -90 : 0
+                                cardData: (imageOption.modelData.position & 10)
+                                    ? {kind: "hidden", known: false, faceDown: true}
+                                    : client.cardInfo(imageOption.modelData.code || 0)
+                            }
+                        }
+                        Text {
+                            width: parent.width; text: imageOption.modelData.label
+                            color: "#e5edf5"; font.pixelSize: 14; horizontalAlignment: Text.AlignHCenter
+                        }
+                    }
+                    onClicked: if(dialog.requestSerial === dialog.request.serial)
+                        dialog.session.answer(dialog.requestSerial, [index])
+                }
+            }
+        }
         GridView {
             visible: (dialog.request.revealedCards || []).length>0
             Layout.fillWidth: true;Layout.preferredHeight: 230;clip: true
@@ -63,7 +116,7 @@ AnimatedDialog {
         Label { visible: !dialog.effectQuestion && !dialog.immediateChoice; text: "已选 " + dialog.selected.length + " / " + (dialog.request.max || 1); color: "#83d8c1" }
         ListView {
             id: choices
-            visible: !dialog.effectQuestion
+            visible: !dialog.effectQuestion && !dialog.imageChoice
             Layout.fillWidth: true; Layout.fillHeight: true
             clip: true
             model: dialog.request.options || []
@@ -101,7 +154,7 @@ AnimatedDialog {
         }
         Label { text: dialog.session.error; visible: text.length > 0; color: "#f4b6a7"; wrapMode: Text.Wrap; Layout.fillWidth: true }
         RowLayout {
-            visible: !dialog.effectQuestion
+            visible: !dialog.effectQuestion && (!dialog.immediateChoice || dialog.request.cancelable === true)
             Button {
                 objectName: "sendResponseButton"
                 visible: !dialog.immediateChoice
@@ -111,7 +164,6 @@ AnimatedDialog {
             }
             Button { text: dialog.request.cancelLabel || "取消选择"; visible: dialog.request.cancelable || false; onClicked: dialog.session.cancelRequest(dialog.requestSerial) }
             Item { Layout.fillWidth: true }
-            Button { text: "查看场地"; onClicked: dialog.close() }
         }
         TapHandler { acceptedButtons: Qt.RightButton; onTapped: if(dialog.effectQuestion) dialog.session.answer(dialog.requestSerial, [1]) }
     }

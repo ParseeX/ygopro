@@ -7,6 +7,7 @@ Item {
     id: animationSurface
     enabled: false
     property var locate: function(location) { return null }
+    property point presentationCenter: Qt.point(width/2, height/2)
     property var flights: []
     property double hintedZones: 0
     Timer {id: zoneHintTimer;interval: 667;onTriggered: animationSurface.hintedZones=0}
@@ -151,6 +152,7 @@ Item {
         id: showCardComponent
         Item {
             id: show
+            objectName: "effectCardDisplay"
             property int instance: 0
             property var card
             property string style
@@ -158,18 +160,11 @@ Item {
             property int duration: 500
             property real progress: 0
             width: height*177/254; height: Math.min(300,animationSurface.height*0.36)
-            anchors.centerIn: parent
-            scale: style==="special" ? 1.35-progress*0.35 : 1
-            opacity: style==="special" ? Math.min(1,progress*5) : 1
-            clip: style==="activate"
+            x: animationSurface.presentationCenter.x-width/2
+            y: animationSurface.presentationCenter.y-height/2
             CardTile {
                 anchors.fill: parent;cardData: show.card;compact: true
                 transform: Rotation {origin.x: show.width/2;origin.y: show.height/2;axis.x: 1;axis.y: 0;axis.z: 0;angle: show.style==="summon" ? 90*(1-show.progress) : 0}
-            }
-            Rectangle {
-                visible: show.style==="activate"
-                x: show.width*show.progress; width: show.width*(1-show.progress);height: show.height
-                color: "#111e2a"
             }
             Text {
                 anchors.centerIn: parent;visible: show.style==="negate" || show.style==="turnCounter"
@@ -198,7 +193,7 @@ Item {
                     width: 100;height: 128;x: (result.width-width)/2
                     readonly property real travel: Math.min(1,result.progress*2)
                     y: index===0 ? -height+(result.height/2-20)*travel : result.height-(result.height/2-20)*travel
-                    Image {id: hand;anchors.fill: parent;source: client.assets["hand"+parent.modelData] || "";fillMode: Image.PreserveAspectFit}
+                    HandGesture {id: hand;anchors.fill: parent;gesture: parent.modelData}
                     Text {visible: hand.status!==Image.Ready;anchors.centerIn: parent;text: ["?","剪刀","石头","布"][parent.modelData] || "?";color: "#e7eff6";font.pixelSize: 30}
                 }
             }

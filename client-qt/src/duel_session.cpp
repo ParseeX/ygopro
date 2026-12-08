@@ -225,7 +225,7 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
         QVariantList options;
         if(op==3) for(int i=1;i<=3;++i) options.append(option(QStringList{QStringLiteral("剪刀"),QStringLiteral("石头"),QStringLiteral("布")}[i-1],QByteArray(1,char(i))));
         else {options.append(option(QStringLiteral("先攻"),QByteArray(1,1)));options.append(option(QStringLiteral("后攻"),QByteArray(1,0)));}
-        publishRequest(op==3?QStringLiteral("选择猜拳"):QStringLiteral("选择先后攻"),options); break;
+        publishRequest(op==3?QStringLiteral("选择猜拳"):QStringLiteral("选择先后攻"),options,1,1,false,op==3?"rps":"single"); break;
     }
     case 1: {
         if(body.isEmpty()) throw Error("决斗消息为空");
@@ -599,8 +599,14 @@ bool DuelSession::prompt(const QByteArray& body) {
     } else if(msg==19) {
         auto code=r.u32();int positions=r.u8();
         const QStringList labels={QStringLiteral("表侧攻击"),QStringLiteral("里侧攻击"),QStringLiteral("表侧守备"),QStringLiteral("里侧守备")};
-        for(int i=0;i<4;++i) if(positions&(1<<i)) options.append(option(labels[i],wire::integer(1<<i),code));
-        publishRequest(name(code)+QStringLiteral("：选择表示形式"),options);
+        if(positions==1 || positions==2 || positions==4 || positions==8) {
+            r.end();send(1,wire::integer(positions));timePlayer_=-1;return true;
+        }
+        for(int i=0;i<4;++i) if(positions&(1<<i)) {
+            auto item=option(labels[i],wire::integer(1<<i),code);
+            item.insert("position",1<<i);options.append(item);
+        }
+        publishRequest(name(code)+QStringLiteral("：选择表示形式"),options,1,1,false,"position");
     } else if(msg==20) {
         bool cancel=r.u8()!=0;int min=r.u8(),max=r.u8(),n=r.u8();
         for(int i=0;i<n;++i) {
@@ -659,7 +665,7 @@ bool DuelSession::prompt(const QByteArray& body) {
         publishRequest(msg==140?QStringLiteral("宣言种族"):QStringLiteral("宣言属性"),options,n,n,false,"mask");
     } else if(msg==132) {
         for(int i=1;i<=3;++i) options.append(option(QStringList{QStringLiteral("剪刀"),QStringLiteral("石头"),QStringLiteral("布")}[i-1],wire::integer(i)));
-        publishRequest(QStringLiteral("选择猜拳"),options);
+        publishRequest(QStringLiteral("选择猜拳"),options,1,1,false,"rps");
     } else throw Error(QString("尚未支持的对战选择（消息 %1），连接已停止。请先在测试房间使用").arg(msg).toUtf8().constData());
     r.end(); return true;
 }
