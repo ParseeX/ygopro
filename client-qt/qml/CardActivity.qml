@@ -47,7 +47,7 @@ Item {
                 for(let i=0;i<2;++i) {
                     const phase=(activity.waveProgress+i*0.5)%1
                     const spread=(1.5+9*phase)*activity.unitScale
-                    const alpha=Math.sin(Math.PI*phase)*(1-phase)*0.95
+                    const alpha=Math.sin(Math.PI*phase)*(1-phase)*1.45
                     ctx.strokeStyle=Qt.rgba(activity.accent.r,activity.accent.g,activity.accent.b,alpha)
                     ctx.lineWidth=(2.5-1.1*phase)*activity.unitScale
                     ctx.strokeRect(activity.wavePadding-spread,activity.wavePadding-spread,
