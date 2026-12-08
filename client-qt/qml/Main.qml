@@ -117,9 +117,9 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 700
                 Layout.fillHeight: true
-                // 与场上卡片共用 116 的物理高度，对方按远端的透视深度缩放。
+                // 同一物理尺寸；立起的对手手牌按其落脚边缘的深度投影，不能用怪兽区深度。
                 readonly property real ownHandSize: 116
-                readonly property real opponentHandSize: 116 * duelField.depthScale(232)
+                readonly property real opponentHandSize: 116 * duelField.depthScale(10)
                 readonly property real sceneHeight: duelField.projectedHeight + ownHandSize + opponentHandSize - 45
                 readonly property real sceneScale: Math.min((width - 12) / 1000, (height - 12) / sceneHeight)
                 color: "#101a27"

@@ -592,13 +592,25 @@ Item {
                 const pose=field.pointFor({player:player,location:4,sequence:2,position:1},ui.contentItem)
                 const a=pose.corners[0], b=pose.corners[1]
                 const ratio=row.heightFor(16)*177/254/Math.hypot(b.x-a.x,b.y-a.y)
-                verify(ratio>=0.98 && ratio<=1.12,"手牌与同侧场上卡片共用尺寸，仅按深度修正："+ratio)
+                if(player===0) verify(ratio>=0.98 && ratio<=1.12,"我方手牌与场上卡片保持尺寸关系："+ratio)
             }
             const chat=item("chatPanel"), cp=chat.mapToItem(ui.contentItem,0,0)
             const effect=item("detailName"), ep=effect.mapToItem(ui.contentItem,0,0)
             verify(cp.y>=ip.y && cp.y+chat.height<=ip.y+info.height,"聊天区应位于底栏内")
             verify(cp.x+chat.width<ep.x,"聊天区应在卡图及效果文字左侧")
             const opponent=item("opponentHandRow"), plane=item("duelPlane")
+            const handCard=findChild(opponent,"card-"+opponent.cards[0].instance)
+            // 对方手牌旋转 180°，本地顶边对应屏幕上的下边缘。
+            const handLeft=handCard.mapToItem(ui.contentItem,0,0)
+            const handRight=handCard.mapToItem(ui.contentItem,handCard.width,0)
+            const cardWidth=116*177/254
+            const edgeLeft=plane.mapToItem(ui.contentItem,500-cardWidth/2,10)
+            const edgeRight=plane.mapToItem(ui.contentItem,500+cardWidth/2,10)
+            const widthRatio=Math.abs(handRight.x-handLeft.x)/(edgeRight.x-edgeLeft.x)
+            verify(Math.abs(widthRatio-1)<0.001,"手牌下边宽度必须使用场地边缘的透视比例："+widthRatio)
+            const farCard=field.pointFor({player:1,location:8,sequence:2,position:1},ui.contentItem)
+            const farTopWidth=Math.abs(farCard.corners[3].x-farCard.corners[2].x)
+            verify(Math.abs(Math.abs(handRight.x-handLeft.x)/farTopWidth-1)<0.01,"手牌下边应与远端场上卡片上边宽度近似一致")
             const handBottom=opponent.mapToItem(ui.contentItem,0,opponent.height)
             const fieldEdge=plane.mapToItem(ui.contentItem,500,10)
             const overlap=handBottom.y-fieldEdge.y
