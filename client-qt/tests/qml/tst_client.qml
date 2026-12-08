@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../../qml" as App
+import "../../qml/CardGeometry.js" as Geometry
 
 Item {
     width: 1
@@ -11,6 +12,7 @@ Item {
     Component { id: statusComponent; App.CardStatus { width: 128; height: 128 } }
     Component { id: zoneComponent; App.ZonePanel { width: 290; height: 350 } }
     Component { id: animationComponent; App.DuelAnimations { width: 900; height: 600 } }
+    Component { id: pileComponent; App.CardPile { width: 80; height: 80*254/177; back: true } }
     Component {
         id: boardFixture
         Item {
@@ -64,6 +66,70 @@ Item {
             ui.height = 760
             waitForRendering(ui.contentItem)
         }
+        function test_projectedCardsAreNotSquashed() {
+            for(const id of [33, 42]) {
+                const card = item("card-" + id)
+                const a = card.mapToItem(ui.contentItem, 0, 0), b = card.mapToItem(ui.contentItem, card.width, 0)
+                const c = card.mapToItem(ui.contentItem, 0, card.height)
+                const ratio = Math.hypot(b.x-a.x,b.y-a.y) / Math.hypot(c.x-a.x,c.y-a.y)
+                verify(ratio > 0.65 && ratio < 0.81, "实际投影后的卡片不能被压成宽胖比例：" + ratio)
+            }
+        }
+        function test_landingCornersMatchActualCard() {
+            const field = item("duelField"), card = item("card-42")
+            const pose = field.pointFor({player: 0, location: 4, sequence: 1, position: 1}, ui.contentItem)
+            verify(pose.corners && pose.corners.length === 4, "落场动画需要真实卡面的四个透视角点")
+            const coordinates = [[0,0],[card.width,0],[card.width,card.height],[0,card.height]]
+            for(let i=0;i<4;++i) {
+                const actual = card.mapToItem(ui.contentItem, coordinates[i][0], coordinates[i][1])
+                verify(Math.hypot(actual.x-pose.corners[i].x,actual.y-pose.corners[i].y) < 0.5)
+            }
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            let scene=Object.assign({},client.scene)
+            scene.ownMonsters=scene.ownMonsters.map(c => Object.assign({},c,{defensePosition:true}))
+            board.field.scene=scene
+            waitForRendering(board)
+            const defense=findChild(board.field,"card-42")
+            const defensePose=board.field.pointFor({player:0,location:4,sequence:1,position:4},board)
+            for(let i=0;i<4;++i) {
+                const xy=[[0,0],[defense.width,0],[defense.width,defense.height],[0,defense.height]][i]
+                const actual=defense.mapToItem(board,xy[0],xy[1])
+                verify(Math.hypot(actual.x-defensePose.corners[i].x,actual.y-defensePose.corners[i].y)<0.5,"守备表示也必须对齐落场终点")
+            }
+            const pile=findChild(board.field,"pile-0-16"), top=findChild(pile,"card-109")
+            const pilePose=board.field.pointFor({player:0,location:16,sequence:2,position:1},board)
+            const topLeft=top.mapToItem(board,0,0)
+            verify(Math.hypot(topLeft.x-pilePose.corners[0].x,topLeft.y-pilePose.corners[0].y)<0.5,"卡堆厚度必须计入动画终点")
+        }
+        function test_animationUsesPerspectiveAtEnd() {
+            const animation = createTemporaryObject(animationComponent, ui.contentItem)
+            const field = item("duelField")
+            const target = field.pointFor({player: 0, location: 4, sequence: 1, position: 1}, animation)
+            const source = Geometry.rectangle(50,500,70,70*254/177,0)
+            animation.locate = location => location.location===2 ? source : target
+            animation.play({kind: "move", from: {location: 2}, to: {location: 4},
+                fromCard: {code:89631139,known:true},card:{code:89631139,known:true,instance:901}})
+            const flight = animation.flights[0]
+            findChild(flight,"cardFlightTravel").stop()
+            flight.progress = 1
+            waitForRendering(animation)
+            for(let i=0;i<4;++i) {
+                const xy=[[0,0],[177,0],[177,254],[0,254]][i]
+                const actual=flight.mapToItem(animation,xy[0],xy[1])
+                verify(Math.hypot(actual.x-target.corners[i].x,actual.y-target.corners[i].y)<0.5,"动画最后一帧需与场地透视重合")
+            }
+            const rotated=Geometry.interpolate(Geometry.rectangle(0,0,70,100,0),Geometry.rectangle(100,200,70,100,180),0.5)
+            verify(Math.hypot(rotated.corners[1].x-rotated.corners[0].x,rotated.corners[1].y-rotated.corners[0].y)>60,"180° 转向不能收缩成一点")
+            animation.clear()
+        }
+        function test_pileThicknessTracksCount() {
+            const pile = createTemporaryObject(pileComponent,ui.contentItem,{count:0})
+            compare(pile.stackDepth,0);compare(pile.layerCount,0)
+            pile.count=1;compare(pile.stackDepth,0)
+            pile.count=6;const six=pile.stackDepth;verify(six>0)
+            pile.count=40;verify(pile.stackDepth>six);verify(pile.stackDepth<=12)
+            pile.count=0;compare(pile.stackDepth,0)
+        }
         function test_singleChoiceSubmitsImmediately_data() {
             return [{tag: "rock-paper-scissors", message: 0, title: "选择猜拳"},
                     {tag: "turn-order", message: 0, title: "选择先后攻"},
@@ -113,9 +179,9 @@ Item {
             compare(animation.activeCount, 1)
             compare(animation.movingInstances, [613])
             const flight = animation.flights[0]
-            const start = flight.x
+            const start = flight.pose.center.x
             wait(90)
-            verify(flight.x < start && flight.x > 120, "卡片应连续移动，不能瞬移")
+            verify(flight.pose.center.x < start && flight.pose.center.x > 155, "卡片应连续移动，不能瞬移")
             tryCompare(animation, "activeCount", 0)
             compare(animation.movingInstances, [])
             animation.play({kind: "attack", from: {location: 1}, to: {location: 2}})
@@ -238,7 +304,7 @@ Item {
             compare(testSession.answeredChoices, [1])
             testSession.request = {serial: 82, message: 16, min: 1, max: 1, options: choices}
             waitForRendering(board)
-            verify(!question.visible, "必须发动的效果不应提供否选项")
+            tryCompare(question, "visible", false)
             verify(board.control.selectable(11))
             mouseClick(board, 50, 520, Qt.RightButton)
             compare(testSession.answeredSerial, 81)
@@ -247,7 +313,7 @@ Item {
             testSession.request = {serial: 83, message: 16, min: 1, max: 1,
                 options: choices.concat([{index: 1, decline: true}])}
             tryCompare(question, "opened", true)
-            verify(!board.control.menu.visible)
+            tryCompare(board.control.menu, "visible", false)
             verify(!board.control.selectable(11))
             compare(testSession.answeredSerial, 81)
         }
@@ -442,7 +508,7 @@ Item {
             const bl = plane.mapToItem(ui.contentItem, 0, plane.height)
             const br = plane.mapToItem(ui.contentItem, plane.width, plane.height)
             const farNearRatio = (tr.x - tl.x) / (br.x - bl.x)
-            verify(farNearRatio > 0.75 && farNearRatio < 0.85, "保留温和透视，避免场地两侧过度内收")
+            verify(farNearRatio > 0.90 && farNearRatio < 0.95, "减弱倾斜但保留近大远小")
             verify(tl.y < bl.y && tl.x > bl.x && tr.x < br.x)
             // 必须能点击投影后的卡面，不能只画出倾斜效果。
             mouseClick(item("card-33"))
@@ -477,7 +543,10 @@ Item {
             verify(rt.y + rightTop.height <= rb.y)
             verify(lt.x + leftTop.width < hp.x)
             verify(hp.x + hand.width < rt.x)
-            verify(hand.width > 500)
+            verify(hand.width > 420)
+            verify(leftTop.height > leftBottom.height && rightBottom.height > rightTop.height,"墓地应比除外区更高")
+            verify(info.height <= 190,"信息区应紧凑")
+            verify(item("opponentHandRow").height >= 88,"对方手牌需要放大")
             verify(lb.y + leftBottom.height < ip.y)
             verify(rb.y + rightBottom.height < ip.y)
             for(const object of [leftTop, leftBottom, rightTop, rightBottom, info]) {
@@ -500,14 +569,22 @@ Item {
                 const phase = item("duelPhaseSummary")
                 const phasePoint = phase.mapToItem(summary, 0, 0)
                 verify(phasePoint.y + phase.height <= summary.height)
-                verify(item("duelFirstPlayer").text.indexOf("我方测试玩家") >= 0)
-                verify(item("duelTurnSummary").text.indexOf("第 1 回合") >= 0)
+                verify(item("firstBadge-0").visible)
+                verify(item("playerFrame-0").current)
+                verify(!item("playerFrame-1").current)
+                verify(item("duelPhaseSummary").text.indexOf("第 1 回合") >= 0)
                 compare(client.scene.opponentGrave.length, 6)
                 if(captureDirectory && (data.tag === "minimum" || data.tag === "standard")) {
                     wait(750)
                     grabImage(ui.contentItem).save(captureDirectory + "/live-" + data.tag + ".png")
                 }
             }
+            testDriver.showIdleCommand()
+            tryVerify(() => client.session.request.message===11)
+            waitForRendering(ui.contentItem)
+            const shuffle=item("utilityAction-2"), status=item("duelInformationPanel")
+            const shufflePoint=shuffle.mapToItem(status,0,0)
+            verify(shufflePoint.x>=0 && shufflePoint.y>=0 && shufflePoint.y+shuffle.height<=status.height,"整理手牌必须位于右下角信息框")
             client.session.leave()
         }
     }

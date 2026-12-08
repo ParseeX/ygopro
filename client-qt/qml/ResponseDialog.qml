@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Dialog {
+AnimatedDialog {
     id: dialog
     objectName: "responseDialog"
     property var session: client.session

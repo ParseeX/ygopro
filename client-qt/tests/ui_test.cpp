@@ -55,6 +55,7 @@ public slots:
         if(!server_.listen(QHostAddress::LocalHost,0)) qFatal("Cannot start loopback UI fixture");
         connect(&server_,&QTcpServer::newConnection,this,[this] {
             auto peer=server_.nextPendingConnection();
+            fixturePeer_=peer;
             QByteArray messages=wire::packet(0x12,QByteArray(20,'\0'))+wire::packet(0x13,QByteArray(1,'\0'));
             auto own=wire::utf16(QStringLiteral("我方测试玩家"),20);own.append(char(0));
             auto opponent=wire::utf16(QStringLiteral("对方测试玩家"),20);opponent.append(char(1));
@@ -83,10 +84,15 @@ public slots:
         });
         if(!controller_.duelSession().join("127.0.0.1",server_.serverPort(),"fixture","",false)) qFatal("Cannot join UI fixture");
     }
+    void showIdleCommand() {
+        QByteArray command(1,char(11));command.append(7,'\0');command.append(3,char(1));
+        fixturePeer_->write(ygo::quick::wire::packet(1,command));
+    }
 private:
     QTemporaryDir directory_;
     ygo::quick::ClientController controller_;
     QTcpServer server_;
+    QTcpSocket* fixturePeer_=nullptr;
 };
 
 QUICK_TEST_MAIN_WITH_SETUP(quick_client_ui, UiSetup)

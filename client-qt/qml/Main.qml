@@ -25,10 +25,12 @@ ApplicationWindow {
     readonly property var scene: client.scene
     readonly property var session: client.session
 
+    readonly property real sidePanelWidth: Math.max(230, (width - 28 - Math.max(470, duelField.height * 1000 / duelField.projectedHeight + 12)) / 2)
+
     component ActionButton: Button {
         id: action
         property bool primary: false
-        implicitHeight: 34
+        implicitHeight: 28
         leftPadding: 14
         rightPadding: 14
         hoverEnabled: true
@@ -51,14 +53,12 @@ ApplicationWindow {
     anchors.fill: parent
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 14
-        spacing: 10
+        anchors.margins: 8
+        spacing: 6
         RowLayout {
             Layout.fillWidth: true
-            spacing: 14
-            Label { text: "YGOPro"; font.pixelSize: 24; font.weight: Font.DemiBold; color: "#edf5fc" }
-            Rectangle { width: 1; height: 20; color: "#354254" }
-            Label { text: client.liveMode ? "对战界面" : "交互预览"; color: "#a2b4c8" }
+            spacing: 6
+            Label { text: "YGOPro"; font.pixelSize: 20; font.weight: Font.DemiBold; color: "#edf5fc" }
             Item { Layout.fillWidth: true }
             Label { text: "●  " + window.session.status; color: "#9aafc5"; font.pixelSize: 12 }
             ActionButton { objectName: "connectButton"; text: "联机"; onClicked: connectionDialog.open() }
@@ -73,7 +73,7 @@ ApplicationWindow {
             radius: 8; color: "#49332c"
             Label {
                 id: errorLabel
-                anchors.fill: parent; anchors.margins: 12
+                anchors.fill: parent; anchors.margins: 6
                 text: client.error + "\n请通过右上角“资源目录”选择包含 cards.cdb 的 YGOPro 文件夹。"
                 wrapMode: Text.Wrap; color: "#f5d4c1"
             }
@@ -82,17 +82,17 @@ ApplicationWindow {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 14
+            spacing: 6
             ColumnLayout {
-                Layout.preferredWidth: Math.max(230, Math.min(500, window.width * 0.21))
+                Layout.preferredWidth: window.sidePanelWidth
                 Layout.minimumWidth: Layout.preferredWidth
                 Layout.maximumWidth: Layout.preferredWidth
                 Layout.fillHeight: true
-                spacing: 12
+                spacing: 6
                 ZonePanel {
                     objectName: "opponentGravePanel"
-                    Layout.fillWidth: true; Layout.fillHeight: true
-                    title: "对方墓地"; subtitle: "公开区域"
+                    Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 1.25
+                    title: "对方墓地"
                     cards: window.scene.opponentGrave || []
                     movingInstances: duelAnimations.movingInstances
                     interaction: duelInteraction
@@ -100,8 +100,8 @@ ApplicationWindow {
                 }
                 ZonePanel {
                     objectName: "opponentBanishedPanel"
-                    Layout.fillWidth: true; Layout.fillHeight: true
-                    title: "对方除外"; subtitle: "里侧卡片保留背面"
+                    Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 1
+                    title: "对方除外"
                     cards: window.scene.opponentBanished || []
                     movingInstances: duelAnimations.movingInstances
                     interaction: duelInteraction
@@ -124,12 +124,12 @@ ApplicationWindow {
                 }
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 12
-                    spacing: 4
+                    anchors.margins: 6
+                    spacing: 3
                     FieldRow {
-                        id: opponentHand
-                        Layout.fillWidth: true; Layout.preferredHeight: Math.min(70, window.height * 0.065)
-                        label: "手牌"; cards: window.scene.opponentHand || []
+                        id: opponentHand; objectName: "opponentHandRow"
+                        Layout.fillWidth: true; Layout.preferredHeight: Math.min(110, Math.max(88, window.height * 0.11))
+                        cards: window.scene.opponentHand || []
                         reverseCards: true
                         movingInstances: duelAnimations.movingInstances
                         interaction: duelInteraction
@@ -150,40 +150,27 @@ ApplicationWindow {
                     FieldRow {
                         id: ownHand
                         objectName: "ownHandRow"
-                        Layout.fillWidth: true; Layout.preferredHeight: Math.min(164, window.height * 0.13)
-                        label: "手牌"; cards: window.scene.ownHand || []
+                        Layout.fillWidth: true; Layout.preferredHeight: Math.min(132, window.height * 0.14)
+                        cards: window.scene.ownHand || []
                         selectedInstances: client.selectedInstances
                         selectionActive: client.selecting
                         interaction: duelInteraction
                         movingInstances: duelAnimations.movingInstances
                         onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
                     }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        visible: duelInteraction.utilityOptions.length > 0
-                        Item { Layout.fillWidth: true }
-                        Repeater {
-                            model: duelInteraction.utilityOptions
-                            delegate: ActionButton {
-                                required property var modelData
-                                objectName: "utilityAction-" + modelData.index
-                                text: modelData.label
-                                onClicked: duelInteraction.send(modelData.index, window.session.request.serial)
-                            }
-                        }
-                    }
+
                 }
             }
             ColumnLayout {
-                Layout.preferredWidth: Math.max(230, Math.min(500, window.width * 0.21))
+                Layout.preferredWidth: window.sidePanelWidth
                 Layout.minimumWidth: Layout.preferredWidth
                 Layout.maximumWidth: Layout.preferredWidth
                 Layout.fillHeight: true
-                spacing: 12
+                spacing: 6
                 ZonePanel {
                     objectName: "ownBanishedPanel"
-                    Layout.fillWidth: true; Layout.fillHeight: true
-                    title: "我方除外"; subtitle: "除外区域"
+                    Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 1
+                    title: "我方除外"
                     cards: window.scene.ownBanished || []
                     movingInstances: duelAnimations.movingInstances
                     interaction: duelInteraction
@@ -191,8 +178,8 @@ ApplicationWindow {
                 }
                 ZonePanel {
                     objectName: "ownGravePanel"
-                    Layout.fillWidth: true; Layout.fillHeight: true
-                    title: "我方墓地"; subtitle: "公开区域"
+                    Layout.fillWidth: true; Layout.fillHeight: true; Layout.preferredHeight: 1.25
+                    title: "我方墓地"
                     cards: window.scene.ownGrave || []
                     movingInstances: duelAnimations.movingInstances
                     interaction: duelInteraction
@@ -204,16 +191,16 @@ ApplicationWindow {
         Rectangle {
             objectName: "cardInformationPanel"
             Layout.fillWidth: true
-            Layout.preferredHeight: 254
+            Layout.preferredHeight: 184
             color: "#1a2533"
             radius: 10
             border.color: "#314054"
             RowLayout {
                 anchors.fill: parent
-                anchors.margins: 16
-                spacing: 18
+                anchors.margins: 8
+                spacing: 10
                 CardTile {
-                    Layout.preferredHeight: Math.max(132, Math.min(164, window.height * 0.21 - 32))
+                    Layout.preferredHeight: Math.min(156, window.height * 0.19)
                     Layout.preferredWidth: Layout.preferredHeight * 177 / 254
                     cardData: client.detail
                     enabled: false
@@ -255,19 +242,33 @@ ApplicationWindow {
                 ColumnLayout {
                     objectName: "duelInformationPanel"
                     Layout.preferredWidth: 310; Layout.minimumWidth: 310; Layout.maximumWidth: 310; Layout.fillHeight: true
-                    spacing: 5
+                    spacing: 3
                     DuelStatusPanel { Layout.fillWidth: true; info: window.session.info; live: client.liveMode }
                     TimingControls { visible: client.liveMode; enabled: window.session.inDuel && !window.session.observer }
                     Label { visible: !client.liveMode; text: client.liveMode ? window.session.status : client.selecting ? "选择手牌  ·  " + client.selectedCount + " / 2" : "选卡交互"; color: "#71dfc7"; font.weight: Font.DemiBold }
                     Label {
                         Layout.fillWidth: true
                         text: client.liveMode ? (window.session.error || window.session.request.title || window.session.eventText || "等待服务器消息") : client.feedback
-                        maximumLineCount: 2; elide: Text.ElideRight
+                        maximumLineCount: 1; elide: Text.ElideRight
                         wrapMode: Text.Wrap
                         color: "#b7c8d9"
                         font.pixelSize: 12
                     }
                     Item { Layout.fillHeight: true }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: duelInteraction.utilityOptions.length > 0
+                        Item { Layout.fillWidth: true }
+                        Repeater {
+                            model: duelInteraction.utilityOptions
+                            delegate: ActionButton {
+                                required property var modelData
+                                objectName: "utilityAction-" + modelData.index
+                                text: modelData.label
+                                onClicked: duelInteraction.send(modelData.index, window.session.request.serial)
+                            }
+                        }
+                    }
                     RowLayout {
                         objectName: "cardResponseActions"
                         visible: client.liveMode && (duelInteraction.cardRequest || duelInteraction.placeRequest)
@@ -306,19 +307,14 @@ ApplicationWindow {
                 }
             }
         }
-        RowLayout {
-            Layout.fillWidth: true
-            Label { text: client.liveMode ? (window.session.observer ? "观战连接" : "测试版对战连接") : "开发版  ·  本地示例场面"; color: "#8195ab"; font.pixelSize: 11 }
-            Item { Layout.fillWidth: true }
-            Label { text: "本地卡库 " + client.cardCount + " 张"; color: "#8195ab"; font.pixelSize: 11 }
-        }
+
     }
 
     DuelAnimations {
         id: duelAnimations; objectName: "duelAnimations"
         anchors.fill: parent; z: 50
         locate: location => location.location === 2
-            ? (location.player === 0 ? ownHand : opponentHand).pointFor(location.sequence, duelAnimations)
+            ? (location.player === 0 ? ownHand : opponentHand).pointFor(location.sequence, duelAnimations, location.count)
             : duelField.pointFor(location, duelAnimations)
         Connections {
             target: window.session
@@ -338,7 +334,7 @@ ApplicationWindow {
         title: "选择 YGOPro 资源目录"
         onAccepted: client.loadData(selectedFolder)
     }
-    Dialog {
+    AnimatedDialog {
         id: searchDialog
         objectName: "cardSearchDialog"
         closePolicy: Popup.CloseOnPressOutside
@@ -355,7 +351,7 @@ ApplicationWindow {
         onOpened: { matches = client.search(searchInput.text); searchInput.forceActiveFocus() }
         ColumnLayout {
             anchors.fill: parent
-            spacing: 12
+            spacing: 6
             TextField {
                 id: searchInput
                 objectName: "cardSearchInput"
@@ -380,7 +376,7 @@ ApplicationWindow {
             }
         }
     }
-    Dialog {
+    AnimatedDialog {
         id: duelResult
         objectName: "duelResultDialog"
         closePolicy: Popup.CloseOnPressOutside

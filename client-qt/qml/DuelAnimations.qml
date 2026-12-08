@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import "CardGeometry.js" as Geometry
 
 // 动画不阻塞服务器消息，也不接收点击；输入仍作用于最新的真实场面。
 Item {
@@ -29,7 +30,8 @@ Item {
             bannerAnimation.restart()
             return
         }
-        const from = locate(event.from), to = locate(event.to)
+        const start = locate(event.from), end = locate(event.to)
+        const from = start ? Geometry.normalized(start) : null, to = end ? Geometry.normalized(end) : null
         if(!from || !to) return
         if(event.kind === "attack") {
             const arrow = attackComponent.createObject(animationSurface, {from: from, to: to})
@@ -58,9 +60,10 @@ Item {
             property var initialCard
             property var finalCard
             property bool flip: false
-            x: from.x; y: from.y; width: from.width; height: width * 254 / 177
-            rotation: from.rotation || 0
-            transformOrigin: Item.Center
+            property real progress: 0
+            readonly property var pose: Geometry.interpolate(from,to,progress)
+            width: 177; height: 254
+            transform: Matrix4x4 { matrix: Geometry.matrix(flight.pose.corners) }
             CardTile {
                 id: flyingCard
                 anchors.fill: parent; compact: true
@@ -69,10 +72,8 @@ Item {
             }
             ParallelAnimation {
                 id: travel
-                NumberAnimation { target: flight; property: "x"; to: flight.to.x; duration: 260; easing.type: Easing.OutCubic }
-                NumberAnimation { target: flight; property: "y"; to: flight.to.y; duration: 260; easing.type: Easing.OutCubic }
-                NumberAnimation { target: flight; property: "width"; to: flight.to.width; duration: 260 }
-                NumberAnimation { target: flight; property: "rotation"; to: flight.to.rotation || 0; duration: 260 }
+                objectName: "cardFlightTravel"
+                NumberAnimation { target: flight; property: "progress"; from: 0; to: 1; duration: 320; easing.type: Easing.InOutCubic }
                 SequentialAnimation {
                     NumberAnimation { target: faceRotation; property: "angle"; from: 0; to: flight.flip ? 90 : 0; duration: 100 }
                     ScriptAction { script: { flyingCard.cardData = flight.finalCard; faceRotation.angle = flight.flip ? -90 : 0 } }
@@ -90,9 +91,9 @@ Item {
             property var from
             property var to
             property int instance: 0
-            x: from.x + from.width / 2; y: from.y + from.width * 254 / 354
-            width: Math.hypot(to.x + to.width / 2 - x, to.y + to.width * 254 / 354 - y); height: 6
-            rotation: Math.atan2(to.y + to.width * 254 / 354 - y, to.x + to.width / 2 - x) * 180 / Math.PI
+            x: from.center.x; y: from.center.y
+            width: Math.hypot(to.center.x - x, to.center.y - y); height: 6
+            rotation: Math.atan2(to.center.y - y, to.center.x - x) * 180 / Math.PI
             transformOrigin: Item.Left
             Rectangle { anchors.fill: parent; color: "#ffb85b"; radius: 3 }
             Text { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: "▶"; font.pixelSize: 24; color: "#ffe0a0" }

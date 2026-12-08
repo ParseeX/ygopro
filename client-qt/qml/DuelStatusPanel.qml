@@ -7,33 +7,43 @@ ColumnLayout {
     property var info: ({})
     property bool live: false
     spacing: 3
-    component PlayerLine: RowLayout {
+    component PlayerLine: Rectangle {
+        id: player
         property string playerName: ""
         property int life: 0
+        property int relativePlayer: 0
         property color tint: "white"
+        readonly property bool current: status.live && status.info.started && status.info.turn>0 && status.info.turnPlayer===relativePlayer
+        readonly property bool first: status.live && (status.info.started || status.info.finished) && status.info.firstPlayer===relativePlayer
         property real displayedLife: life
         Behavior on displayedLife { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
-        Label { Layout.fillWidth: true; text: parent.playerName; elide: Text.ElideRight; color: "#e5ecf4" }
-        Label { text: status.live ? "LP " + Math.round(parent.displayedLife) : "LP —"; color: parent.tint; font.pixelSize: 19 }
+        objectName: "playerFrame-" + relativePlayer
+        implicitHeight: 28; radius: 4
+        color: current ? "#254c45" : "#182332"
+        border.color: current ? "#71dfc7" : "#34465b"
+        Behavior on color { ColorAnimation { duration: 140 } }
+        RowLayout {
+            anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6; spacing: 5
+            Rectangle { width: 6; height: 6; radius: 3; color: player.current ? "#8ef2cf" : "#526172" }
+            Label { Layout.fillWidth: true; text: player.playerName; elide: Text.ElideRight; color: "#e5ecf4" }
+            Label {
+                objectName: "firstBadge-" + player.relativePlayer
+                visible: player.first; text: "先"; color: "#f0d08a"; font.pixelSize: 11
+                padding: 2; background: Rectangle { color: "#443c2b"; radius: 3 }
+            }
+            Label { text: status.live ? "LP " + Math.round(player.displayedLife) : "LP —"; color: player.tint; font.pixelSize: 17 }
+        }
+        HoverHandler { id: playerHover }
+        ToolTip.visible: playerHover.hovered
+        ToolTip.text: (first ? "先攻" : "后攻") + (current ? " · 当前回合" : "")
+        Accessible.name: playerName + (first ? "，先攻" : "") + (current ? "，当前回合" : "")
     }
-    PlayerLine { Layout.fillWidth: true; playerName: status.info.opponentName || "对方"; life: status.info.opponentLP || 0; tint: "#e6b5ad" }
-    PlayerLine { Layout.fillWidth: true; playerName: status.info.ownName || "我方"; life: status.info.ownLP || 0; tint: "#8cdcc6" }
-    Label {
-        objectName: "duelTurnSummary"
-        Layout.fillWidth: true; elide: Text.ElideRight; color: "#b9cddd"
-        text: status.live && status.info.turn > 0
-            ? "第 " + status.info.turn + " 回合 · " + (status.info.turnPlayer === 0 ? (status.info.ownName || "我方") : (status.info.opponentName || "对方"))
-            : "等待开局"
-    }
-    Label {
-        objectName: "duelFirstPlayer"
-        Layout.fillWidth: true; elide: Text.ElideRight; color: "#b9cddd"
-        text: status.live && (status.info.started || status.info.finished)
-            ? "先攻：" + (status.info.firstPlayer === 0 ? (status.info.ownName || "我方") : (status.info.opponentName || "对方")) : "先攻：待确定"
-    }
+    PlayerLine { Layout.fillWidth: true; relativePlayer: 1; playerName: status.info.opponentName || "对方"; life: status.info.opponentLP || 0; tint: "#e6b5ad" }
+    PlayerLine { Layout.fillWidth: true; relativePlayer: 0; playerName: status.info.ownName || "我方"; life: status.info.ownLP || 0; tint: "#8cdcc6" }
     Label {
         objectName: "duelPhaseSummary"
-        Layout.fillWidth: true; elide: Text.ElideRight; color: "#8ee4cd"
-        text: status.live ? (status.info.phaseName || "准备对局") + " · 连锁 " + (status.info.chains || 0) : "本地示例场面"
+        Layout.fillWidth: true; elide: Text.ElideRight; color: "#a6c5c4"; font.pixelSize: 12
+        text: status.live ? (status.info.turn>0 ? "第 " + status.info.turn + " 回合 · " : "")
+            + (status.info.phaseName || "等待开局") + (status.info.chains ? " · 连锁 " + status.info.chains : "") : "等待开局"
     }
 }

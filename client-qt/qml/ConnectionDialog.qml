@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 
-Dialog {
+AnimatedDialog {
     id: dialog
     objectName: "connectionDialog"
     closePolicy: Popup.CloseOnPressOutside

@@ -97,8 +97,9 @@ Item {
         if(chainRequest) {
             if(cardGallery.visible) { cardGallery.close(); return }
             if(declineOption) {
-                if(chainQuestion.visible) declineChain()
-                else askChain()
+                // 淡出期间 visible 仍为 true；按选择状态判断，避免右键误发“不连锁”。
+                if(chainChoosing) askChain()
+                else declineChain()
             }
             return
         }
@@ -146,7 +147,7 @@ Item {
     onRequestChanged: Qt.callLater(syncRequest)
     Component.onCompleted: Qt.callLater(syncRequest)
 
-    Dialog {
+    AnimatedDialog {
         id: chainQuestion
         objectName: "chainQuestion"
         property int requestSerial: -1
@@ -176,6 +177,8 @@ Item {
         width: 240
         padding: 5
         closePolicy: Popup.CloseOnPressOutside
+        enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 120 } }
+        exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 80 } }
         contentItem: Column {
             spacing: 2
             Repeater {
@@ -200,7 +203,7 @@ Item {
             }
         }
     }
-    Dialog {
+    AnimatedDialog {
         id: cardGallery
         objectName: "cardChoiceGallery"
         parent: interaction

@@ -215,8 +215,12 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
     if(msg==50) {
         r.u32();int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();
         int np=r.u8(),nl=r.u8(),ns=r.u8(),npos=r.u8();
-        if(l && nl) events.append(QVariantMap{{"kind","move"},{"from",location(p,l,s,pos)},{"to",location(np,nl,ns,npos)},
-            {"card",cardAt(state_,np,nl,ns,npos)},{"fromCard",cardAt(before,p,l,s,pos)}});
+        if(l && nl) {
+            auto source=location(p,l,s,pos);
+            if(l==2) source.insert("count",before.scene().value(p==state_.perspectivePlayer?"ownHand":"opponentHand").toList().size());
+            events.append(QVariantMap{{"kind","move"},{"from",source},{"to",location(np,nl,ns,npos)},
+                {"card",cardAt(state_,np,nl,ns,npos)},{"fromCard",cardAt(before,p,l,s,pos)}});
+        }
     } else if(msg==90) {
         int p=r.u8(),count=r.u8();const bool own=p==state_.perspectivePlayer;
         const int first=before.scene().value(own?"ownHand":"opponentHand").toList().size();

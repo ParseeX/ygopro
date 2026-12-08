@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import "CardGeometry.js" as Geometry
 
 Item {
     id: field
@@ -21,22 +22,22 @@ Item {
         else if(l === 16) { x = p === 0 ? 858 : 38; y = p === 0 ? 472 : 184 }
         else if(l === 32) { x = p === 0 ? 858 : 38; y = 328 }
         else return null
-        const point = plane.mapToItem(target, x + (l === 4 || (l === 8 && s < 5) ? 64 : 52), y + 64)
-        const edge = plane.mapToItem(target, x + 80, y + 64), left = plane.mapToItem(target, x, y + 64)
-        const w = Math.abs(edge.x - left.x)
-        return {x: point.x - w / 2, y: point.y - w * 254 / 354, width: w,
-            rotation: (p === 1 ? 180 : 0) - (l === 4 && (location.position & 12) ? 90 : 0)}
+        const isSlot = l === 4 || (l === 8 && s < 5)
+        const isPile = [1,16,32,64].indexOf(l) >= 0
+        const key = (p === 0 ? "own" : "opponent") + ({1:"Deck",16:"Grave",32:"Banished",64:"Extra"})[l]
+        const depth = isPile ? Geometry.stackDepth((scene[key] || []).length) : 0
+        const h = isPile ? 113 : 116, w = h * 177 / 254
+        const cx = x + (isSlot ? 64 : 52) + depth * 0.18, cy = y + 64 - depth
+        const angle = (p === 1 ? 180 : 0) - (l === 4 && (location.position & 12) ? 90 : 0)
+        const flat = Geometry.rectangle(cx-w/2,cy-h/2,w,h,angle)
+        return Geometry.pose(flat.corners.map(point => plane.mapToItem(target,point.x,point.y)),angle)
     }
     function phaseLabel(value) { return ({1:"DP",2:"SP",4:"M1",8:"BP",16:"BP",32:"BP",64:"BP",128:"BP",256:"M2",512:"EP"})[value] || "" }
     signal cardActivated(int instance, var anchor)
     function placeIndex(p, l, s) { return interaction ? interaction.placeOption(p, l, s) : -1 }
-    // 原版 game.cpp：相机高度 7.8、后退 8.0，俯视角约 44.3°。
-    // 所有场地区域共用一个投影，卡片先保持实体比例，再投影到桌面。
-    readonly property real cameraDepth: Math.hypot(8, 7.8)
-    readonly property real tiltSine: 7.8 / cameraDepth
-    // 保留俯视角，将视点拉远以减轻两侧向内收拢，窗口大小不改变透视强度。
-    readonly property real cameraDistanceScale: 1.8
-    readonly property real depthRatio: 8 * 3.6 / (cameraDepth * cameraDepth * cameraDistanceScale)
+    // 相对正面仅倾斜 18°，减轻卡面的纵向压缩；保留轻微近大远小。
+    readonly property real tiltSine: Math.cos(18 * Math.PI / 180)
+    readonly property real depthRatio: 0.04
     readonly property real perspective: 2 * depthRatio / (1 - depthRatio)
     readonly property real projectedHeight: 760 * tiltSine / (1 + depthRatio)
     readonly property real fitScale: Math.min(width / 1000, height / projectedHeight)
@@ -151,20 +152,16 @@ Item {
                         readonly property bool actionable: !!field.interaction && field.interaction.zoneSelectable(modelData.player, modelData.location)
                         color: "#65142230"; border.color: actionable ? "#8ee4cd" : "#50687c"; border.width: actionable ? 2.5 : 1.5
                         MouseArea { anchors.fill: parent; enabled: parent.actionable; onClicked: field.interaction.activateZone(modelData.player, modelData.location) }
-                        Image {
-                            visible: modelData.back === true
+                        CardPile {
                             anchors.centerIn: parent
                             height: 113; width: height * 177 / 254
-                            source: client.assets.cover || ""
-                            fillMode: Image.PreserveAspectFit; mipmap: true
-                        }
-                        CardTile {
-                            anchors.centerIn: parent
-                            height: 113; width: height * 177 / 254
-                            cardData: parent.topCard; visible: !cardData.empty && field.movingInstances.indexOf(cardData.instance) < 0
-                            rotation: modelData.player === 1 ? 180 : 0
-                            compact: true
-                            onClicked: field.cardActivated(cardData.instance, this)
+                            count: modelData.cards ? modelData.cards.length : modelData.count || 0
+                            topCard: parent.topCard; back: modelData.back === true; opponent: modelData.player === 1
+                            moving: field.movingInstances.indexOf(topCard.instance) >= 0
+                            onActivated: (instance, anchor) => {
+                                if(parent.actionable) field.interaction.activateZone(modelData.player,modelData.location)
+                                else if(instance) field.cardActivated(instance,anchor)
+                            }
                         }
                         Rectangle {
                             anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 7 }
@@ -176,11 +173,6 @@ Item {
                             }
                         }
                     }
-                }
-                Text {
-                    anchors.centerIn: parent
-                    text: "DUEL FIELD"
-                    color: "#708d9a"; font.pixelSize: 16; font.letterSpacing: 5
                 }
                 Repeater {
                     model: [

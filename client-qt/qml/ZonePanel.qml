@@ -5,7 +5,6 @@ import QtQuick.Layouts
 Rectangle {
     id: panel
     property string title: ""
-    property string subtitle: ""
     property var cards: []
     readonly property int columns: Math.max(2, Math.floor((width - 28) / 82))
     property var interaction: null
@@ -16,15 +15,14 @@ Rectangle {
     border.color: "#263747"
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 14
-        spacing: 10
+        anchors.margins: 8
+        spacing: 6
         RowLayout {
             Layout.fillWidth: true
             Label { text: panel.title; font.pixelSize: 14; font.weight: Font.DemiBold; color: "#e5ecf4" }
             Item { Layout.fillWidth: true }
             Label { text: panel.cards.length; font.pixelSize: 13; color: "#93a8bf" }
         }
-        Label { text: panel.subtitle; color: "#8497ac"; font.pixelSize: 11 }
         GridView {
             id: cardsView
             Layout.fillWidth: true
