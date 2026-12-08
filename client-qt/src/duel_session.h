@@ -111,7 +111,7 @@ private:
     QVector<QByteArray> responses_;
     int serial_=0, responseOpcode_=1, requestMessage_=0;
     QByteArray lastPrompt_;
-    int chainMode_=0; // 原版：默认、忽略、显示、可用。
+    int chainMode_=3; // 启动时选中可用时点；0/1/2/3 分别为默认、忽略、显示、可用。
     bool summoning_=false;
     quint32 chainCode_=0;
     QString eventText_, selectionHint_;

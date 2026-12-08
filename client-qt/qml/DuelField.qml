@@ -50,8 +50,10 @@ Item {
         const depth = isPile ? Geometry.stackDepth((scene[key] || []).length) : 0
         const lift = Geometry.stackLift(depth, x + 64, y + 64)
         const h = (isPile ? 113 : 116) * lift.scale, w = h * 177 / 254
-        const cx = x + 64 + lift.x, cy = y + 64 + lift.y
-        const angle = (p === 1 ? 180 : 0) - (l === 4 && (location.position & 12) ? 90 : 0)
+        const overlay = (location.location & 128) !== 0
+        const offset = overlay ? 3*((location.sub === undefined ? location.position : location.sub)+1) : 0
+        const cx = x + 64 + lift.x-offset, cy = y + 64 + lift.y+offset
+        const angle = (p === 1 ? 180 : 0) - (!overlay && l === 4 && (location.position & 12) ? 90 : 0)
         const flat = Geometry.rectangle(cx-w/2,cy-h/2,w,h,angle)
         return Geometry.pose(flat.corners.map(point => plane.mapToItem(target,point.x,point.y)),angle)
     }
@@ -155,13 +157,15 @@ Item {
                                     Rectangle {anchors.centerIn: parent; width: parent.width*1.2; height: 3; rotation: -45; color: "#9ba8b2"}
                                 }
                                 Repeater {
+                                    id: materialStack
+                                    property bool opponent: zoneRow.modelData.opponent === true || (zoneRow.modelData.extra === true && modelData.relativePlayer === 1)
                                     model: modelData.overlayCards || []
                                     delegate: CardTile {
                                         required property var modelData
                                         required property int index
                                         height: 116;width: height*177/254
                                         x: (128-width)/2-(index+1)*3;y: (128-height)/2+(index+1)*3
-                                        rotation: zoneRow.modelData.opponent?180:0;compact: true
+                                        rotation: materialStack.opponent?180:0;compact: true
                                         cardData: Object.assign({},client.cardInfo(modelData.code),modelData)
                                         visible: field.movingInstances.indexOf(modelData.instance)<0
                                         onClicked: field.cardActivated(modelData.instance,this)

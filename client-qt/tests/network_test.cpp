@@ -22,6 +22,51 @@ QByteArray room(int type) {return wire::packet(0x12,QByteArray(20,'\0'))+wire::p
 class NetworkTest:public QObject {
     Q_OBJECT
 private slots:
+    void defaultsToAvailableTiming() {
+        DuelSession s;QCOMPARE(s.chainMode(),3);
+        s.setChainMode(1);QCOMPARE(s.chainMode(),1);
+    }
+    void readableRpsDelaysTurnChoiceEvenInQuickMode() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        s.quickAnimation=true;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(0));QTRY_VERIFY(s.joined());s.setPresentationEnabled(true);
+        QSignalSpy animations(&s,&DuelSession::animationRequested);
+        peer->write(wire::packet(5,QByteArray::fromHex("0103"))+wire::packet(4,{}));
+        QTRY_COMPARE(animations.size(),1);
+        QVERIFY(animations[0][0].toMap()["duration"].toInt()>=1800);
+        QTest::qWait(400);QVERIFY(s.request().isEmpty());
+        QTRY_COMPARE(s.request()["mode"].toString(),QStringLiteral("turnOrder"));
+    }
+    void knownOwnSetDoesNotFlashUnknownBack() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(0)+wire::packet(1,start())+wire::packet(1,draw(0,89631139)));QTRY_COMPARE(s.state().scene()["ownHand"].toList().size(),1);
+        QSignalSpy animations(&s,&DuelSession::animationRequested);
+        peer->write(wire::packet(1,move(0,2,0,0,4,1,8,0)));
+        QTRY_COMPARE(animations.size(),1);
+        const auto card=animations[0][0].toMap()["card"].toMap();
+        QCOMPARE(card["code"].toUInt(),89631139u);QVERIFY(card["faceDown"].toBool());
+        peer->write(wire::packet(1,QByteArray::fromHex("360000000000040108"))+wire::packet(1,draw(0,100)));
+        QTRY_COMPARE(s.state().scene()["ownHand"].toList().size(),1);
+        QCOMPARE(s.state().card(card["instance"].toInt())["code"].toUInt(),89631139u);
+        animations.clear();
+        peer->write(wire::packet(1,move(1,0,0,1,8,0,8,0)));
+        QTRY_COMPARE(animations.size(),1);QCOMPARE(animations[0][0].toMap()["card"].toMap()["code"].toUInt(),0u);
+    }
+    void xyzHostMoveAlsoAnimatesMaterials() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(0)+wire::packet(1,start())+wire::packet(1,move(0,0,0,0,4,1,1,100))
+            +wire::packet(1,move(0,0,0,0,132,1,0,200)));
+        QTRY_COMPARE(s.state().card(s.state().instanceAt(0,4,1))["overlayCount"].toInt(),1);
+        const int material=s.state().instanceAt(0,132,1,0);
+        QSignalSpy animations(&s,&DuelSession::animationRequested);
+        peer->write(wire::packet(1,move(0,4,1,0,4,2,1,100)));
+        QTRY_COMPARE(animations.size(),2);
+        QCOMPARE(animations[1][0].toMap()["card"].toMap()["instance"].toInt(),material);
+        QCOMPARE(animations[1][0].toMap()["to"].toMap()["sub"].toInt(),0);
+    }
     void imageChoicesPreserveProtocol() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();

@@ -12,14 +12,15 @@ AnimatedDialog {
     property int requestSerial: -1
     readonly property bool effectQuestion: request.message === 12 || request.message === 13
     readonly property bool imageChoice: request.mode === "rps" || request.mode === "position"
+    readonly property bool turnOrderChoice: request.mode === "turnOrder"
     readonly property bool immediateChoice: request.min === 1 && request.max === 1
         && request.mode !== "tribute" && request.mode !== "sort"
     title: effectQuestion ? "效果确认" : (request.title || "等待操作")
     modal: false
     onOpened: client.playUiSound(request.localOnly ? "info" : "question")
     closePolicy: Popup.NoAutoClose
-    width: imageChoice ? Math.max(330, (request.options || []).length * 146 + 28) : effectQuestion ? 440 : 590
-    height: imageChoice ? 240 : request.revealedCards && request.revealedCards.length ? 420 : effectQuestion ? Math.min(400, effectText.implicitHeight + 150)
+    width: turnOrderChoice ? 420 : imageChoice ? Math.max(330, (request.options || []).length * 146 + 28) : effectQuestion ? 440 : 590
+    height: turnOrderChoice ? 220 : imageChoice ? 240 : request.revealedCards && request.revealedCards.length ? 420 : effectQuestion ? Math.min(400, effectText.implicitHeight + 150)
         : immediateChoice ? Math.min(470, Math.max(220, (request.options || []).length * 64 + 120)) : 470
     function syncRequest() {
         selected = []
@@ -31,6 +32,32 @@ AnimatedDialog {
     ColumnLayout {
         anchors.fill: parent
         spacing: 10
+        RowLayout {
+            visible: dialog.turnOrderChoice; Layout.fillWidth: true; Layout.fillHeight: true; spacing: 12
+            Repeater {
+                model: dialog.turnOrderChoice ? (dialog.request.options || []) : []
+                delegate: Button {
+                    id: turnChoice
+                    required property var modelData
+                    required property int index
+                    objectName: "turnOrderChoice-"+index
+                    Layout.fillWidth: true; Layout.fillHeight: true
+                    focusPolicy: Qt.NoFocus; Accessible.name: modelData.label
+                    background: Rectangle {
+                        radius: 8; color: turnChoice.down ? "#325469" : turnChoice.hovered ? "#2b4154" : "#223243"
+                        border.width: turnChoice.hovered ? 2 : 1
+                        border.color: turnChoice.hovered ? "#83d8c1" : "#415467"
+                        Rectangle {anchors.top: parent.top; anchors.horizontalCenter: parent.horizontalCenter; anchors.topMargin: 18; width: 28; height: 3; radius: 1.5; color: "#83d8c1"}
+                    }
+                    contentItem: Column {
+                        topPadding: 40; spacing: 12
+                        Text {width: parent.width; text: turnChoice.modelData.label; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 26; color: "#edf5fb"}
+                        Text {width: parent.width; text: turnChoice.index===0 ? "我方先开始" : "对方先开始"; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 12; color: "#a9bdd0"}
+                    }
+                    onClicked: if(dialog.requestSerial===dialog.request.serial)dialog.session.answer(dialog.requestSerial,[index])
+                }
+            }
+        }
         RowLayout {
             visible: dialog.imageChoice
             Layout.alignment: Qt.AlignHCenter
@@ -116,7 +143,7 @@ AnimatedDialog {
         Label { visible: !dialog.effectQuestion && !dialog.immediateChoice; text: "已选 " + dialog.selected.length + " / " + (dialog.request.max || 1); color: "#83d8c1" }
         ListView {
             id: choices
-            visible: !dialog.effectQuestion && !dialog.imageChoice
+            visible: !dialog.effectQuestion && !dialog.imageChoice && !dialog.turnOrderChoice
             Layout.fillWidth: true; Layout.fillHeight: true
             clip: true
             model: dialog.request.options || []

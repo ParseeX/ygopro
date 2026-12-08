@@ -6,7 +6,7 @@ Item {
     readonly property color accent: effectActive ? "#70e5ef" : "#f2cb69"
     // 以 80 像素宽卡图为基准；场地透视会继续等比变换整张卡及其动画。
     readonly property real unitScale: Math.min(width/80, height/(80*254/177))
-    readonly property real strokeWidth: 3.5*unitScale
+    readonly property real strokeWidth: 4.8*unitScale
     readonly property real wavePadding: 12*unitScale
     readonly property real waveSpread: (1.5+9*waveProgress)*unitScale
     property real progress: 0
@@ -17,12 +17,12 @@ Item {
         visible: activity.effectActive
         anchors.fill: parent; color: "transparent"; radius: 2*activity.unitScale
         border.color: activity.accent; border.width: 7*activity.unitScale
-        opacity: 0.16
+        opacity: 0.28
     }
     Rectangle {
         visible: activity.effectActive
         anchors.fill: parent; anchors.margins: activity.unitScale; color: "transparent"; radius: activity.unitScale
-        border.color: activity.accent; border.width: 2*activity.unitScale; opacity: 0.7
+        border.color: activity.accent; border.width: 2.6*activity.unitScale; opacity: 0.9
     }
     Canvas {
         id: trail
@@ -47,9 +47,9 @@ Item {
                 for(let i=0;i<2;++i) {
                     const phase=(activity.waveProgress+i*0.5)%1
                     const spread=(1.5+9*phase)*activity.unitScale
-                    const alpha=Math.sin(Math.PI*phase)*(1-phase)*1.45
+                    const alpha=Math.min(0.98,Math.sin(Math.PI*phase)*(1-phase)*2.3)
                     ctx.strokeStyle=Qt.rgba(activity.accent.r,activity.accent.g,activity.accent.b,alpha)
-                    ctx.lineWidth=(2.5-1.1*phase)*activity.unitScale
+                    ctx.lineWidth=(3.8-1.3*phase)*activity.unitScale
                     ctx.strokeRect(activity.wavePadding-spread,activity.wavePadding-spread,
                                    activity.width+spread*2,activity.height+spread*2)
                 }
@@ -65,9 +65,9 @@ Item {
                 return [inset,inset+h-(d-w)]
             }
             ctx.lineWidth=activity.strokeWidth;ctx.lineCap="round"
-            for(let i=0;i<28;++i) {
-                const a=point((activity.progress-0.20+i/28*0.20)*perimeter)
-                const b=point((activity.progress-0.20+(i+1)/28*0.20)*perimeter)
+            for(let head=0;head<2;++head) for(let i=0;i<28;++i) {
+                const a=point((activity.progress+head*0.5-0.25+i/28*0.25)*perimeter)
+                const b=point((activity.progress+head*0.5-0.25+(i+1)/28*0.25)*perimeter)
                 ctx.strokeStyle=Qt.rgba(activity.accent.r,activity.accent.g,activity.accent.b,0.15+0.85*i/27)
                 ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()
             }

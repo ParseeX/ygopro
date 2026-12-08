@@ -70,8 +70,10 @@ Item {
             from: from, to: to, instance: instance,
             initialCard: displayCard(event.fromCard), finalCard: displayCard(event.card),
             duration: event.duration || 320, delay: event.delay || 0, motion: event.kind,
-            flip: event.kind === "position" && !!event.fromCard.faceDown !== !!event.card.faceDown
-                || event.from.location === 1 && event.to.location === 2
+            knownSet: !!event.card.code && event.card.known !== false && !!event.card.faceDown && [4,8].indexOf(event.to.location)>=0,
+            flip: !(event.card.code && event.card.faceDown && [4,8].indexOf(event.to.location)>=0)
+                && (event.kind === "position" && !!event.fromCard.faceDown !== !!event.card.faceDown
+                || event.from.location === 1 && event.to.location === 2)
         })
         if(flight) flights = flights.concat([flight])
     }
@@ -85,6 +87,7 @@ Item {
             property var initialCard
             property var finalCard
             property bool flip: false
+            property bool knownSet: false
             property string motion: "move"
             property int duration: 320
             property int delay: 0
@@ -98,11 +101,13 @@ Item {
                 return Geometry.pose(value.corners.map(p=>({x:p.x+dx,y:p.y})),value.rotation)
             }
             width: 177; height: 254
+            z: finalCard.location===128 ? -1 : 0
             opacity: motion==="appear" ? progress : motion==="disappear" ? 1-progress : motion==="target" ? 0.15+0.85*Math.abs(Math.cos(progress*Math.PI*3)) : 1
             transform: Matrix4x4 { matrix: Geometry.matrix(flight.pose.corners) }
             CardTile {
                 id: flyingCard
                 anchors.fill: parent; compact: true
+                faceOpacity: flight.knownSet ? (flight.initialCard.faceDown ? 0.32 : 1-0.68*flight.progress) : 1
                 cardData: flight.motion==="reveal" ? (flight.progress<0.12 || flight.progress>0.88 ? flight.initialCard : flight.finalCard)
                     : (flight.motion==="shuffleHand" || flight.motion==="shuffleSet") && flight.progress<0.8 ? flight.initialCard : flight.flip ? flight.initialCard : flight.finalCard
                 effectActive: flight.motion==="highlight" || flight.motion==="target" || flight.motion==="reveal"
@@ -183,19 +188,28 @@ Item {
             property int instance: 0
             property int own: 0
             property int opponent: 0
-            property int duration: 1000
+            property int duration: 2000
             property real progress: 0
-            Repeater {
-                model: [result.opponent,result.own]
-                delegate: Item {
-                    required property int modelData
-                    required property int index
-                    width: 100;height: 128;x: (result.width-width)/2
-                    readonly property real travel: Math.min(1,result.progress*2)
-                    y: index===0 ? -height+(result.height/2-20)*travel : result.height-(result.height/2-20)*travel
-                    HandGesture {id: hand;anchors.fill: parent;gesture: parent.modelData}
-                    Text {visible: hand.status!==Image.Ready;anchors.centerIn: parent;text: ["?","剪刀","石头","布"][parent.modelData] || "?";color: "#e7eff6";font.pixelSize: 30}
+            readonly property string outcome: own===opponent ? "平局 · 再来一次" : (own-opponent+3)%3===1 ? "猜拳胜利" : "对方猜拳胜利"
+            Rectangle {
+                width: 380;height: 252;radius: 12;color: "#f0182735";border.color: "#4f7184"
+                x: animationSurface.presentationCenter.x-width/2
+                y: animationSurface.presentationCenter.y-height/2
+                opacity: Math.min(1,result.progress*10)
+                scale: 0.96+0.04*Math.min(1,result.progress*10)
+                Text {anchors.horizontalCenter: parent.horizontalCenter;y: 18;text: result.outcome;color: "#ebf4fa";font.pixelSize: 24;font.bold: true}
+                Repeater {
+                    model: [result.own,result.opponent]
+                    delegate: Item {
+                        required property int modelData
+                        required property int index
+                        width: 110;height: 140;x: index===0 ? 40 : 230;y: 58
+                        HandGesture {id: hand;anchors.fill: parent;gesture: parent.modelData}
+                        Text {visible: hand.status!==Image.Ready;anchors.centerIn: parent;text: ["?","剪刀","石头","布"][parent.modelData] || "?";color: "#e7eff6";font.pixelSize: 30}
+                        Text {anchors.horizontalCenter: parent.horizontalCenter;y: 150;text: index===0 ? "我方" : "对方";color: "#a7bdce";font.pixelSize: 15}
+                    }
                 }
+                Text {anchors.centerIn: parent;text: "VS";color: "#7291a4";font.pixelSize: 20}
             }
             NumberAnimation on progress {from: 0;to: 1;duration: result.duration;onFinished: animationSurface.finish(result)}
         }

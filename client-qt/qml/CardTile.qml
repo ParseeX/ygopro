@@ -10,6 +10,9 @@ AbstractButton {
     property bool chosen: false
     property bool selectable: false
     property bool activatable: false
+    property bool dimFaceDown: false
+    property real faceOpacity: !concealed && cardData.faceDown && (setOnField || dimFaceDown) ? 0.32 : 1
+    function menuPoint(target) { return tile.mapToItem(target, width/2, 0) }
     readonly property bool selectingCandidate: selectable && !chosen && [15,20,23,25,26].indexOf(client.session.request.message) >= 0
     readonly property bool related: !!cardData.instance && client.hoveredInstance > 0 &&
         ((cardData.equipRelated || []).indexOf(client.hoveredInstance) >= 0
@@ -64,7 +67,7 @@ AbstractButton {
     }
     contentItem: Item {
         clip: true
-        opacity: tile.setOnField && !tile.concealed ? 0.32 : 1
+        opacity: tile.faceOpacity
         Rectangle {
             visible: !tile.emptySlot && !tile.concealed && !tile.artworkReady
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 4 }

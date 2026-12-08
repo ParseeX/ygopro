@@ -9,6 +9,7 @@ Rectangle {
     property real cardHeight: 100
     property int columns: 0
     property int visibleRows: 0
+    property bool dimFaceDown: false
     readonly property real cardGap: columns > 0 ? 3 : 8
     readonly property real horizontalPadding: columns > 0 ? 7 : 12
     readonly property real verticalPadding: columns > 0 ? 5 : 12
@@ -51,6 +52,7 @@ Rectangle {
                 selectable: !!panel.interaction && panel.interaction.selectable(modelData.instance)
                 activatable: !!panel.interaction && panel.interaction.activatable(modelData.instance)
                 cardData: modelData
+                dimFaceDown: panel.dimFaceDown
                 opacity: panel.movingInstances.indexOf(modelData.instance) >= 0 ? 0 : 1
                 onClicked: panel.cardActivated(modelData.instance, this)
             }

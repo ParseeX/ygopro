@@ -84,6 +84,29 @@ Item {
             wait(160)
             verify(activity.waveSpread!==before,"可发动光波必须向外扩散，不能仅改变透明度")
         }
+        function test_turnOrderChoiceIsImmediate() {
+            testSession.request={serial:931,mode:"turnOrder",title:"选择先后攻",min:1,max:1,options:[{label:"先攻"},{label:"后攻"}]}
+            const dialog=createTemporaryObject(responseComponent,ui.contentItem,{session:testSession})
+            tryCompare(dialog,"opened",true)
+            mouseClick(findChild(dialog.contentItem,"turnOrderChoice-1"))
+            compare(testSession.answeredSerial,931);compare(testSession.answeredChoices,[1])
+        }
+        function test_knownSetTransitionsWithoutFlip() {
+            const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:location=>({x:200,y:180,width:80,rotation:0})})
+            animation.play({kind:"position",duration:1000,from:{location:4},to:{location:4},
+                fromCard:{code:89631139,known:true,faceDown:false},card:{code:89631139,known:true,faceDown:true,location:4,instance:99}})
+            const flight=animation.flights[0]
+            verify(flight.knownSet);verify(!flight.flip)
+            compare(flight.finalCard.code,89631139)
+            animation.clear()
+        }
+        function test_overlayPoseUsesStackIndexWithoutDefenseRotation() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const a=board.field.pointFor({player:0,location:132,sequence:2,sub:0,position:1},board)
+            const b=board.field.pointFor({player:0,location:132,sequence:2,sub:4,position:8},board)
+            compare(a.rotation,0);compare(b.rotation,0)
+            verify(b.center.x<a.center.x);verify(b.center.y>a.center.y)
+        }
         function test_legacyPresentationsReleaseTheirItems() {
             const animation=createTemporaryObject(animationComponent,ui.contentItem,
                 {locate: location=>({x:200,y:180,width:80,rotation:0})})
@@ -643,6 +666,39 @@ Item {
             compare(testSession.answeredSerial,901)
             compare(testSession.answeredChoices,[1])
         }
+        function test_commandOrderMatchesLegacy() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            testSession.request={serial:910,message:11,min:1,max:1,options:[
+                {index:0,instance:11,action:"通常召唤"},{index:1,instance:11,action:"特殊召唤"},
+                {index:2,instance:11,action:"改变表示"},{index:3,instance:11,action:"盖放怪兽"},
+                {index:4,instance:11,action:"盖放魔陷"},{index:5,instance:11,action:"发动效果"}]}
+            wait(50)
+            board.control.activateCard(11,findChild(board,"card-11"))
+            tryCompare(board.control.menu,"opened",true)
+            compare(board.control.menuOptions.map(o=>o.index),[5,0,1,3,4,2])
+            mouseClick(findChild(board.control.menu.contentItem,"cardAction-5"))
+            compare(testSession.answeredChoices,[5])
+        }
+        function test_menuPlacementDoesNotDependOnPreviousCard() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            testSession.request={serial:911,message:11,min:1,max:1,options:[
+                {index:0,instance:11,action:"通常召唤"},{index:1,instance:12,action:"通常召唤"},
+                {index:2,instance:12,action:"盖放怪兽"},{index:3,instance:12,action:"发动效果",description:"较长的效果说明用于检查换行后的菜单高度与定位保持一致"}]}
+            wait(50)
+            board.control.activateCard(11,findChild(board,"card-11"));tryCompare(board.control.menu,"opened",true)
+            board.control.menu.close();tryCompare(board.control.menu,"visible",false)
+            board.control.activateCard(12,findChild(board,"card-12"));tryCompare(board.control.menu,"opened",true)
+            const first=Qt.point(board.control.menu.x,board.control.menu.y)
+            board.control.menu.close();tryCompare(board.control.menu,"visible",false)
+            board.control.activateCard(12,findChild(board,"card-12"));tryCompare(board.control.menu,"opened",true)
+            compare(board.control.menu.x,first.x);compare(board.control.menu.y,first.y)
+        }
+        function test_rightClickDeclinesEffectOutsideDialog() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            testSession.request={serial:912,message:12,min:1,max:1,options:[{label:"是"},{label:"否"}]}
+            mouseClick(board,40,400,Qt.RightButton)
+            compare(testSession.answeredSerial,912);compare(testSession.answeredChoices,[1])
+        }
         function test_selectionGalleryLocations_data() {
             const cases=[]
             for(const message of [15,26]) for(const location of [1,16,32,64,132])
@@ -1003,6 +1059,7 @@ Item {
             const extraId=client.scene.ownExtra[0].instance
             const extraCard=findChild(ownExtra,"card-"+extraId)
             verify(extraCard!==null && !extraCard.concealed,"自己的里侧额外仍显示已知卡图")
+            compare(extraCard.faceOpacity,0.32)
             mouseMove(extraCard,extraCard.width/2,extraCard.height/2)
             tryVerify(()=>client.detail.code===89631139)
             testDriver.sendFixtureMessage("0f0000010101a3a9570500400000")
@@ -1084,6 +1141,11 @@ Item {
             const question=item("chainQuestion")
             mouseClick(findChild(question.contentItem,"chainNo"))
             tryVerify(()=>{const card=findChild(ui.contentItem,"card-"+availableId);return card && !card.activatable})
+            testDriver.sendFixtureMessage("0d0000000000")
+            tryVerify(()=>client.session.request.message===13)
+            tryCompare(item("responseDialog"),"opened",true)
+            mouseClick(item("duelStage"),40,220,Qt.RightButton)
+            tryVerify(()=>client.session.request.serial===undefined)
             client.session.leave()
         }
     }

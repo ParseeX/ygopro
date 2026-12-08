@@ -117,6 +117,7 @@ ApplicationWindow {
                 SideZone {
                     objectName: "ownExtraPanel"
                     title: "我方额外"; visibleRows: 3
+                    dimFaceDown: true
                     cards: window.scene.ownExtra || []
                 }
                 Rectangle {

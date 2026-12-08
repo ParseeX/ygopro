@@ -33,6 +33,7 @@ Item {
             model: row.cards
             delegate: CardTile {
                 id: handCard
+                function menuPoint(target) { return row.mapToItem(target, handCard.x+handCard.width/2, handCard.y) }
                 required property var modelData
                 required property int index
                 height: row.heightFor(row.cards.length); width: height*177/254

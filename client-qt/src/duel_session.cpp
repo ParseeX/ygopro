@@ -225,7 +225,7 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
         QVariantList options;
         if(op==3) for(int i=1;i<=3;++i) options.append(option(QStringList{QStringLiteral("剪刀"),QStringLiteral("石头"),QStringLiteral("布")}[i-1],QByteArray(1,char(i))));
         else {options.append(option(QStringLiteral("先攻"),QByteArray(1,1)));options.append(option(QStringLiteral("后攻"),QByteArray(1,0)));}
-        publishRequest(op==3?QStringLiteral("选择猜拳"):QStringLiteral("选择先后攻"),options,1,1,false,op==3?"rps":"single"); break;
+        publishRequest(op==3?QStringLiteral("选择猜拳"):QStringLiteral("选择先后攻"),options,1,1,false,op==3?"rps":"turnOrder"); break;
     }
     case 1: {
         if(body.isEmpty()) throw Error("决斗消息为空");
@@ -271,8 +271,8 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
         const int a=r.u8(),b=r.u8();r.end();const QStringList hands={"?",QStringLiteral("剪刀"),QStringLiteral("石头"),QStringLiteral("布")};
         if(a<1 || a>3 || b<1 || b>3)throw Error("猜拳结果无效");
         const QString text=QStringLiteral("猜拳：%1 / %2").arg(hands[a],hands[b]);log(text);
-        emit animationRequested({{"kind","rps"},{"own",a},{"opponent",b},{"duration",quickAnimation?200:1000}});
-        if(presentationEnabled_)presentationTimer_.start(quickAnimation?200:1000);break;
+        emit animationRequested({{"kind","rps"},{"own",a},{"opponent",b},{"duration",2000}});
+        if(presentationEnabled_)presentationTimer_.start(2000);break;
     }
     case 6: case 0x11: case 0x14: case 0x17: case 0x30: break;
     case 9: r.skip(12); r.end(); break;
@@ -303,7 +303,9 @@ QString DuelSession::desc(quint32 code) const {return description?description(co
 QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState& before) const {
     Reader r(message);const int msg=r.u8();QVariantList events;
     const auto location=[this](int p,int l,int s,int pos) {
-        return QVariantMap{{"player",p^state_.perspectivePlayer},{"location",l},{"sequence",s},{"position",pos}};
+        QVariantMap result{{"player",p^state_.perspectivePlayer},{"location",l},{"sequence",s},{"position",(l&128)?0:pos}};
+        if(l&128)result.insert("sub",pos);
+        return result;
     };
     // 动画只使用已校验场面中的卡号；不直接把网络负载的卡号交给界面。
     const auto cardAt=[](const DuelState& state,int p,int l,int s,int pos) {
@@ -319,6 +321,16 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             events.append(QVariantMap{{"kind",!l?"appear":!nl?"disappear":samePile?"peek":"move"},{"from",source},{"to",nl?location(np,nl,ns,npos):source},
                 {"duration",!l||!nl?333:167},{"card",nl?cardAt(state_,np,nl,ns,npos):cardAt(before,p,l,s,pos)},
                 {"fromCard",l?cardAt(before,p,l,s,pos):cardAt(state_,np,nl,ns,npos)}});
+            // 移动超量怪兽时，素材必须从原叠放位置一起移动，不能提前跳到终点。
+            if(l==4 && nl==4) {
+                const auto host=cardAt(before,p,l,s,pos);
+                for(const auto& value:host.value("overlayCards").toList()) {
+                    const auto old=value.toMap();const int id=old.value("instance").toInt();
+                    const auto to=state_.locationOf(id);if(to.isEmpty())continue;
+                    events.append(QVariantMap{{"kind","move"},{"from",before.locationOf(id)},{"to",to},
+                        {"duration",167},{"card",state_.card(id)},{"fromCard",old}});
+                }
+            }
         }
     } else if(msg==90) {
         int p=r.u8(),count=r.u8();const bool own=p==state_.perspectivePlayer;
@@ -403,7 +415,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         QString text;
         if(msg==133) {const int result=r.u8();const QStringList hands={"?",QStringLiteral("剪刀"),QStringLiteral("石头"),QStringLiteral("布")};
             const int a=result&3,b=(result>>2)&3;
-            events.append(QVariantMap{{"kind","rps"},{"own",state_.perspectivePlayer?b:a},{"opponent",state_.perspectivePlayer?a:b},{"duration",1000}});
+            events.append(QVariantMap{{"kind","rps"},{"own",state_.perspectivePlayer?b:a},{"opponent",state_.perspectivePlayer?a:b},{"duration",2000}});
             text=QStringLiteral("猜拳：%1 / %2").arg(hands[a],hands[b]);}
         else {r.u8();const int count=r.u8();QStringList results;for(int i=0;i<count;++i){const int value=r.u8();results.append(msg==130?(value?QStringLiteral("正面"):QStringLiteral("反面")):QString::number(value));}
             text=(msg==130?QStringLiteral("投掷硬币："):QStringLiteral("投掷骰子："))+results.join(" · ");}
@@ -457,7 +469,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
     }
     if(quickAnimation) for(auto& value:events) {
         auto event=value.toMap();const auto kind=event.value("kind").toString();
-        if(kind=="showCard" || kind=="banner" || kind=="highlight" || kind=="zones" || kind=="appear" || kind=="disappear" || kind=="rps")
+        if(kind=="showCard" || kind=="banner" || kind=="highlight" || kind=="zones" || kind=="appear" || kind=="disappear")
             event["duration"]=qMin(200,event.value("duration").toInt());
         else if(kind=="reveal") {event["delay"]=event.value("delay").toInt()/event.value("duration").toInt()*367;event["duration"]=367;}
         else if(kind=="life")event["duration"]=367;

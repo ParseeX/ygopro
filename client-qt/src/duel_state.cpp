@@ -60,7 +60,7 @@ QVariantMap DuelState::present(const DuelCard& c, int location) const {
     v.insert("empty", !c.id); v.insert("known", c.code != 0 || !c.id);
     v.insert("location", location);
     v.insert("viewLocked",location==16 && cannotCheckGrave);
-    v.insert("faceDown", location == 1 ? deckReversed == c.reversed : location != 2 && bool(c.position & 0xA));
+    v.insert("faceDown", location == 1 ? deckReversed == c.reversed : location != 2 && location != 128 && bool(c.position & 0xA));
     v.insert("defensePosition", location == 4 && bool(c.position & 0xC));
     v.insert("overlayCount", c.overlays.size());
     QVariantList materials;for(const auto& overlay:c.overlays) {auto card=present(overlay,128);card["faceDown"]=false;materials.append(card);}v.insert("overlayCards",materials);
@@ -251,7 +251,10 @@ void DuelState::parse(Reader& r) {
         int p = r.u8(), l = r.u8(), s = r.u8(), pos = r.u8();
         int np = r.u8(), nl = r.u8(), ns = r.u8(), npos = r.u8(); r.u32();
         auto c = l ? remove(p,l,s,pos) : create();
-        c.code = code; c.position = npos;
+        // 自己已知的手牌盖放时，MOVE 可能先给 0，再由查询补卡号；保留同一实例的已知身份。
+        const bool knownOwnSet=code==0 && c.code && p==perspectivePlayer && np==p && l==2 && (nl==4 || nl==8) && (npos&0xA);
+        if(!knownOwnSet)c.code = code;
+        c.position = npos;
         if(l!=nl) {clearRelations(c.id);c.values.remove("equipped");if(l&12)c.values.remove("counters");}
         if(nl) insert(np,nl,ns,npos,c);
         break;
@@ -260,7 +263,11 @@ void DuelState::parse(Reader& r) {
         auto code = r.u32(); int p=r.u8(),l=r.u8(),s=r.u8(); r.u8(); int pos=r.u8();
         auto& c=at(p,l,s); c.code=code; c.position=pos; break;
     }
-    case 54: case 60: case 62: case 64: {
+    case 54: {
+        // SET 是盖放完成通知；位置和身份已由 MOVE/QUERY 更新，不能用其中的隐藏卡号清空已知卡图。
+        r.u32();r.u8();r.u8();r.u8();r.u8();break;
+    }
+    case 60: case 62: case 64: {
         auto code=r.u32(); int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();
         auto& c=at(p,l,s); c.code=code; c.position=pos; break;
     }

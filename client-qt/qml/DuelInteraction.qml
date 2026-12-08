@@ -32,6 +32,7 @@ Item {
     property var selected: []
     property var menuOptions: []
     property int menuSerial: -1
+    property point menuOrigin: Qt.point(0, 0)
     property var galleryOptions: []
     property int gallerySerial: -1
     readonly property alias menu: cardMenu
@@ -114,11 +115,11 @@ Item {
         const choices = optionsFor(instance)
         if(!choices.length) return
         if(actionRequest || choices.length > 1) {
-            menuOptions = choices
+            const order={"发动效果":0,"通常召唤":1,"特殊召唤":2,"盖放怪兽":3,"盖放魔陷":4,"改变表示":5,"攻击":6}
+            const rank=o => o.operationEffect ? 8 : (order[o.action] === undefined ? 7 : order[o.action])
+            menuOptions = choices.slice().sort((a,b)=>rank(a)-rank(b) || a.index-b.index)
             menuSerial = request.serial
-            const point = anchor ? anchor.mapToItem(interaction, anchor.width / 2, 0) : Qt.point(width / 2, height / 2)
-            cardMenu.x = Math.max(8, Math.min(width - cardMenu.width - 8, point.x - cardMenu.width / 2))
-            cardMenu.y = Math.max(8, Math.min(height - cardMenu.implicitHeight - 8, point.y - cardMenu.implicitHeight))
+            menuOrigin = anchor ? anchor.menuPoint(interaction) : Qt.point(width / 2, height / 2)
             cardMenu.open()
         } else toggle(choices[0].index)
     }
@@ -135,6 +136,7 @@ Item {
             && options.some(o => o.relativePlayer === relativePlayer && o.location === location)
     }
     function cancelOrFinish() {
+        if(request.message === 12 || request.message === 13) { session.answer(request.serial, [1]); return }
         if(cardMenu.visible) { cardMenu.close(); return }
         if(chainRequest) {
             if(cardGallery.visible) { cardGallery.close(); return }
@@ -232,6 +234,8 @@ Item {
         parent: interaction
         width: 240
         padding: 5
+        x: Math.max(8, Math.min(interaction.width-width-8, interaction.menuOrigin.x-width/2))
+        y: Math.max(8, Math.min(interaction.height-implicitHeight-8, interaction.menuOrigin.y-implicitHeight))
         closePolicy: Popup.CloseOnPressOutside
         enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 120 } }
         exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 80 } }
