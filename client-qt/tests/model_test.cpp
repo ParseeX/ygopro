@@ -31,6 +31,26 @@ private:
         QSqlDatabase::removeDatabase(connection);
     }
 private slots:
+    void expansionStringFilesMatchOriginalLoadingRules() {
+        QTemporaryDir dir;makeDatabase(dir.filePath("cards.cdb"));
+        QVERIFY(QDir(dir.path()).mkpath("expansions"));
+        const auto write=[&](const QString& path,const QByteArray& data) {
+            QFile file(dir.filePath(path));QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(data),data.size());
+        };
+        write("strings.conf","!system 1605 base\n!counter 1234 base counter\n");
+        write("expansions/test-strings.conf","!system 1605 expansion\n!system 2000 extra prompt\n!counter 1234 expansion counter\n!victory 42 extra victory\n");
+        write("expansions/ignored.txt","!system 1605 wrong\n");
+        CardCatalog catalog;QString error;QVERIFY(catalog.load(dir.path(),&error));
+        QCOMPARE(catalog.description(1605),QStringLiteral("expansion"));
+        QCOMPARE(catalog.description(2000),QStringLiteral("extra prompt"));
+        QCOMPARE(catalog.counterName(0x1234),QStringLiteral("expansion counter"));
+        QCOMPARE(catalog.victoryReason(0x42),QStringLiteral("extra victory"));
+        QFile::remove(dir.filePath("expansions/test-strings.conf"));
+        QVERIFY(catalog.load(dir.path(),&error));
+        QCOMPARE(catalog.description(1605),QStringLiteral("base"));
+        QVERIFY(catalog.description(2000).isEmpty());
+    }
     void deckEditingPreservesFilesAndDraftAcrossSideDecking() {
         QTemporaryDir dir;DeckDocument doc;
         doc.cardInfo=[](quint32 code){return QVariantMap{{"name",QString::number(code)},{"type",code==2?0x2001:code==4?0x4001:17}};};

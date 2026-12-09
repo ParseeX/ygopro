@@ -189,10 +189,17 @@ ApplicationWindow {
                             OperationButton { text: "卡图选卡"; visible: duelInteraction.chainOptions.some(o => !duelInteraction.onBoard(o)); onClicked: duelInteraction.showChoices() }
                         }
                         OperationButton { visible: client.liveMode && window.session.request.serial !== undefined && !duelInteraction.handlesRequest; text: "处理当前操作"; primary: true; onClicked: responseDialog.open() }
-                        OperationButton {
-                            objectName: "surrenderButton"; text: "投降"
-                            visible: window.session.inDuel && !window.session.observer && !window.session.info.finished
-                            onClicked: surrenderDialog.open()
+                        Flow {
+                            Layout.fillWidth: true; spacing: 4
+                            OperationButton {
+                                objectName: "duelLogButton"; text: "对局记录"
+                                onClicked: duelLogDialog.open()
+                            }
+                            OperationButton {
+                                objectName: "surrenderButton"; text: "投降"
+                                visible: window.session.inDuel && !window.session.observer && !window.session.info.finished
+                                onClicked: surrenderDialog.open()
+                            }
                         }
                         Flow {
                             Layout.fillWidth: true; spacing: 4
@@ -446,6 +453,41 @@ ApplicationWindow {
         }
     }
     ConnectionDialog { id: connectionDialog; anchors.centerIn: parent; onEditDeckRequested: {connectionDialog.close();deckEditorDialog.open()} }
+    AnimatedDialog {
+        id: duelLogDialog; objectName: "duelLogDialog"
+        anchors.centerIn: parent; title: "对局记录"
+        width: Math.min(620, window.width - 64); height: Math.min(480, window.height - 80)
+        modal: true; rightClickEnabled: true; onRightClicked: close()
+        ColumnLayout {
+            anchors.fill: parent; spacing: 12
+            ListView {
+                id: duelLogList; objectName: "duelLogList"
+                Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 1
+                model: window.session.messages
+                ScrollBar.vertical: ScrollBar {}
+                delegate: Rectangle {
+                    required property string modelData
+                    required property int index
+                    width: ListView.view.width; height: recordText.implicitHeight + 20
+                    color: index % 2 ? Theme.panel : Theme.input; radius: 5
+                    Text {
+                        id: recordText; x: 12; y: 10; width: parent.width - 24
+                        text: modelData; textFormat: Text.PlainText; wrapMode: Text.Wrap
+                        color: modelData.indexOf("G")===0 ? Theme.own : Theme.text
+                        font.pixelSize: 13
+                    }
+                }
+                Label { anchors.centerIn: parent; visible: duelLogList.count===0; text: "暂无记录"; color: Theme.muted }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                UiButton { text: "最新"; enabled: duelLogList.count>0; onClicked: duelLogList.positionViewAtEnd() }
+                Item { Layout.fillWidth: true }
+                UiButton { objectName: "duelLogCloseButton"; text: "关闭"; onClicked: duelLogDialog.close() }
+            }
+        }
+        onOpened: duelLogList.positionViewAtEnd()
+    }
     FileDialog {id:replayOpenFile;title:"播放录像";nameFilters:["YGOPro 录像 (*.yrp)"];onAccepted:client.engine.openReplay(selectedFile)}
     DeckEditorDialog {id:deckEditorDialog;anchors.centerIn:parent}
     AnimatedDialog {

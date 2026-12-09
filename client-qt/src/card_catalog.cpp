@@ -35,8 +35,11 @@ bool CardCatalog::load(const QString& root, QString* error) {
             return false;
         }
     }
-    // 基础字符串与扩展字符串按相同覆盖顺序加载，不改写原文件。
-    for(const QString& path : {QDir(root_).filePath("strings.conf"), expansions.filePath("strings.conf")}) {
+    // 原版读取扩展目录的所有 .conf；更新包不一定命名为 strings.conf。
+    QStringList stringFiles{QDir(root_).filePath("strings.conf")};
+    for(const auto& name : expansions.entryList({"*.conf"}, QDir::Files, QDir::Name))
+        stringFiles.append(expansions.filePath(name));
+    for(const QString& path : stringFiles) {
         QFile file(path);
         if(!file.open(QIODevice::ReadOnly | QIODevice::Text)) continue;
         QTextStream stream(&file);

@@ -141,7 +141,7 @@ void DuelSession::fail(const QString& message) {
     error_=message; status_=QStringLiteral("连接已停止"); active_=joined_=inDuel_=ready_=siding_=sideSubmitted_=false;createPacket_.clear();
     password_.clear(); timeout_.stop(); clearRequest(); socket_.abort(); emit changed();
 }
-void DuelSession::log(const QString& message) { messages_.append(message); while(messages_.size()>100) messages_.removeFirst(); }
+void DuelSession::log(const QString& message) { messages_.append(message); while(messages_.size()>500) messages_.removeFirst(); }
 void DuelSession::receive() {
     incoming_+=socket_.readAll();
     try {
@@ -622,6 +622,12 @@ void DuelSession::updateEvent(const QByteArray& message) {
         r.u8();const int count=r.u8();QStringList values;
         for(int i=0;i<count;++i){const int value=r.u8();values.append(msg==130?(value?QStringLiteral("正面"):QStringLiteral("反面")):QString::number(value));}
         log((msg==130?QStringLiteral("投掷硬币："):QStringLiteral("投掷骰子："))+values.join(" · "));
+    }
+    if(msg==40) log(QStringLiteral("G%1 · T%2").arg(gameNumber_).arg(state_.turn));
+    // 记录协议已经公开的事件；抽卡只记录数量，不能从状态卡库补出对手手牌身份。
+    if(msg==53 || msg==54 || msg==55 || msg==60 || msg==62 || msg==64 || msg==71
+       || msg==90 || msg==91 || msg==92 || msg==110 || msg==112) {
+        if(!eventText_.isEmpty() && eventText_!=QStringLiteral("描述未收录")) log(eventText_);
     }
 }
 void DuelSession::clearRequest() {request_.clear();responses_.clear();++serial_;emit requestChanged();}

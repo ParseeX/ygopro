@@ -24,6 +24,24 @@ QByteArray room(int type) {return wire::packet(0x12,QByteArray(20,'\0'))+wire::p
 class NetworkTest:public QObject {
     Q_OBJECT
 private slots:
+    void duelHistoryKeepsPublicActionsWithoutOpponentHandIdentity() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        s.cardName=[](quint32 code){return code==123?QStringLiteral("公开怪兽"):QStringLiteral("隐藏手牌");};
+        s.description=[](quint32 id){return QMap<quint32,QString>{{1603,QStringLiteral("通常召唤 %ls")},{1612,QStringLiteral("对方抽卡 %d")},{1613,QStringLiteral("受到伤害 %d")}}.value(id);};
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        QByteArray summon;wire::u8(summon,60);wire::u32(summon,123);summon+=QByteArray::fromHex("00040001");
+        QByteArray damage=QByteArray::fromHex("5b00");wire::u32(damage,500);
+        peer->write(room(0)+wire::packet(1,start())+wire::packet(1,QByteArray::fromHex("2800"))
+            +wire::packet(1,draw(1,999))+wire::packet(1,move(0,0,0,0,4,0,1,123))
+            +wire::packet(1,summon)+wire::packet(1,damage));
+        QTRY_VERIFY(s.messages().contains(QStringLiteral("受到伤害 500")));
+        const auto history=s.messages();
+        QVERIFY(history.contains(QStringLiteral("G1 · T1")));
+        QVERIFY(history.contains(QStringLiteral("对方抽卡 1")));
+        QVERIFY(history.contains(QStringLiteral("通常召唤 公开怪兽")));
+        QVERIFY(!history.join('\n').contains(QStringLiteral("隐藏手牌")));
+        QVERIFY(!history.join('\n').contains("999"));
+    }
     void matchSideDeckingKeepsConnectionAndValidatesEntireDeck() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();

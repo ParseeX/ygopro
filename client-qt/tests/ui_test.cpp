@@ -38,19 +38,24 @@ public slots:
     }
     void sideTransition(bool start) {fixturePeer_->write(ygo::quick::wire::packet(start?0x15:7));}
     bool liveAvatarProbeEnabled() const { return qEnvironmentVariableIsSet("YGO_TEST_LIVE_AVATAR"); }
+    void resetAvatarRequests() { avatarRequests_.clear(); }
+    int avatarRequestCount(const QString& name) const { return avatarRequests_.value(name); }
     QString avatarFixtureEndpoint() {
         if(!avatarServer_.isListening()) {
             if(!avatarServer_.listen(QHostAddress::LocalHost,0)) return {};
             connect(&avatarServer_,&QTcpServer::newConnection,this,[this] {
                 auto peer=avatarServer_.nextPendingConnection();
                 connect(peer,&QTcpSocket::disconnected,peer,&QObject::deleteLater);
-                connect(peer,&QTcpSocket::readyRead,peer,[peer] {
+                connect(peer,&QTcpSocket::readyRead,peer,[this,peer] {
                     const auto request=peer->readAll();
                     const auto name=QUrl::fromPercentEncoding(request.split(' ').value(1));
+                    const auto account=name.mid(1).chopped(7);
+                    const int attempt=++avatarRequests_[account];
                     const bool missing=name.contains("missing");
+                    const bool unavailable=name.contains("offline") || (name.contains("retry") && attempt==1);
                     const QByteArray body=missing?"not found":name.contains(QStringLiteral("水橋パルスィ"))?"https://example.com/own.png":"https://example.com/other.png";
-                    QTimer::singleShot(name.contains(QStringLiteral("水橋パルスィ"))?120:0,peer,[peer,body,missing]{
-                        peer->write(QByteArray("HTTP/1.1 ")+(missing?"404 Not Found":"200 OK")+"\r\nContent-Length: "+QByteArray::number(body.size())+"\r\nConnection: close\r\n\r\n"+body);
+                    QTimer::singleShot(name.contains(QStringLiteral("水橋パルスィ"))?120:0,peer,[peer,body,missing,unavailable]{
+                        peer->write(QByteArray("HTTP/1.1 ")+(missing?"404 Not Found":unavailable?"503 Service Unavailable":"200 OK")+"\r\nContent-Length: "+QByteArray::number(body.size())+"\r\nConnection: close\r\n\r\n"+body);
                         peer->disconnectFromHost();
                     });
                 });
@@ -185,6 +190,7 @@ private:
     ygo::quick::ClientController controller_;
     QTcpServer server_;
     QTcpServer avatarServer_;
+    QHash<QString,int> avatarRequests_;
     QTcpServer sideServer_;
     QTcpSocket* fixturePeer_=nullptr;
 };

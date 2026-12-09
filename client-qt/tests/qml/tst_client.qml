@@ -149,6 +149,44 @@ Item {
             tryCompare(avatar,"status",Image.Ready,20000)
             verify(String(avatar.imageSource).indexOf("/avatars/")>=0)
         }
+        function test_duelLogCanOpenAndCloseWithoutChangingPrompt() {
+            const requestBefore=JSON.stringify(client.session.request)
+            const dialog=item("duelLogDialog")
+            mouseClick(item("duelLogButton"))
+            tryCompare(dialog,"opened",true)
+            compare(findChild(dialog.contentItem,"duelLogList").count,client.session.messages.length)
+            mouseClick(findChild(dialog.contentItem,"duelLogCloseButton"))
+            tryCompare(dialog,"visible",false)
+            compare(JSON.stringify(client.session.request),requestBefore)
+        }
+        function test_accountAvatarRecoversFromTemporaryFailure() {
+            testDriver.resetAvatarRequests()
+            const avatar=createTemporaryObject(avatarComponent,ui.contentItem,{endpoint:testDriver.avatarFixtureEndpoint(),accountName:"retry"})
+            tryCompare(avatar,"imageSource","https://example.com/other.png",5000)
+            verify(testDriver.avatarRequestCount("retry")>=2)
+        }
+        function test_accountAvatarRetriesStopForMissingOrChangedAccount() {
+            testDriver.resetAvatarRequests()
+            const avatar=createTemporaryObject(avatarComponent,ui.contentItem,{endpoint:testDriver.avatarFixtureEndpoint(),accountName:"offline"})
+            tryVerify(()=>testDriver.avatarRequestCount("offline")>=1)
+            avatar.accountName="missing"
+            tryVerify(()=>testDriver.avatarRequestCount("missing")>=1)
+            wait(1800)
+            compare(testDriver.avatarRequestCount("offline"),1)
+            compare(testDriver.avatarRequestCount("missing"),1)
+            compare(avatar.imageSource,"")
+        }
+        function test_accountAvatarRetryBudgetIsBounded() {
+            testDriver.resetAvatarRequests()
+            const avatar=createTemporaryObject(avatarComponent,ui.contentItem,{endpoint:testDriver.avatarFixtureEndpoint(),accountName:"offline",retryDelay:30})
+            tryCompare(avatar,"attempts",3)
+            wait(250)
+            compare(testDriver.avatarRequestCount("offline"),3)
+            compare(avatar.imageSource,"")
+            avatar.lookupEnabled=false
+            wait(100)
+            compare(testDriver.avatarRequestCount("offline"),3)
+        }
         function test_maskChoicesFitAndSubmitAtRequiredCount() {
             for(const count of [7,26]) {
                 testSession.request={serial:950+count,mode:"mask",title:"宣言",min:4,max:4,options:Array.from({length:count},(_,i)=>({label:"选项"+i}))}
@@ -1413,6 +1451,14 @@ Item {
             testDriver.showIdleCommand()
             tryVerify(() => client.session.request.message===11)
             waitForRendering(ui.contentItem)
+            const liveRequest=JSON.stringify(client.session.request)
+            mouseClick(item("duelLogButton"))
+            tryCompare(item("duelLogDialog"),"opened",true)
+            verify(findChild(item("duelLogDialog").contentItem,"duelLogList").count>0)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/duel-history.png")
+            mouseClick(findChild(item("duelLogDialog").contentItem,"duelLogCloseButton"))
+            tryCompare(item("duelLogDialog"),"visible",false)
+            compare(JSON.stringify(client.session.request),liveRequest)
             const shuffle=item("utilityAction-2"), status=item("duelInformationPanel")
             const shufflePoint=shuffle.mapToItem(status,0,0)
             verify(shufflePoint.x>=0 && shufflePoint.y>=0 && shufflePoint.y+shuffle.height<=status.height,"整理手牌必须位于左下角操作框")
