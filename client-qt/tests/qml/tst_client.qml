@@ -827,9 +827,12 @@ Item {
                 ui.width=size[0];ui.height=size[1];waitForRendering(ui.contentItem)
                 const start=prompt.mapToItem(stage,0,0),end=prompt.mapToItem(stage,prompt.width,prompt.height)
                 const hand=item("ownHandRow"),controls=item("handTimingControls")
-                const handTop=hand.mapToItem(stage,0,0).y
-                verify(start.y>=handTop && end.y<=handTop+hand.height,"提示应位于我方手牌左侧")
-                verify(end.x+8<=hand.mapToItem(stage,hand.leftInset,0).x,"提示不能挤进手牌区")
+                const controlStart=controls.mapToItem(stage,0,0),controlEnd=controls.mapToItem(stage,controls.width,controls.height)
+                verify(Math.abs(end.x-(stage.width-10))<0.01,"文字固定右边距")
+                verify(Math.abs(controlEnd.x-(stage.width-10))<0.01,"按钮与文字右对齐")
+                verify(Math.abs(controlEnd.y-(stage.height-8))<0.01,"按钮固定底边距")
+                verify(end.y+5<=controlStart.y,"文字在按钮上方并留出空隙")
+                verify(start.x>=hand.mapToItem(stage,hand.width-hand.rightInset,0).x,"提示不能挤进手牌区")
                 verify(controls.mapToItem(stage,0,0).x>=hand.mapToItem(stage,hand.width-hand.rightInset,0).x,"时点按钮在手牌右侧")
                 const buttons=[1,2,3].map(mode=>findChild(controls,"timingMode-"+mode))
                 for(let i=0;i<buttons.length;++i) {

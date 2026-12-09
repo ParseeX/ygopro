@@ -324,8 +324,10 @@ ApplicationWindow {
                         }
                         FieldPrompt {
                             objectName: "fieldActivityPrompt"
-                            x: (duelStage.handControlSpace - width) / 2
-                            y: ownHand.y + (ownHand.height - height) / 2
+                            parent: duelStage
+                            anchors.right: parent.right; anchors.rightMargin: 10
+                            anchors.bottom: handTimingControls.top; anchors.bottomMargin: 6 * duelStage.handControlScale
+                            horizontalAlignment: Text.AlignRight
                             maximumWidth: duelStage.handControlSpace - 16
                             uiScale: duelStage.handControlScale
                             z: 5
@@ -337,11 +339,13 @@ ApplicationWindow {
                                 || connectionDialog.visible || surrenderDialog.visible || duelLogDialog.visible || searchDialog.visible || exitDialog.visible
                         }
                         TimingControls {
+                            id: handTimingControls
                             objectName: "handTimingControls"
+                            parent: duelStage
                             squareButtons: true; compact: true
                             width: 3 * buttonHeight + 2 * spacing
-                            x: parent.width - (duelStage.handControlSpace + width) / 2
-                            y: ownHand.y + (ownHand.height - height) / 2
+                            anchors.right: parent.right; anchors.rightMargin: 10
+                            anchors.bottom: parent.bottom; anchors.bottomMargin: 8
                             spacing: 6 * duelStage.handControlScale
                             buttonHeight: 34 * duelStage.handControlScale
                             textSize: 16 * duelStage.handControlScale
