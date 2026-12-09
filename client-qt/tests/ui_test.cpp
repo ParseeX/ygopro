@@ -19,6 +19,27 @@ class UiSetup : public QObject {
 signals:
     void sentChatsChanged();
 public slots:
+    bool liveAvatarProbeEnabled() const { return qEnvironmentVariableIsSet("YGO_TEST_LIVE_AVATAR"); }
+    QString avatarFixtureEndpoint() {
+        if(!avatarServer_.isListening()) {
+            if(!avatarServer_.listen(QHostAddress::LocalHost,0)) return {};
+            connect(&avatarServer_,&QTcpServer::newConnection,this,[this] {
+                auto peer=avatarServer_.nextPendingConnection();
+                connect(peer,&QTcpSocket::disconnected,peer,&QObject::deleteLater);
+                connect(peer,&QTcpSocket::readyRead,peer,[peer] {
+                    const auto request=peer->readAll();
+                    const auto name=QUrl::fromPercentEncoding(request.split(' ').value(1));
+                    const bool missing=name.contains("missing");
+                    const QByteArray body=missing?"not found":name.contains(QStringLiteral("水橋パルスィ"))?"https://example.com/own.png":"https://example.com/other.png";
+                    QTimer::singleShot(name.contains(QStringLiteral("水橋パルスィ"))?120:0,peer,[peer,body,missing]{
+                        peer->write(QByteArray("HTTP/1.1 ")+(missing?"404 Not Found":"200 OK")+"\r\nContent-Length: "+QByteArray::number(body.size())+"\r\nConnection: close\r\n\r\n"+body);
+                        peer->disconnectFromHost();
+                    });
+                });
+            });
+        }
+        return QString("http://127.0.0.1:%1/").arg(avatarServer_.serverPort());
+    }
     void showExtraCardsFixture() {
         using namespace ygo::quick;
         QByteArray messages;
@@ -145,6 +166,7 @@ private:
     QTemporaryDir directory_;
     ygo::quick::ClientController controller_;
     QTcpServer server_;
+    QTcpServer avatarServer_;
     QTcpSocket* fixturePeer_=nullptr;
 };
 

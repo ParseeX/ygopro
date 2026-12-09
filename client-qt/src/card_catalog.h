@@ -17,6 +17,8 @@ struct CardRecord {
     int level = 0;
     quint64 race = 0;
     quint64 attribute = 0;
+    quint32 alias = 0;
+    quint64 setcode = 0;
 };
 
 class CardCatalog {
@@ -25,6 +27,8 @@ public:
     int size() const { return cards_.size(); }
     QVariantMap card(quint32 code) const;
     QVariantList search(const QString& text, int limit = 100) const;
+    bool declarable(quint32 code, const QVariantList& opcodes) const;
+    QVariantList declarationSearch(const QString& text, const QVariantList& opcodes) const;
     QString texture(const QString& name) const;
     QString description(quint32 id) const;
     QString raceName(quint64 value) const { return flags(value, 1020); }

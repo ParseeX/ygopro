@@ -31,6 +31,30 @@ private:
         QSqlDatabase::removeDatabase(connection);
     }
 private slots:
+    void cardDeclarationFiltersTokensAliasesAndServerExpressions() {
+        QTemporaryDir dir;const auto path=dir.filePath("cards.cdb");makeDatabase(path);
+        {
+            auto db=QSqlDatabase::addDatabase("QSQLITE","declaration-data");db.setDatabaseName(path);QVERIFY(db.open());QSqlQuery q(db);
+            QVERIFY(q.exec("ALTER TABLE datas ADD COLUMN alias INTEGER DEFAULT 0"));
+            QVERIFY(q.exec("ALTER TABLE datas ADD COLUMN setcode INTEGER DEFAULT 0"));
+            QVERIFY(q.exec("UPDATE datas SET setcode=12324"));
+            for(int id:{1,2}) {
+                QVERIFY(q.exec(QString("INSERT INTO datas SELECT %1,%2,atk,def,level,race,attribute,%3,setcode FROM datas WHERE id=89631139").arg(id).arg(id==1?16401:17).arg(id==2?89631139:0)));
+                QVERIFY(q.exec(QString("INSERT INTO texts VALUES(%1,'同名测试','')").arg(id)));
+            }
+        }
+        QSqlDatabase::removeDatabase("declaration-data");CardCatalog c;QString error;QVERIFY(c.load(dir.path(),&error));
+        QVERIFY(c.declarable(89631139,{1,0x40000102u}));
+        QVERIFY(!c.declarable(89631139,{2,0x40000102u}));
+        QVERIFY(c.declarable(89631139,{8192,0x40000103u,16,0x40000104u,0x40000004u}));
+        QVERIFY(c.declarable(89631139,{0x1024,0x40000101u}));
+        QVERIFY(!c.declarable(89631139,{0x4024,0x40000101u}));
+        QVERIFY(c.declarable(89631139,{89631139,0x40000100u}));
+        QVERIFY(!c.declarable(89631139,{1,0,0x40000003u}));
+        QVERIFY(!c.declarable(89631139,{0x40000004u}));
+        QVERIFY(!c.declarable(1,{1}));QVERIFY(!c.declarable(2,{1}));
+        QCOMPARE(c.declarationSearch("",{1}).size(),1);
+    }
     void missingEffectDescriptionDoesNotExposeWireId() {
         QTemporaryDir dir;makeDatabase(dir.filePath("cards.cdb"));
         CardCatalog catalog;QString error;QVERIFY(catalog.load(dir.path(),&error));

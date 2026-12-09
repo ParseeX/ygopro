@@ -93,6 +93,28 @@ void DuelSession::send(quint8 op,const QByteArray& body) {
     // 不向调试接口暴露入房参数和可能含认证信息的昵称。
     if(op!=0x10 && op!=0x12) emit packetSent(op,body);
 }
+bool DuelSession::surrender() {
+    if(!active_ || !joined_ || !inDuel_ || observer() || state_.winner>=0) return false;
+    send(0x14);return true;
+}
+bool DuelSession::answerCounters(int serial,const QVariantList& amounts) {
+    if(!active_ || request_.isEmpty() || serial!=serial_ || requestMessage_!=22) return false;
+    const auto options=request_["options"].toList();
+    if(amounts.size()!=options.size()) return false;
+    QByteArray response;int sum=0;
+    for(int i=0;i<amounts.size();++i) {
+        bool ok=false;const int amount=amounts[i].toInt(&ok);
+        if(!ok || amount<0 || amount>options[i].toMap()["available"].toInt()) return false;
+        sum+=amount;wire::u16(response,amount);
+    }
+    if(sum!=request_["counterRequired"].toInt() || response.size()>256) return false;
+    send(responseOpcode_,response);timePlayer_=-1;clearRequest();emit changed();return true;
+}
+bool DuelSession::declareCard(int serial,quint32 code) {
+    if(!active_ || request_.isEmpty() || serial!=serial_ || requestMessage_!=142
+       || !declarable || !declarable(code,request_["opcodes"].toList())) return false;
+    send(responseOpcode_,wire::integer(qint32(code)));timePlayer_=-1;clearRequest();emit changed();return true;
+}
 void DuelSession::leave() {
     presentationTimer_.stop();pendingPresentation_.clear();
     active_=false; send(0x13); socket_.flush(); socket_.disconnectFromHost(); timeout_.stop();
@@ -534,6 +556,10 @@ void DuelSession::updateEvent(const QByteArray& message) {
         }
         eventText_=formatQuestion(desc(names[1].isEmpty()?1620:1619),names);
     } else if(msg==112) eventText_=QStringLiteral("攻击被无效");
+    else if(msg==120) {
+        r.u32();const auto code=r.u32();
+        log(QStringLiteral("%1 错过发动时点，无法发动效果").arg(name(code)));
+    }
     else if(msg==130 || msg==131) {
         r.u8();const int count=r.u8();QStringList values;
         for(int i=0;i<count;++i){const int value=r.u8();values.append(msg==130?(value?QStringLiteral("正面"):QStringLiteral("反面")):QString::number(value));}
@@ -720,11 +746,31 @@ bool DuelSession::prompt(const QByteArray& body) {
         request_.insert("cancelLabel",finish?QStringLiteral("结束选择"):QStringLiteral("取消选择"));
         request_.insert("finishable",finish);
         emit requestChanged();
+    } else if(msg==22) {
+        selectionHint_=0;
+        const int type=r.u16(),required=r.u16(),count=r.u8();
+        if(count>128) throw Error("指示物候选数量超出响应上限");
+        int availableTotal=0;
+        for(int i=0;i<count;++i) {
+            const auto code=r.u32();const int p=r.u8(),l=r.u8(),s=r.u8(),available=r.u16();
+            auto item=located(option(name(code),{},code),p,l,s);
+            item.insert("available",available);options.append(item);availableTotal+=available;
+        }
+        if(required<=0 || required>availableTotal) throw Error("指示物选择数量无效");
+        publishRequest(QStringLiteral("移除 %1 个%2").arg(required).arg(counterName?counterName(type):QStringLiteral("指示物")),options,0,0,false,"counters");
+        request_.insert("counterRequired",required);request_.insert("counterType",type);emit requestChanged();
+    } else if(msg==142) {
+        const int count=r.u8();QVariantList opcodes;
+        for(int i=0;i<count;++i) opcodes.append(r.u32());
+        const QString hint=selectionHint_ && description?description(selectionHint_):QString();selectionHint_=0;
+        publishRequest(hint.isEmpty()?QStringLiteral("宣言卡名"):hint,{},0,0,false,"declareCard");
+        request_.insert("opcodes",opcodes);emit requestChanged();
     } else if(msg==140||msg==141) {
         int n=r.u8();auto mask=r.u32();
         for(int i=0;i<(msg==140?26:7);++i) if(mask&(quint32(1)<<i))
             options.append(option(desc((msg==140?1020:1010)+i),wire::integer(1<<i)));
-        publishRequest(msg==140?QStringLiteral("宣言种族"):QStringLiteral("宣言属性"),options,n,n,false,"mask");
+        const QString hint=selectionHint_ && description?description(selectionHint_):QString();selectionHint_=0;
+        publishRequest(hint.isEmpty()?(msg==140?QStringLiteral("宣言种族"):QStringLiteral("宣言属性")):hint,options,n,n,false,"mask");
     } else if(msg==132) {
         for(int i=1;i<=3;++i) options.append(option(QStringList{QStringLiteral("剪刀"),QStringLiteral("石头"),QStringLiteral("布")}[i-1],wire::integer(i)));
         publishRequest(QStringLiteral("选择猜拳"),options,1,1,false,"rps");
@@ -824,6 +870,7 @@ bool DuelSession::materialSelectionComplete(int serial,const QVariantList& choic
     return true;
 }
 bool DuelSession::answer(int serial,const QVariantList& choices) {
+    if(requestMessage_==22 || requestMessage_==142) return false;
     if(!active_||request_.isEmpty()||serial!=serial_) return false;
     const int min=request_.value("min").toInt(),max=request_.value("max").toInt();
     if(choices.size()<min||choices.size()>max) return false;

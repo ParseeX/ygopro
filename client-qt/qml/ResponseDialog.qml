@@ -15,6 +15,12 @@ AnimatedDialog {
     readonly property bool effectQuestion: request.message === 12 || request.message === 13
     readonly property bool imageChoice: request.mode === "rps" || request.mode === "position"
     readonly property bool turnOrderChoice: request.mode === "turnOrder"
+    readonly property bool maskChoice: request.mode === "mask"
+    readonly property bool counterChoice: request.mode === "counters"
+    readonly property bool declarationChoice: request.mode === "declareCard"
+    property var declarationMatches: []
+    property var counterAmounts: []
+    readonly property int counterTotal: counterAmounts.reduce((sum, value) => sum + value, 0)
     readonly property bool immediateChoice: request.min === 1 && request.max === 1
         && request.mode !== "tribute" && request.mode !== "sort"
     title: effectQuestion ? "效果确认" : (request.title || "等待操作")
@@ -29,13 +35,19 @@ AnimatedDialog {
         else if(request.cancelable)session.cancelRequest(requestSerial)
     }
     width: turnOrderChoice ? 420 : imageChoice ? Math.max(330, (request.options || []).length * 146 + 28) : effectQuestion ? 440 : 590
-    height: turnOrderChoice ? 220 : imageChoice ? 240 : request.revealedCards && request.revealedCards.length ? 420 : effectQuestion ? Math.min(400, effectText.implicitHeight + 150)
+    height: maskChoice ? Math.ceil((request.options || []).length / 4) * 46 + 115 : turnOrderChoice ? 220 : imageChoice ? 240 : request.revealedCards && request.revealedCards.length ? 420 : effectQuestion ? Math.min(400, effectText.implicitHeight + 150)
         : immediateChoice ? Math.min(470, Math.max(220, (request.options || []).length * 64 + 120)) : 470
     function syncRequest() {
         selected = []
+        counterAmounts = (incomingRequest.options || []).map(() => 0)
         requestSerial = incomingRequest.serial === undefined ? -1 : incomingRequest.serial
         if(requestSerial >= 0 && autoOpen) { request = incomingRequest; open() }
         else close()
+        if(requestSerial >= 0 && autoOpen && declarationChoice) {
+            declarationInput.clear()
+            declarationMatches=client.declarationSearch("")
+            declarationInput.forceActiveFocus()
+        }
     }
     onIncomingRequestChanged: Qt.callLater(syncRequest)
     onAutoOpenChanged: Qt.callLater(syncRequest)
@@ -151,10 +163,50 @@ AnimatedDialog {
                 }
             }
         }
-        Label { visible: !dialog.effectQuestion && !dialog.immediateChoice; text: "已选 " + dialog.selected.length + " / " + (dialog.request.max || 1); color: "#83d8c1" }
+        Label { visible: !dialog.effectQuestion && !dialog.immediateChoice && !dialog.declarationChoice; text: "已选 " + (dialog.counterChoice ? dialog.counterTotal : dialog.selected.length) + " / " + (dialog.counterChoice ? dialog.request.counterRequired : (dialog.request.max || 1)); color: "#83d8c1" }
+        GridLayout {
+            visible: dialog.maskChoice; Layout.fillWidth: true; columns: 4; rowSpacing: 6; columnSpacing: 6
+            Repeater {
+                model: dialog.maskChoice ? dialog.request.options : []
+                delegate: Button {
+                    required property var modelData
+                    required property int index
+                    objectName: "maskChoice-" + index
+                    Layout.fillWidth: true; Layout.preferredHeight: 40
+                    text: modelData.label; highlighted: dialog.selected.indexOf(index) >= 0
+                    onClicked: {
+                        if(dialog.requestSerial !== dialog.incomingRequest.serial) return
+                        let values = dialog.selected.slice()
+                        const at = values.indexOf(index)
+                        if(at >= 0) values.splice(at, 1)
+                        else if(values.length < dialog.request.max) values.push(index)
+                        dialog.selected = values
+                        if(values.length === dialog.request.max) dialog.session.answer(dialog.requestSerial, values)
+                    }
+                }
+            }
+        }
+        GridView {
+            visible: dialog.counterChoice; Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+            cellWidth: 135; cellHeight: 225; model: dialog.counterChoice ? dialog.request.options : []
+            ScrollBar.vertical: ScrollBar {}
+            delegate: Column {
+                required property var modelData
+                required property int index
+                width: 125; spacing: 4
+                CardTile { width: 100; height: width * 254 / 177; anchors.horizontalCenter: parent.horizontalCenter; compact: true; cardData: client.cardInfo(modelData.code) }
+                Text { width: parent.width; text: modelData.label; color: "#e5edf5"; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter }
+                Row {
+                    spacing: 4
+                    Button { width: 36; height: 32; text: "−"; enabled: (dialog.counterAmounts[index] || 0) > 0; onClicked: dialog.adjustCounter(index, -1) }
+                    Text { width: 43; height: 32; verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter; color: "#a0ffe7"; text: (dialog.counterAmounts[index] || 0) + "/" + modelData.available }
+                    Button { objectName: "counterPlus-"+index; width: 36; height: 32; text: "+"; enabled: (dialog.counterAmounts[index] || 0) < modelData.available; onClicked: dialog.adjustCounter(index, 1) }
+                }
+            }
+        }
         ListView {
             id: choices
-            visible: !dialog.effectQuestion && !dialog.imageChoice && !dialog.turnOrderChoice
+            visible: !dialog.effectQuestion && !dialog.imageChoice && !dialog.turnOrderChoice && !dialog.maskChoice && !dialog.counterChoice && !dialog.declarationChoice
             Layout.fillWidth: true; Layout.fillHeight: true
             clip: true
             model: dialog.request.options || []
@@ -190,9 +242,31 @@ AnimatedDialog {
                 }
             }
         }
+        TextField {
+            id: declarationInput; objectName: "declarationInput"
+            visible: dialog.declarationChoice; Layout.fillWidth: true
+            placeholderText: "输入卡名或完整卡号"
+            onTextChanged: if(dialog.declarationChoice) dialog.declarationMatches=client.declarationSearch(text)
+        }
+        Label {
+            visible: dialog.declarationChoice; Layout.fillWidth: true; color: "#a9bdd0"
+            text: dialog.declarationMatches.length ? "仅显示符合宣言条件的卡片，点击卡名提交。" : "没有符合条件的卡片，请尝试其他卡名。"
+        }
+        ListView {
+            visible: dialog.declarationChoice; Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+            model: dialog.declarationMatches
+            ScrollBar.vertical: ScrollBar {}
+            delegate: ItemDelegate {
+                required property var modelData
+                objectName: "declareCard-"+modelData.code
+                width: ListView.view.width; height: 48; text: modelData.name
+                onHoveredChanged: if(hovered) client.inspectCode(modelData.code)
+                onClicked: dialog.session.declareCard(dialog.requestSerial,modelData.code)
+            }
+        }
         Label { text: dialog.session.error; visible: text.length > 0; color: "#f4b6a7"; wrapMode: Text.Wrap; Layout.fillWidth: true }
         RowLayout {
-            visible: !dialog.effectQuestion && (!dialog.immediateChoice || dialog.request.cancelable === true)
+            visible: !dialog.effectQuestion && !dialog.maskChoice && !dialog.counterChoice && !dialog.declarationChoice && (!dialog.immediateChoice || dialog.request.cancelable === true)
             Button {
                 objectName: "sendResponseButton"
                 visible: !dialog.immediateChoice
@@ -203,5 +277,12 @@ AnimatedDialog {
             Button { text: dialog.request.cancelLabel || "取消选择"; visible: dialog.request.cancelable || false; onClicked: dialog.session.cancelRequest(dialog.requestSerial) }
             Item { Layout.fillWidth: true }
         }
+    }
+    function adjustCounter(index, delta) {
+        if(requestSerial !== incomingRequest.serial) return
+        let amounts = counterAmounts.slice()
+        amounts[index] = Math.max(0, Math.min(request.options[index].available, amounts[index] + delta))
+        counterAmounts = amounts
+        if(counterTotal === request.counterRequired) session.answerCounters(requestSerial, amounts)
     }
 }

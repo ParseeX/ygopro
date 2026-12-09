@@ -20,6 +20,8 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
     session_.cardType=[this](quint32 id){return catalog_.card(id).value("type").toUInt();};
     session_.hintDescription=[this](int type,quint32 value){return type==6?catalog_.raceName(value):catalog_.attributeName(value);};
     session_.victoryReason=[this](quint32 value){return catalog_.victoryReason(value);};
+    session_.counterName=[this](quint32 value){return catalog_.counterName(value);};
+    session_.declarable=[this](quint32 code,const QVariantList& opcodes){return catalog_.declarable(code,opcodes);};
     connect(&session_,&DuelSession::stateChanged,this,[this]{
         if(session_.active() && !liveMode_) {
             liveMode_=true;

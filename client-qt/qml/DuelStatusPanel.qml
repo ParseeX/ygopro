@@ -60,9 +60,7 @@ Item {
         readonly property color accent: opponent ? "#f1798c" : "#58bdff"
         readonly property real unit: status.hudScale
         readonly property string accountName: (opponent ? status.info.opponentName : status.info.ownName) || ""
-        // MyCard 房间列表的公开头像入口；无对应账号或加载失败时保留默认头像。
-        property url avatarUrl: status.live && status.avatarLookupEnabled && accountName.length > 0
-            ? "https://ygobbs2.com/user_avatar/ygobbs.com/" + encodeURIComponent(accountName) + "/120/1.png" : ""
+        readonly property bool avatarLookup: status.live && status.avatarLookupEnabled
         property real displayedLife: life
         Behavior on displayedLife {
             enabled: status.info.lifeChangeMessage > 0 && status.info.lifeChangePlayer === player.relativePlayer
@@ -78,16 +76,12 @@ Item {
             objectName: "playerPortrait-" + player.relativePlayer
             x: player.opponent ? player.width - width : 0; y: 3 * player.unit
             width: 58 * player.unit; height: 84 * player.unit
-            Image {
-                width: parent.width; height: width; source: "art/default-avatar.jpg"; fillMode: Image.PreserveAspectFit
-                visible: remoteAvatar.status !== Image.Ready
-            }
-            Image {
+            AccountAvatar {
                 id: remoteAvatar
                 objectName: "playerAvatar-" + player.relativePlayer
                 width: parent.width; height: width
-                source: player.avatarUrl; asynchronous: true; cache: true
-                fillMode: Image.PreserveAspectFit; visible: remoteAvatar.status === Image.Ready
+                accountName: player.accountName
+                lookupEnabled: player.avatarLookup
             }
             Rectangle {
                 anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom

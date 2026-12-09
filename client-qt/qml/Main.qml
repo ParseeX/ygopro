@@ -175,6 +175,11 @@ ApplicationWindow {
                             OperationButton { text: "卡图选卡"; visible: duelInteraction.chainOptions.some(o => !duelInteraction.onBoard(o)); onClicked: duelInteraction.showChoices() }
                         }
                         OperationButton { visible: client.liveMode && window.session.request.serial !== undefined && !duelInteraction.handlesRequest; text: "处理当前操作"; primary: true; onClicked: responseDialog.open() }
+                        OperationButton {
+                            objectName: "surrenderButton"; text: "投降"
+                            visible: window.session.inDuel && !window.session.observer && !window.session.info.finished
+                            onClicked: surrenderDialog.open()
+                        }
                         Flow {
                             Layout.fillWidth: true; spacing: 4
                             visible: !client.liveMode
@@ -426,6 +431,18 @@ ApplicationWindow {
         }
     }
     ConnectionDialog { id: connectionDialog; anchors.centerIn: parent }
+    AnimatedDialog {
+        id: surrenderDialog; anchors.centerIn: parent; width: 320; title: "确认投降？"
+        modal: true; closePolicy: Popup.NoAutoClose; rightClickEnabled: true; onRightClicked: close()
+        ColumnLayout {
+            width: parent.width
+            Label { text: "投降将结束本局对战。"; color: "#e5edf5" }
+            RowLayout {
+                Button { text: "继续对战"; onClicked: surrenderDialog.close() }
+                Button { text: "投降"; onClicked: { window.session.surrender(); surrenderDialog.close() } }
+            }
+        }
+    }
     DuelInteraction { id: duelInteraction; objectName: "duelInteraction"; anchors.fill: parent; z: 100 }
     MouseArea { anchors.fill: parent; z: 101; acceptedButtons: Qt.RightButton; onClicked: duelInteraction.cancelOrFinish() }
     ResponseDialog {

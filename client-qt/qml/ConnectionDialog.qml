@@ -20,7 +20,7 @@ AnimatedDialog {
         spacing: 10
         Label {
             Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#b7c8d9"; font.pixelSize: 12
-            text: "联机测试版：换备、指示物和卡名宣言仍未接入。"
+            text: "输入服务器与房间信息，连接后选择卡组并准备。"
         }
         GridLayout {
             columns: 2; Layout.fillWidth: true

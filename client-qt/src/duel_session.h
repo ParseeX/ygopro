@@ -29,6 +29,9 @@ public:
     ~DuelSession() override;
     Q_INVOKABLE bool join(const QString& address, int port, const QString& name, const QString& password, bool spectate=false, int version=0x1362);
     Q_INVOKABLE void leave();
+    Q_INVOKABLE bool surrender();
+    Q_INVOKABLE bool answerCounters(int serial, const QVariantList& amounts);
+    Q_INVOKABLE bool declareCard(int serial, quint32 code);
     Q_INVOKABLE void setReady(bool value);
     Q_INVOKABLE void startDuel();
     Q_INVOKABLE void setObserver(bool value);
@@ -63,6 +66,8 @@ public:
     std::function<quint32(quint32)> cardType;
     std::function<QString(int,quint32)> hintDescription;
     std::function<QString(quint32)> victoryReason;
+    std::function<QString(quint32)> counterName;
+    std::function<bool(quint32,const QVariantList&)> declarable;
 signals:
     void changed();
     void stateChanged();

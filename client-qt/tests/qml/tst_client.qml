@@ -10,6 +10,7 @@ Item {
     App.Main { id: ui; width: 1100; height: 760; avatarLookupEnabled: false }
     Component { id: playerHudComponent; App.DuelStatusPanel { width: 760; avatarLookupEnabled: false } }
     Component { id: responseComponent; App.ResponseDialog {} }
+    Component { id: avatarComponent; App.AccountAvatar { width: 58; height: 58 } }
     Component { id: timingComponent; App.TimingControls { session: testSession } }
     Component { id: statusComponent; App.CardStatus { width: 128; height: 128 } }
     Component { id: zoneComponent; App.ZonePanel { width: 290; height: 350 } }
@@ -47,6 +48,7 @@ Item {
         property int answerCount: 0
         property var answeredChoices: []
         function answer(serial, values) { ++answerCount; answeredSerial = serial; answeredChoices = values.slice(); request = ({}); return true }
+        function answerCounters(serial, values) { return answer(serial, values) }
         function cancelRequest(serial) { answeredSerial = serial; answeredChoices = []; request = ({}) }
     }
     TestCase {
@@ -87,6 +89,59 @@ Item {
             wait(160)
             verify(activity.waveSpread!==before,"可发动光波必须向外扩散，不能仅改变透明度")
         }
+        function test_accountAvatarUsesAccountLookupAndIgnoresOldReply() {
+            const avatar=createTemporaryObject(avatarComponent,ui.contentItem,{endpoint:testDriver.avatarFixtureEndpoint(),accountName:"水橋パルスィ"})
+            tryCompare(avatar,"imageSource","https://example.com/own.png")
+            avatar.accountName="missing"
+            tryCompare(avatar,"imageSource","")
+            wait(150)
+            compare(avatar.imageSource,"")
+            avatar.accountName="水橋パルスィ"
+            wait(30)
+            avatar.accountName="另一位玩家"
+            tryCompare(avatar,"imageSource","https://example.com/other.png")
+            wait(180)
+            compare(avatar.imageSource,"https://example.com/other.png")
+            avatar.lookupEnabled=false
+            tryCompare(avatar,"imageSource","")
+        }
+        function test_liveAccountAvatar() {
+            if(!testDriver.liveAvatarProbeEnabled()) { skip("仅显式启用时访问 MyCard 头像接口"); return }
+            const avatar=createTemporaryObject(avatarComponent,ui.contentItem,{accountName:"水橋パルスィ"})
+            tryCompare(avatar,"status",Image.Ready,20000)
+            verify(String(avatar.imageSource).indexOf("/avatars/")>=0)
+        }
+        function test_maskChoicesFitAndSubmitAtRequiredCount() {
+            for(const count of [7,26]) {
+                testSession.request={serial:950+count,mode:"mask",title:"宣言",min:4,max:4,options:Array.from({length:count},(_,i)=>({label:"选项"+i}))}
+                const dialog=createTemporaryObject(responseComponent,ui.contentItem,{session:testSession})
+                tryCompare(dialog,"opened",true)
+                const last=findChild(dialog.contentItem,"maskChoice-"+(count-1))
+                const point=last.mapToItem(dialog.contentItem,0,0)
+                verify(point.y>=0 && point.y+last.height<=dialog.contentItem.height+1,"所有种族／属性无需滚动即可看到")
+                mouseClick(findChild(dialog.contentItem,"maskChoice-0"))
+                mouseClick(findChild(dialog.contentItem,"maskChoice-0"))
+                compare(dialog.selected.length,0)
+                for(let i=0;i<3;++i) mouseClick(findChild(dialog.contentItem,"maskChoice-"+i))
+                compare(testSession.request.serial,950+count)
+                mouseClick(last)
+                compare(testSession.answeredChoices,[0,1,2,count-1])
+                dialog.destroy()
+            }
+        }
+        function test_counterSelectionSubmitsTotalWithoutConfirmation() {
+            testSession.request={serial:980,mode:"counters",title:"移除指示物",min:0,max:0,counterRequired:3,options:[{label:"甲",code:89631139,available:2},{label:"乙",code:89631139,available:4}]}
+            const dialog=createTemporaryObject(responseComponent,ui.contentItem,{session:testSession})
+            tryCompare(dialog,"opened",true)
+            mouseClick(findChild(dialog.contentItem,"counterPlus-0"))
+            dialog.adjustCounter(0,-1)
+            compare(dialog.counterTotal,0)
+            mouseClick(findChild(dialog.contentItem,"counterPlus-0"))
+            mouseClick(findChild(dialog.contentItem,"counterPlus-1"))
+            compare(testSession.answerCount,0)
+            mouseClick(findChild(dialog.contentItem,"counterPlus-1"))
+            compare(testSession.answeredChoices,[1,2])
+        }
         function test_playerHudHighLifeAndLiveMetrics() {
             const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true,ownHandCount:6,opponentHandCount:12})
             verify(hud!==null)
@@ -104,7 +159,7 @@ Item {
                     verify(Math.abs(portrait.y+portrait.height-score.height)<0.01,"头像与信息栏底边对齐")
                     const area=findChild(hud,"playerLifeArea-"+player),label=findChild(hud,"playerLife-"+player)
                     verify(label.y>=0 && label.y+label.height<=area.height+1,"数字上下保留空间")
-                    compare(String(findChild(hud,"playerAvatar-"+player).source),"")
+                    compare(String(findChild(hud,"playerAvatar-"+player).imageSource),"")
                 }
             }
             compare(findChild(hud,"playerHandCount-0").value,"6")
@@ -128,13 +183,14 @@ Item {
         function test_loadedAvatarReplacesFallback() {
             const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true,info:{started:false,finished:false}})
             const portrait=findChild(hud,"playerPortrait-0"),remote=findChild(hud,"playerAvatar-0")
-            const fallback=portrait.children[0]
+            const fallback=findChild(remote,"avatarFallback")
+            wait(1)
             verify(fallback.visible)
             // 带透明区域的头像也不能透出底下的默认头像。
-            remote.source=Qt.resolvedUrl("../../qml/art/rps-paper.svg")
+            remote.imageSource=Qt.resolvedUrl("../../qml/art/rps-paper.svg")
             tryCompare(remote,"status",Image.Ready)
             verify(!fallback.visible)
-            remote.source=""
+            remote.imageSource=""
             tryCompare(fallback,"visible",true)
         }
         function test_knownSetTransitionsWithoutFlip() {
@@ -403,7 +459,7 @@ Item {
             testSession.request = {serial: 101, message: data.message, title: data.title, min: 1, max: 1,
                 mode: data.mode || "single", options: [{label: "选项一"}, {label: "选项二"}]}
             tryCompare(dialog, "opened", true)
-            mouseClick(findChild(dialog.contentItem, "responseOption-1"))
+            mouseClick(findChild(dialog.contentItem, data.mode === "mask" ? "maskChoice-1" : "responseOption-1"))
             compare(testSession.answeredSerial, 101)
             compare(testSession.answeredChoices, [1])
         }
@@ -1374,6 +1430,15 @@ Item {
             tryVerify(()=>client.session.request.message===13)
             tryCompare(item("responseDialog"),"opened",true)
             mouseClick(item("duelStage"),40,220,Qt.RightButton)
+            tryVerify(()=>client.session.request.serial===undefined)
+            testDriver.sendFixtureMessage("8e00020100000002010040")
+            tryVerify(()=>client.session.request.mode==="declareCard")
+            const declaration=item("responseDialog")
+            tryCompare(declaration,"opened",true)
+            const search=findChild(declaration.contentItem,"declarationInput")
+            search.text="89631139"
+            tryVerify(()=>findChild(declaration.contentItem,"declareCard-89631139")!==null)
+            mouseClick(findChild(declaration.contentItem,"declareCard-89631139"))
             tryVerify(()=>client.session.request.serial===undefined)
             client.session.leave()
         }

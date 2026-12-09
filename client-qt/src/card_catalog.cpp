@@ -11,6 +11,7 @@
 #include <QUuid>
 #include <QUrl>
 #include <algorithm>
+#include "../../ocgcore/card_data.h"
 
 namespace ygo::quick {
 
@@ -96,6 +97,13 @@ bool CardCatalog::readDatabase(const QString& path, QString* error) {
             if(!success && error)
                 *error = QStringLiteral("卡库格式或查询错误 %1：%2").arg(path, query.lastError().text());
             QSqlQuery effects(db);
+            QSqlQuery metadata(db);
+            if(success && metadata.exec("SELECT id,alias,setcode FROM datas")) {
+                while(metadata.next()) {
+                    auto it=cards_.find(metadata.value(0).toUInt());
+                    if(it!=cards_.end()) {it->alias=metadata.value(1).toUInt();it->setcode=metadata.value(2).toULongLong();}
+                }
+            }
             if(success && effects.exec("SELECT id,str1,str2,str3,str4,str5,str6,str7,str8,str9,str10,str11,str12,str13,str14,str15,str16 FROM texts")) {
                 while(effects.next()) {
                     QStringList texts;
@@ -172,6 +180,52 @@ QVariantMap CardCatalog::card(quint32 code) const {
             {"level", c.level}, {"rank",c.level},{"link",c.level},{"stats", stats}, {"image", imagePath(code)}};
 }
 
+bool CardCatalog::declarable(quint32 code,const QVariantList& opcodes) const {
+    const auto it=cards_.constFind(code);
+    if(it==cards_.cend() || (it->type&TYPE_TOKEN) || (it->alias && !second_code.count(code))) return false;
+    const auto& c=*it;QVector<qint32> stack;
+    for(const auto& value:opcodes) {
+        const auto op=value.toUInt();
+        if(op>=OPCODE_ADD && op<=OPCODE_OR) {
+            if(stack.size()<2) return false;
+            const qint64 rhs=stack.takeLast(),lhs=stack.takeLast();qint64 result=0;
+            switch(op) {
+            case OPCODE_ADD:result=lhs+rhs;break;case OPCODE_SUB:result=lhs-rhs;break;
+            case OPCODE_MUL:result=lhs*rhs;break;case OPCODE_DIV:if(!rhs)return false;result=lhs/rhs;break;
+            case OPCODE_AND:result=lhs&&rhs;break;case OPCODE_OR:result=lhs||rhs;break;
+            }
+            stack.append(qint32(quint32(result)));
+        } else if(op==OPCODE_NEG || op==OPCODE_NOT || (op>=OPCODE_ISCODE && op<=OPCODE_ISATTRIBUTE)) {
+            if(stack.isEmpty()) return false;
+            const auto operand=stack.takeLast();quint32 result=0;
+            switch(op) {
+            case OPCODE_NEG:result=quint32(-qint64(operand));break;case OPCODE_NOT:result=!operand;break;
+            case OPCODE_ISCODE:result=c.code==quint32(operand);break;
+            case OPCODE_ISSETCARD:
+                for(auto sets=c.setcode;sets;sets>>=16) if(check_setcode(quint16(sets),quint32(operand))) {result=1;break;}
+                // 原版对这两张多字段卡补充了超过 CDB 四段容量的字段。
+                if(c.code==8512558u || c.code==55088578u)
+                    for(quint16 set:{0x8f,0x54,0x59,0x82,0x13a}) if(check_setcode(set,quint32(operand))) result=1;
+                break;
+            case OPCODE_ISTYPE:result=quint32(c.type)&quint32(operand);break;
+            case OPCODE_ISRACE:result=quint32(c.race)&quint32(operand);break;
+            case OPCODE_ISATTRIBUTE:result=quint32(c.attribute)&quint32(operand);break;
+            }
+            stack.append(qint32(result));
+        } else stack.append(qint32(op));
+    }
+    return stack.size()==1 && stack.last()!=0;
+}
+QVariantList CardCatalog::declarationSearch(const QString& text,const QVariantList& opcodes) const {
+    QVariantList result;const auto needle=text.trimmed();bool numeric=false;const auto exact=needle.toUInt(&numeric);
+    if(numeric && declarable(exact,opcodes)) result.append(card(exact));
+    for(const auto code:order_) {
+        if(result.size()>=100) break;
+        if(numeric && code==exact) continue;
+        if(cards_[code].name.contains(needle,Qt::CaseInsensitive) && declarable(code,opcodes)) result.append(card(code));
+    }
+    return result;
+}
 QVariantList CardCatalog::search(const QString& text, int limit) const {
     QVariantList result;
     const QString needle = text.trimmed();

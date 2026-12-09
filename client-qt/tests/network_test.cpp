@@ -22,6 +22,34 @@ QByteArray room(int type) {return wire::packet(0x12,QByteArray(20,'\0'))+wire::p
 class NetworkTest:public QObject {
     Q_OBJECT
 private slots:
+    void declarationCarriesConstraintsAndValidatesResponse() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        s.declarable=[](quint32 code,const QVariantList& ops){return code==89631139 && ops==QVariantList{1,0x40000102u};};
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        QByteArray prompt=QByteArray::fromHex("8e0002");wire::u32(prompt,1);wire::u32(prompt,0x40000102);
+        peer->write(room(0)+wire::packet(1,start())+wire::packet(1,prompt));QTRY_COMPARE(s.request()["mode"].toString(),QString("declareCard"));
+        const int serial=s.request()["serial"].toInt();QSignalSpy sent(&s,&DuelSession::packetSent);
+        QVERIFY(!s.declareCard(serial,1));QVERIFY(!s.declareCard(serial+1,89631139));QVERIFY(!s.answer(serial,{}));QCOMPARE(sent.size(),0);
+        QVERIFY(s.declareCard(serial,89631139));QCOMPARE(sent.size(),1);QCOMPARE(sent[0][1].toByteArray(),wire::integer(89631139));
+        QVERIFY(!s.declareCard(serial,89631139));
+        QByteArray missed=QByteArray::fromHex("78");wire::u32(missed,0);wire::u32(missed,89631139);
+        peer->write(wire::packet(1,missed));QTRY_VERIFY(s.messages().join("").contains(QStringLiteral("错过发动时点")));
+    }
+    void countersValidateAllocationsAndSendOriginalWireFormat() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(0)+wire::packet(1,start()));QTRY_VERIFY(s.state().started);
+        QByteArray prompt=QByteArray::fromHex("1600");wire::u16(prompt,0x10);wire::u16(prompt,3);wire::u8(prompt,2);
+        for(int i=0;i<2;++i) {wire::u32(prompt,89631139);wire::u8(prompt,0);wire::u8(prompt,4);wire::u8(prompt,i);wire::u16(prompt,i?4:2);}
+        peer->write(wire::packet(1,prompt));QTRY_COMPARE(s.request()["mode"].toString(),QString("counters"));
+        const int serial=s.request()["serial"].toInt();QSignalSpy sent(&s,&DuelSession::packetSent);
+        QVERIFY(!s.answer(serial,{}));QVERIFY(!s.answerCounters(serial,{3,0}));QVERIFY(!s.answerCounters(serial,{-1,4}));
+        QVERIFY(!s.answerCounters(serial,{1,1}));QVERIFY(!s.answerCounters(serial+1,{1,2}));QCOMPARE(sent.size(),0);
+        QVERIFY(s.answerCounters(serial,{1,2}));QCOMPARE(sent.size(),1);QCOMPARE(sent[0][1].toByteArray(),QByteArray::fromHex("01000200"));
+        QVERIFY(!s.answerCounters(serial,{1,2}));
+        peer->write(wire::packet(0x15));QTRY_VERIFY(s.inDuel());
+        QVERIFY(s.surrender());QCOMPARE(sent.last()[0].toInt(),0x14);QVERIFY(s.active());
+    }
     void selectedDeckCardKeepsIdentityDuringHiddenSetMove() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();

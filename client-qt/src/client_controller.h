@@ -39,6 +39,10 @@ public:
     Q_INVOKABLE QVariantMap cardInfo(quint32 code) const { return catalog_.card(code); }
     Q_INVOKABLE bool loadData(const QUrl& directory);
     Q_INVOKABLE QVariantList search(const QString& text) const { return catalog_.search(text); }
+    Q_INVOKABLE QVariantList declarationSearch(const QString& text) const {
+        const auto request=session_.request();
+        return request.value("mode")=="declareCard" ? catalog_.declarationSearch(text,request.value("opcodes").toList()) : QVariantList{};
+    }
     Q_INVOKABLE void inspectCode(quint32 code);
     Q_INVOKABLE void activateCard(int instance);
     Q_INVOKABLE void hoverCard(int instance);
