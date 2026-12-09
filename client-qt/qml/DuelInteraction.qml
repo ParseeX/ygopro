@@ -289,7 +289,7 @@ Item {
         closePolicy: Popup.NoAutoClose
         ColumnLayout {
             anchors.fill: parent
-            Label { text: interaction.actionRequest ? "点击卡片执行对应操作" : "已选 " + interaction.selected.length + " / " + (interaction.request.max || 0); color: "#8ee4cd" }
+            Label { visible: !interaction.actionRequest; text: "已选 " + interaction.selected.length + " / " + (interaction.request.max || 0); color: "#8ee4cd" }
             Label {
                 Layout.fillWidth: true; wrapMode: Text.Wrap
                 visible: (interaction.request.requiredCards || []).length > 0

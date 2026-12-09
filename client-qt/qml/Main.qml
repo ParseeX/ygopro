@@ -353,7 +353,7 @@ ApplicationWindow {
                                     cursorVisible: false
                                     cursorDelegate: Item {}
                                     selectByMouse: true
-                                    text: client.detail.text || "载入本地卡库后，即可查看卡片效果。"
+                                    text: client.detail.text || ""
                                     textFormat: TextEdit.PlainText
                                     wrapMode: TextEdit.Wrap
                                     color: "#d4e0ec"
@@ -526,7 +526,6 @@ ApplicationWindow {
                 placeholderText: "输入卡名或完整卡号"
                 onTextChanged: searchDialog.matches = client.search(text)
             }
-            Label { text: "最多显示 100 个结果；点击后在底部查看详情。"; color: "#9cafc2"; font.pixelSize: 12 }
             ListView {
                 Layout.fillWidth: true; Layout.fillHeight: true
                 clip: true

@@ -40,8 +40,8 @@ AnimatedDialog {
             Button { text: "另存为…"; onClicked: saveFile.open() }
         }
         Label {
-            Layout.fillWidth: true; visible: dialog.editor.siding
-            text: dialog.session.sideSubmitted ? dialog.session.status : dialog.editor.sideHint || "换备张数正确，可以提交。"
+            Layout.fillWidth: true; visible: dialog.editor.siding && (dialog.session.sideSubmitted || !!dialog.editor.sideHint)
+            text: dialog.session.sideSubmitted ? dialog.session.status : dialog.editor.sideHint
             color: dialog.editor.sideValid ? "#a0ffe7" : "#f4c48c"; wrapMode: Text.Wrap
         }
         RowLayout {
@@ -49,7 +49,7 @@ AnimatedDialog {
             ColumnLayout {
                 Layout.preferredWidth: Math.max(180,dialog.width*0.19); Layout.maximumWidth: Layout.preferredWidth; Layout.fillHeight: true
                 Image { Layout.fillWidth: true; Layout.preferredHeight: dialog.height*0.36; source: dialog.preview.image || ""; fillMode: Image.PreserveAspectFit; asynchronous: true }
-                Label { Layout.fillWidth: true; text: dialog.preview.name || "选择卡片查看详情"; font.bold: true; wrapMode: Text.Wrap }
+                Label { Layout.fillWidth: true; text: dialog.preview.name || "卡片详情"; font.bold: true; wrapMode: Text.Wrap }
                 Label { Layout.fillWidth: true; text: (dialog.preview.typeLabel || "")+"  "+(dialog.preview.stats || ""); color: "#9fc9e8"; wrapMode: Text.Wrap }
                 ScrollView {
                     Layout.fillWidth: true; Layout.fillHeight: true; clip: true
@@ -142,7 +142,6 @@ AnimatedDialog {
                     SpinBox { id: levelFilter; from:-1; to:13; value:-1; textFromValue:(value)=>value<0?"全部":String(value); onValueModified: dialog.refreshSearch() }
                 }
                 CheckBox {id: effects; text:"同时搜索效果文本"; onToggled: dialog.refreshSearch()}
-                Label {text:"左键加入 · 右键加入副卡组"; color:"#9cafc2"; font.pixelSize:12}
                 ListView {
                     objectName: "deckSearchResults"
                     Layout.fillWidth:true;Layout.fillHeight:true;clip:true;model:dialog.matches;spacing:4
@@ -177,7 +176,7 @@ AnimatedDialog {
         RowLayout {
             Button {text:"排序";enabled:!dialog.session.sideSubmitted;onClicked:dialog.editor.sort()}
             Button {text:"恢复换备前";visible:dialog.editor.siding;enabled:!dialog.session.sideSubmitted;onClicked:dialog.editor.resetSide()}
-            Label {Layout.fillWidth:true;text:dialog.editor.siding?"右键：移入／移出副卡组，也可拖动卡片。":"拖动可调整区域，右键移除卡片。";color:"#9cafc2";wrapMode:Text.Wrap}
+            Item {Layout.fillWidth:true}
             Button {objectName:"submitSideButton";text:dialog.session.sideSubmitted?"等待确认…":"换备完成";visible:dialog.editor.siding;enabled:dialog.editor.sideValid && !dialog.session.sideSubmitted;onClicked:dialog.session.submitDeckData(dialog.editor.data)}
             Button {text:"使用此卡组";visible:!dialog.editor.siding && dialog.session.joined && !dialog.session.inDuel && !dialog.session.observer;enabled:!dialog.session.ready;onClicked:if(dialog.session.submitDeckData(dialog.editor.data))dialog.close()}
             Button {text:dialog.editor.siding?"查看场地":"关闭";onClicked:dialog.close()}

@@ -249,8 +249,8 @@ AnimatedDialog {
             onTextChanged: if(dialog.declarationChoice) dialog.declarationMatches=client.declarationSearch(text)
         }
         Label {
-            visible: dialog.declarationChoice; Layout.fillWidth: true; color: "#a9bdd0"
-            text: dialog.declarationMatches.length ? "仅显示符合宣言条件的卡片，点击卡名提交。" : "没有符合条件的卡片，请尝试其他卡名。"
+            visible: dialog.declarationChoice && dialog.declarationMatches.length === 0; Layout.fillWidth: true; color: "#a9bdd0"
+            text: "没有符合条件的卡片"
         }
         ListView {
             visible: dialog.declarationChoice; Layout.fillWidth: true; Layout.fillHeight: true; clip: true

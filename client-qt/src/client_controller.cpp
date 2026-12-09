@@ -132,7 +132,7 @@ bool ClientController::loadData(const QUrl& directory) {
         createPreview();
         detail_ = catalog_.card(10045474);
     }
-    setFeedback(loaded ? QStringLiteral("示例场面已载入，可以查看卡片或体验选卡。") : error_);
+    setFeedback(loaded ? QString() : error_);
     emit catalogChanged();
     emit detailChanged();
     emit sceneChanged();
@@ -229,9 +229,9 @@ void ClientController::activateCard(int instance) {
             if(selecting()) {
                 if(selection_.toggle(instance)) {
                     emit selectionChanged();
-                    setFeedback(QStringLiteral("已选择 %1 / 2 张手牌。再次点击可取消选择。").arg(selectedCount()));
+                    setFeedback(QString());
                 } else if(instance >= 11 && instance <= 15) {
-                    setFeedback(QStringLiteral("最多选择 2 张，请先取消一张已选卡。"));
+                    setFeedback(QStringLiteral("最多选择 2 张"));
                 }
             }
             return;
@@ -261,7 +261,7 @@ void ClientController::beginSelection() {
     for(const auto& card : zones_.value("ownHand")) candidates.push_back(card.id);
     selection_.begin(std::move(candidates), 2, 2);
     emit selectionChanged();
-    setFeedback(QStringLiteral("从我方手牌中选择 2 张卡。同名卡可以分别选择。"));
+    setFeedback(QStringLiteral("选择 2 张手牌"));
 }
 
 bool ClientController::confirmSelection() {
@@ -271,7 +271,7 @@ bool ClientController::confirmSelection() {
     for(int id : *result)
         for(const auto& c : zones_.value("ownHand"))
             if(c.id == id) names.append(catalog_.card(c.code).value("name").toString());
-    setFeedback(QStringLiteral("本地选卡已确认：%1。未发送对战操作。").arg(names.join(QStringLiteral("、"))));
+    setFeedback(QStringLiteral("已选：%1").arg(names.join(QStringLiteral("、"))));
     emit selectionChanged();
     return true;
 }
