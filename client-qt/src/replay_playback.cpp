@@ -25,7 +25,7 @@ bool DuelSession::loadReplay(const QByteArray& cache) {
         replayMode_=true;replayPlaying_=false;replayPerspective_=0;replayPosition_=0;state_={};state_.cardType=cardType;
         lifeChangeMessage_=lifeChangePlayer_=0;
         pendingOverlayMoves_.clear();presentationTimer_.stop();pendingPresentation_.clear();clearRequest();
-        error_.clear();messages_.clear();chatMessages_.clear();waiting_=false;status_=QStringLiteral("录像回放");eventText_.clear();
+        error_.clear();messages_.clear();chatMessages_.clear();chatEntries_.clear();waiting_=false;status_=QStringLiteral("录像回放");eventText_.clear();
         emit replayReset();stepReplay();emit changed();return true;
     } catch(const std::exception& e){error_=QString::fromUtf8(e.what());emit changed();return false;}
 }

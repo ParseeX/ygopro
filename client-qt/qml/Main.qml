@@ -428,54 +428,11 @@ ApplicationWindow {
                     title: "我方墓地"; visibleRows: 3
                     cards: window.scene.ownGrave || []
                 }
-                Rectangle {
+                ChatPanel {
                     objectName: "chatPanel"
                     Layout.fillWidth: true; Layout.minimumHeight: 130
                     Layout.fillHeight: true
-                    color: Theme.panel; radius: 8; border.color: Theme.border
-                    ColumnLayout {
-                        anchors.fill: parent; anchors.margins: 8; spacing: 6
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label { text: "聊天"; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.text }
-                            Item { Layout.fillWidth: true }
-                            UiButton {
-                                objectName: "sendTipButton"; text: "发送tip"; implicitWidth: 84; implicitHeight: 26
-                                enabled: window.session.active && window.session.joined
-                                onClicked: window.session.sendChat("/tip")
-                            }
-                        }
-                        ListView {
-                            id: chatMessages; objectName: "chatMessages"
-                            Layout.fillWidth: true; Layout.fillHeight: true
-                            clip: true; spacing: 6
-                            model: window.session.chatMessages
-                            ScrollBar.vertical: ScrollBar {}
-                            onCountChanged: Qt.callLater(positionViewAtEnd)
-                            delegate: Text {
-                                required property string modelData
-                                width: ListView.view.width
-                                text: modelData; textFormat: Text.PlainText
-                                wrapMode: Text.Wrap; color: Theme.secondary; font.pixelSize: 12
-                            }
-                        }
-                        RowLayout {
-                            Layout.fillWidth: true; spacing: 6
-                            TextField {
-                                id: chatInput; objectName: "chatInput"
-                                Layout.fillWidth: true; implicitHeight: 30; maximumLength: 255
-                                placeholderText: window.session.joined ? "输入消息" : "加入房间后聊天"
-                                enabled: window.session.active && window.session.joined
-                                function sendMessage() { if(window.session.sendChat(text)) clear() }
-                                onAccepted: sendMessage()
-                            }
-                            UiButton {
-                                objectName: "sendChatButton"; text: "发送"; implicitWidth: 64; implicitHeight: 30
-                                enabled: chatInput.enabled && chatInput.text.trim().length > 0
-                                onClicked: chatInput.sendMessage()
-                            }
-                        }
-                    }
+                    session: window.session
                 }
             }
         }

@@ -21,6 +21,7 @@ class DuelSession : public QObject {
     Q_PROPERTY(QVariantList players READ players NOTIFY changed)
     Q_PROPERTY(QStringList messages READ messages NOTIFY changed)
     Q_PROPERTY(QStringList chatMessages READ chatMessages NOTIFY changed)
+    Q_PROPERTY(QVariantList chatEntries READ chatEntries NOTIFY changed)
     Q_PROPERTY(QVariantMap info READ info NOTIFY changed)
     Q_PROPERTY(QVariantMap request READ request NOTIFY requestChanged)
     Q_PROPERTY(int chainMode READ chainMode WRITE setChainMode NOTIFY changed)
@@ -89,6 +90,7 @@ public:
     QVariantList players() const;
     QStringList messages() const { return messages_; }
     QStringList chatMessages() const { return chatMessages_; }
+    QVariantList chatEntries() const { return chatEntries_; }
     QVariantMap info() const;
     QVariantMap request() const { return request_; }
     const DuelState& state() const { return state_; }
@@ -161,6 +163,7 @@ private:
     DuelState state_;
     QStringList messages_;
     QStringList chatMessages_;
+    QVariantList chatEntries_;
     QVariantMap request_;
     QVector<QByteArray> responses_;
     int serial_=0, responseOpcode_=1, requestMessage_=0;

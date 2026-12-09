@@ -14,6 +14,7 @@ Item {
     Component { id: avatarComponent; App.AccountAvatar { width: 58; height: 58 } }
     Component { id: timingComponent; App.TimingControls { session: testSession } }
     Component { id: promptComponent; App.FieldPrompt { maximumWidth: 164; uiScale: 0.85; horizontalAlignment: Text.AlignLeft } }
+    Component { id: chatMessageComponent; App.ChatMessage {} }
     Component { id: statusComponent; App.CardStatus { width: 128; height: 128 } }
     Component { id: zoneComponent; App.ZonePanel { width: 290; height: 350 } }
     Component { id: animationComponent; App.DuelAnimations { width: 900; height: 600 } }
@@ -799,6 +800,26 @@ Item {
             mouseClick(findChild(controls, "timingMode-3")); compare(testSession.chainMode, 3)
             controls.forceActiveFocus()
             keyClick(Qt.Key_A); compare(testSession.chainMode, 3)
+        }
+        function test_chatSenderStylesAndLongMessages() {
+            const row=createTemporaryObject(chatMessageComponent,ui.contentItem,{width:210,
+                entry:{author:"同名玩家：测试",text:"你好 <b>不是富文本</b>",side:"own",role:"我方",self:true}})
+            verify(row)
+            const bubble=findChild(row,"chatBubble"),body=findChild(row,"chatMessageText")
+            verify(bubble.x>0)
+            compare(findChild(row,"chatSenderRole").text,"我方")
+            compare(findChild(row,"chatSenderName").text,"同名玩家：测试")
+            compare(body.textFormat,Text.PlainText)
+            const ownColor=bubble.color.toString()
+            row.entry={author:"同名玩家：测试",text:"这是一条很长的消息。".repeat(12),side:"opponent",role:"对方",self:false}
+            waitForRendering(row)
+            compare(bubble.x,0);verify(bubble.color.toString()!==ownColor)
+            verify(body.lineCount>1)
+            verify(body.y+body.implicitHeight<=bubble.height)
+            compare(findChild(row,"chatSenderRole").text,"对方")
+            row.entry={author:"系统",text:"欢迎来到房间",side:"system",role:"系统",self:false}
+            verify(!bubble.visible)
+            verify(findChild(row,"chatSystemText").visible)
         }
         function test_waitingPromptCyclesWithoutBlinking() {
             const prompt=createTemporaryObject(promptComponent,ui.contentItem,{waiting:true})

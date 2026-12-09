@@ -82,7 +82,7 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
         if(nickname.trimmed().isEmpty()) throw Error("请输入昵称");
         wire::utf16(nickname,20); wire::utf16(password,20);
     } catch(const Error& e) { error_=QString::fromUtf8(e.what()); emit changed(); return false; }
-    socket_.abort(); incoming_.clear(); state_=DuelState{}; pendingOverlayMoves_.clear(); clearRequest(); messages_.clear(); chatMessages_.clear(); lastPrompt_.clear();
+    socket_.abort(); incoming_.clear(); state_=DuelState{}; pendingOverlayMoves_.clear(); clearRequest(); messages_.clear(); chatMessages_.clear(); chatEntries_.clear(); lastPrompt_.clear();
     presentationTimer_.stop();pendingPresentation_.clear();
     clockTimer_.stop();timeLimit_=0;timePlayer_=-1;timeLeft_[0]=timeLeft_[1]=0;
     lifeChangeMessage_=0;gameNumber_=0;matchWins_[0]=matchWins_[1]=matchDraws_=0;
@@ -286,8 +286,20 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
         // 开局后聊天使用 core 编号；昵称仍按房间座位保存，需还原先后攻交换。
         const int authorSeat=player<2&&state_.started ? player^state_.perspectivePlayer^(seat_==1?1:0) : player;
         const auto author=authorSeat<4&&!names_[authorSeat].isEmpty()?names_[authorSeat]:player<8?QStringLiteral("观战者"):QStringLiteral("系统");
-        chatMessages_.append(QStringLiteral("%1：%2").arg(author,wire::text(r.take(r.left()))));
+        const auto text=wire::text(r.take(r.left()));
+        const bool isPlayer=authorSeat<4;
+        const bool own=isPlayer&&authorSeat==(seat_==1?1:0);
+        const auto side=isPlayer?(own?QStringLiteral("own"):QStringLiteral("opponent"))
+            :player<8?QStringLiteral("observer"):QStringLiteral("system");
+        const auto role=isPlayer?(observer()?QStringLiteral("玩家 %1").arg(authorSeat+1)
+            :own?QStringLiteral("我方"):QStringLiteral("对方"))
+            :player<8?QStringLiteral("观战"):QStringLiteral("系统");
+        // 保留发送者身份，不从昵称或正文反推；同名玩家也能正确区分。
+        chatEntries_.append(QVariantMap{{"author",author},{"text",text},{"side",side},{"role",role},
+            {"self",isPlayer&&!observer()&&authorSeat==seat_},{"seat",authorSeat}});
+        chatMessages_.append(QStringLiteral("%1：%2").arg(author,text));
         while(chatMessages_.size()>100) chatMessages_.removeFirst();
+        while(chatEntries_.size()>100) chatEntries_.removeFirst();
         emit soundRequested("chatmessage");
         break;
     }
