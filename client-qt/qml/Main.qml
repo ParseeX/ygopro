@@ -326,9 +326,11 @@ ApplicationWindow {
                             onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
                         }
                         DeckStorageBox {
+                            id:practiceStorage
                             objectName:"practiceChangeDeck"
                             parent:duelField.tableSurface
-                            x:270;y:405;width:460;height:120;z:4
+                            x:270;y:practiceDeckPicker.visible ? practiceDeckPicker.boxOpenY : 405;width:460;height:120;z:4
+                            Behavior on y {NumberAnimation {duration:380;easing.type:Easing.InOutCubic}}
                             fieldX:x;fieldY:y
                             tiltDegrees:duelField.tiltDegrees
                             cameraDistance:duelField.cameraDistance
@@ -565,8 +567,25 @@ ApplicationWindow {
     PracticeOpeningDialog {id:practiceOpening;anchors.centerIn:parent}
     AnimatedDialog {
         id:practiceDeckPicker;objectName:"practiceDeckPicker";title:"选择卡组";modal:true;parent:duelStage
-        width:Math.min(720,parent.width-40);height:Math.min(240,parent.height*0.34)
-        x:(parent.width-width)/2;y:parent.height-height-82
+        width:Math.min(960,parent.width-32);height:header.height+topPadding+bottomPadding+deckGrid.cellHeight*2
+        padding:12;topPadding:8
+        // 与实际投影后的盒身下沿相接；小窗口打开时向上腾出完整两行的位置。
+        readonly property real boxOpenY: {
+            const scale=duelStage.sceneScale,stageHeight=duelStage.height
+            const limit=stageHeight-20-44-12-height-6
+            let low=0,high=405
+            for(let i=0;i<18;++i) {
+                const mid=(low+high)/2
+                if(duelField.tableSurface.mapToItem(duelStage,500,mid+practiceStorage.height).y>limit)high=mid
+                else low=mid
+            }
+            return low
+        }
+        readonly property point boxBottom: {
+            const scale=duelStage.sceneScale,stageWidth=duelStage.width,stageHeight=duelStage.height,boxY=practiceStorage.y
+            return practiceStorage.mapToItem(duelStage,practiceStorage.width/2,practiceStorage.height)
+        }
+        x:Math.max(16,Math.min(parent.width-width-16,boxBottom.x-width/2));y:boxBottom.y+6
         property var files:[]
         onAboutToShow:files=client.deckFiles()
         Overlay.modal:Rectangle {color:"#18303a43"}
@@ -581,34 +600,51 @@ ApplicationWindow {
             }
         }
         header:Item {
-            implicitHeight:44
+            implicitHeight:40
             Text {x:16;anchors.verticalCenter:parent.verticalCenter;text:"选择卡组";color:Theme.text;font.family:"Microsoft YaHei UI";font.pixelSize:14;font.weight:Font.Medium}
             UiButton {anchors.right:parent.right;anchors.rightMargin:8;anchors.verticalCenter:parent.verticalCenter;text:"关闭";onClicked:practiceDeckPicker.close()}
         }
-        ListView {
-            anchors.fill:parent;clip:true;spacing:8;model:practiceDeckPicker.files;orientation:ListView.Horizontal
-            ScrollBar.horizontal:ScrollBar{}
-            delegate:AbstractButton {
+        GridView {
+            id:deckGrid;objectName:"practiceDeckGrid"
+            anchors.fill:parent;clip:true;model:practiceDeckPicker.files
+            cellWidth:width/6;cellHeight:88
+            boundsBehavior:Flickable.StopAtBounds
+            flickableDirection:Flickable.VerticalFlick
+            ScrollBar.vertical:ScrollBar {policy:ScrollBar.AsNeeded}
+            // 鼠标停在卡组块上时，滚轮也直接滚动整个卡组列表。
+            WheelHandler {
+                target:null
+                onWheel:event=>{
+                    const delta=event.pixelDelta.y || event.angleDelta.y/120*deckGrid.cellHeight
+                    deckGrid.contentY=Math.max(deckGrid.originY,Math.min(deckGrid.originY+Math.max(0,deckGrid.contentHeight-deckGrid.height),deckGrid.contentY-delta))
+                    event.accepted=true
+                }
+            }
+            delegate:Item {
                 required property var modelData
                 required property int index
-                objectName:"practiceDeckChoice-"+index;width:Math.max(150,(ListView.view.width-24)/4);height:ListView.view.height-10
-                hoverEnabled:true
-                leftPadding:30;rightPadding:12;topPadding:18;bottomPadding:12
-                background:Rectangle {
-                    radius:6;color:parent.hovered?Theme.buttonHover:Theme.input
-                    border.color:parent.hovered?Theme.own:Theme.borderSoft
-                    Rectangle {x:10;y:12;width:4;height:parent.height-24;radius:2;color:Theme.own;opacity:0.7}
-                    Rectangle {x:18;y:12;width:2;height:parent.height-24;color:Theme.borderSoft}
+                width:deckGrid.cellWidth;height:deckGrid.cellHeight
+                AbstractButton {
+                    objectName:"practiceDeckChoice-"+index
+                    x:4;y:4;width:parent.width-8;height:parent.height-8
+                    hoverEnabled:true
+                    leftPadding:14;rightPadding:8;topPadding:8;bottomPadding:8
+                    background:Rectangle {
+                        radius:6;color:parent.hovered?Theme.buttonHover:Theme.input
+                        border.color:parent.hovered?Theme.own:Theme.borderSoft
+                        Rectangle {x:5;y:10;width:2;height:parent.height-20;radius:1;color:Theme.own;opacity:0.7}
+                    }
+                    contentItem:Column {
+                        spacing:4
+                        Text {width:parent.width;height:32;text:modelData.name;color:Theme.text;font.family:"Microsoft YaHei UI";font.pixelSize:13;font.weight:Font.Medium;wrapMode:Text.Wrap;maximumLineCount:2;elide:Text.ElideRight}
+                        Text {width:parent.width;text:modelData.modified;color:Theme.muted;font.family:"Microsoft YaHei UI";font.pixelSize:10;wrapMode:Text.Wrap;maximumLineCount:2;elide:Text.ElideRight}
+                    }
+                    onClicked:{const file=modelData.file;practiceDeckPicker.close();deckEditorDialog.withSavedDraft(()=>client.deckEditor.open(file))}
                 }
-                contentItem:Column {
-                    spacing:10
-                    Text {width:parent.width;text:modelData.name;color:Theme.text;font.family:"Microsoft YaHei UI";font.pixelSize:14;font.weight:Font.Medium;wrapMode:Text.Wrap;maximumLineCount:3;elide:Text.ElideRight}
-                    Text {width:parent.width;text:modelData.modified;color:Theme.muted;font.family:"Microsoft YaHei UI";font.pixelSize:10;elide:Text.ElideRight}
-                }
-                onClicked:{const file=modelData.file;practiceDeckPicker.close();deckEditorDialog.withSavedDraft(()=>client.deckEditor.open(file))}
             }
         }
     }
+
     AnimatedDialog {
         id: exitDialog; objectName: "exitDialog"; anchors.centerIn: parent; z: 3000
         title: "退出游戏？"; width: 430; modal: true; closePolicy: Popup.NoAutoClose

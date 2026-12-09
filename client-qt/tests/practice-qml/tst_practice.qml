@@ -84,6 +84,23 @@ Item {
             mouseClick(item("practiceChangeDeck"));const picker=item("practiceDeckPicker");tryCompare(picker,"opened",true)
             verify(picker.files.length>0);tryCompare(box,"opening",1)
             compare(item("practiceDeckName").parent.opacity,0)
+            const grid=item("practiceDeckGrid"),actualFiles=picker.files
+            picker.files=Array.from({length:30},(_,i)=>({name:"预览卡组 "+i,modified:"2026-12-10 12:34",file:actualFiles[0].file}))
+            for(const size of [[1100,760],[1920,1080]]) {
+                ui.width=size[0];ui.height=size[1];wait(500)
+                compare(Math.round(grid.width/grid.cellWidth),6)
+                verify(grid.height>=grid.cellHeight*2-1,"完整显示两行卡组")
+                const bottom=box.mapToItem(stage,box.width/2,box.height)
+                verify(Math.abs(picker.y-bottom.y-6)<1,"选择面板贴着卡盒下沿")
+                verify(picker.y+picker.height<=prep.mapToItem(stage,0,0).y-4,"不遮住首页按钮")
+                grid.positionViewAtBeginning();wait(50)
+                const first=findChild(picker.contentItem,"practiceDeckChoice-0")
+                mouseWheel(first,first.width/2,first.height/2,0,-120)
+                tryVerify(()=>grid.contentY>0)
+                mouseWheel(grid,grid.width/2,grid.height/2,0,120)
+                tryVerify(()=>grid.contentY<=grid.originY)
+            }
+            picker.files=actualFiles;grid.positionViewAtBeginning();wait(50)
             const choice=findChild(picker.contentItem,"practiceDeckChoice-0"),chosen=picker.files[0].name
             verify(choice!==null);mouseClick(choice);tryCompare(picker,"visible",false)
             tryCompare(client.deckEditor,"title",chosen);tryCompare(box,"opening",0)
