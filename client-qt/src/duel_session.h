@@ -51,6 +51,7 @@ public:
     Q_INVOKABLE bool createRoom(const QString& address,int port,const QString& nickname,const QString& roomName,const QString& password,const QVariantMap& settings);
     Q_INVOKABLE void kickPlayer(int seat);
     Q_INVOKABLE bool saveReplay(int index,const QUrl& file);
+    Q_INVOKABLE bool saveReplayById(quint64 id,const QUrl& file);
     bool siding() const {return siding_;}
     bool sideSubmitted() const {return sideSubmitted_;}
     QVariantMap submittedDeck() const {return deck_.data();}
@@ -144,8 +145,9 @@ private:
     bool siding_=false,sideSubmitted_=false;
     DeckList deck_,matchDeck_,pendingDeck_;
     QByteArray createPacket_;
-    struct ReplayEntry {QByteArray bytes;QString title;bool saved=false;};
+    struct ReplayEntry {QByteArray bytes;QString title;bool saved=false;quint64 id=0;};
     QVector<ReplayEntry> replays_;
+    quint64 nextReplayId_=1;
     bool waiting_=false;
     QList<QPair<quint8,QByteArray>> pendingPresentation_;
     bool presentationEnabled_ = false;

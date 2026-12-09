@@ -34,7 +34,7 @@ ApplicationWindow {
     property int waitTick: 0
     property bool avatarLookupEnabled: true
     property bool exitApproved: false
-    readonly property bool unfinishedDuel: session.inDuel && !session.observer && !session.info.finished && !session.replayMode
+    readonly property bool unfinishedDuel: !session.observer && !session.replayMode && (session.siding || (session.inDuel && !session.info.finished))
     onClosing: event => {
         if(!exitApproved && (client.deckEditor.hasUnsavedDraft || session.unsavedReplayCount>0 || unfinishedDuel)) {
             event.accepted=false
@@ -534,7 +534,7 @@ ApplicationWindow {
     }
     AnimatedDialog {
         id:replayDialog;anchors.centerIn:parent;title:"保存录像";width:570;height:400;modal:true
-        property int selectedReplay:-1
+        property var selectedReplayId:0
         ColumnLayout {
             anchors.fill:parent
             Label {text:"收到的各局录像会保留在此列表，关闭程序前可分别保存。";Layout.fillWidth:true;wrapMode:Text.Wrap}
@@ -543,7 +543,7 @@ ApplicationWindow {
                 delegate:ItemDelegate {
                     required property var modelData
                     width:ListView.view.width;text:(modelData.saved?"已保存 · ":"未保存 · ")+modelData.title
-                    onClicked:{replayDialog.selectedReplay=modelData.index;replaySaveFile.open()}
+                    onClicked:{replayDialog.selectedReplayId=modelData.id;replaySaveFile.open()}
                 }
             }
             Label {text:window.session.error;visible:!!text;Layout.fillWidth:true;wrapMode:Text.Wrap;color:Theme.error}
@@ -552,7 +552,7 @@ ApplicationWindow {
     }
     FileDialog {
         id:replaySaveFile;title:"保存本局录像";fileMode:FileDialog.SaveFile;defaultSuffix:"yrp";nameFilters:["YGOPro 录像 (*.yrp)"]
-        onAccepted:window.session.saveReplay(replayDialog.selectedReplay,selectedFile)
+        onAccepted:window.session.saveReplayById(replayDialog.selectedReplayId,selectedFile)
     }
     AnimatedDialog {
         id: surrenderDialog; anchors.centerIn: parent; width: 320; title: "确认投降？"

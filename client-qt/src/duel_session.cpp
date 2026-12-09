@@ -236,7 +236,7 @@ void DuelSession::kickPlayer(int seat) {
     if(joined_ && host_ && !inDuel_ && !siding_ && gameNumber_==0 && seat>=0 && seat<2 && seat!=seat_ && !names_[seat].isEmpty())send(0x24,QByteArray(1,char(seat)));
 }
 QVariantList DuelSession::replays() const {
-    QVariantList result;for(int i=0;i<replays_.size();++i)result.append(QVariantMap{{"index",i},{"title",replays_[i].title},{"saved",replays_[i].saved}});return result;
+    QVariantList result;for(int i=0;i<replays_.size();++i)result.append(QVariantMap{{"index",i},{"id",replays_[i].id},{"title",replays_[i].title},{"saved",replays_[i].saved}});return result;
 }
 int DuelSession::unsavedReplayCount() const {
     return int(std::count_if(replays_.cbegin(),replays_.cend(),[](const ReplayEntry& entry){return !entry.saved;}));
@@ -248,6 +248,11 @@ bool DuelSession::saveReplay(int index,const QUrl& url) {
         error_=QStringLiteral("录像保存失败：%1").arg(file.errorString());emit changed();return false;
     }
     replays_[index].saved=true;error_.clear();log(QStringLiteral("录像已保存"));emit changed();return true;
+}
+bool DuelSession::saveReplayById(quint64 id,const QUrl& url) {
+    for(int i=0;i<replays_.size();++i)if(replays_[i].id==id)return saveReplay(i,url);
+    // 文件对话框打开期间列表可能淘汰旧记录，不能用旧行号保存另一局。
+    error_=QStringLiteral("这份录像已不在列表中，请重新选择。");emit changed();return false;
 }
 void DuelSession::handle(quint8 op,const QByteArray& body) {
     Reader r(body);
@@ -349,7 +354,7 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
     case 0x17: {
         if(body.size()<32) {log(QStringLiteral("收到的录像不完整，未加入保存列表。"));break;}
         const auto magic=r.u32();if(magic!=0x31707279u && magic!=0x32707279u) {log(QStringLiteral("收到的录像格式无法识别，未加入保存列表。"));break;}
-        replays_.append({body,QStringLiteral("%1 · G%2 · %3 / %4").arg(QDateTime::currentDateTime().toString("MM-dd HH:mm:ss")).arg(gameNumber_).arg(names_[0],names_[1])});
+        replays_.append({body,QStringLiteral("%1 · G%2 · %3 / %4").arg(QDateTime::currentDateTime().toString("MM-dd HH:mm:ss")).arg(gameNumber_).arg(names_[0],names_[1]),false,nextReplayId_++});
         // 保留服务器原始录像，换备、离房和重连均不覆盖已收到的各局录像。
         if(replays_.size()>100)replays_.removeFirst();log(QStringLiteral("本局录像已收到，可在录像列表保存。"));break;
     }

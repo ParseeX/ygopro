@@ -110,6 +110,17 @@ Item {
             compare(JSON.stringify(client.deckEditor.data),before);verify(client.deckEditor.hasUnsavedDraft)
             client.deckEditor.clear()
         }
+        function test_exitRightClickDoesNotAnswerUnderlyingEffect() {
+            client.deckEditor.clear();client.deckEditor.add(89631139)
+            const effect=createTemporaryObject(responseComponent,ui.contentItem,{session:testSession})
+            testSession.request={serial:9001,message:12,min:1,max:1,title:"发动效果？",options:[{label:"是"},{label:"否"}]}
+            tryCompare(effect,"opened",true)
+            ui.close();const dialog=item("exitDialog");tryCompare(dialog,"opened",true)
+            mouseClick(dialog.contentItem,10,10,Qt.RightButton)
+            tryCompare(dialog,"visible",false)
+            compare(testSession.answerCount,0);compare(testSession.request.serial,9001);verify(effect.visible)
+            testSession.request=({});tryCompare(effect,"visible",false);client.deckEditor.clear()
+        }
         function test_editorAdvancedSearchAndCheckAtMinimumSize() {
             const dialog=item("deckEditorDialog");dialog.open();tryCompare(dialog,"opened",true)
             const input=findChild(dialog.contentItem,"attackMinFilter"),results=findChild(dialog.contentItem,"deckSearchResults")
@@ -1428,11 +1439,19 @@ Item {
             testDriver.startSideLobby();tryCompare(client.session,"joined",true)
             const deck={main:[89631139,89631139],extra:[],side:[14558127]}
             verify(client.session.submitDeckData(deck))
+            const room=item("connectionDialog")
+            room.open();tryCompare(room,"opened",true)
+            verify(findChild(room.contentItem,"roomDeckControls").visible)
+            verify(findChild(room.contentItem,"roomLobbyControls").visible)
             client.deckEditor.clear();client.deckEditor.add(46986414)
             const draft=client.deckEditor.data
             testDriver.sideTransition(false)
             tryCompare(client.session,"siding",true)
             const dialog=item("deckEditorDialog");tryCompare(dialog,"opened",true)
+            tryCompare(room,"visible",false)
+            verify(!findChild(room.contentItem,"roomDeckControls").visible)
+            verify(!findChild(room.contentItem,"roomLobbyControls").visible)
+            verify(ui.unfinishedDuel,"换备期间仍属于未完成的比赛")
             verify(client.deckEditor.siding)
             const submit=findChild(dialog.contentItem,"submitSideButton")
             verify(client.deckEditor.move(0,0,2));verify(!submit.enabled)
@@ -1492,6 +1511,21 @@ Item {
             tryVerify(() => client.session.request.message===11)
             waitForRendering(ui.contentItem)
             const liveRequest=JSON.stringify(client.session.request)
+            const room=item("connectionDialog")
+            room.open();tryCompare(room,"opened",true)
+            verify(!findChild(room.contentItem,"roomDeckControls").visible)
+            verify(!findChild(room.contentItem,"roomLobbyControls").visible)
+            const mode=client.session.chainMode
+            client.session.chainMode=mode===3?2:3
+            wait(120);verify(room.opened,"房间窗口不能因普通状态刷新自动关闭")
+            client.session.chainMode=mode
+            mouseClick(findChild(room.contentItem,"leaveRoomButton"))
+            const leave=findChild(room,"leaveRoomConfirm");tryCompare(leave,"opened",true)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/leave-room.png")
+            mouseClick(leave.contentItem,10,10,Qt.RightButton)
+            tryCompare(leave,"visible",false);verify(client.session.active)
+            compare(JSON.stringify(client.session.request),liveRequest)
+            room.close();tryCompare(room,"visible",false)
             mouseClick(item("duelLogButton"))
             tryCompare(item("duelLogDialog"),"opened",true)
             verify(findChild(item("duelLogDialog").contentItem,"duelLogList").count>0)

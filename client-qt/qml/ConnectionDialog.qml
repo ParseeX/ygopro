@@ -15,9 +15,14 @@ AnimatedDialog {
     property var lists: []
     property int kickSeat: -1
     readonly property bool localRoom: tabs.currentIndex===1 && localHost.checked
+    readonly property bool playing: session.inDuel || session.siding
+    readonly property bool lobbyEditable: session.joined && !playing && !(session.info.gameNumber>0)
+    readonly property bool needsLeaveConfirmation: !session.observer && (session.siding || (session.inDuel && !session.info.finished))
     signal editDeckRequested()
     onOpened: {decks=client.deckFiles();lists=client.banlists()}
-    Connections {target:dialog.session;function onChanged(){if(dialog.session.inDuel || dialog.session.siding)dialog.close()}}
+    onPlayingChanged: if(playing)dialog.close()
+    onClosed: {leaveConfirm.close();kickConfirm.close()}
+    Connections {target:dialog.session;function onChanged(){if(!dialog.session.joined)leaveConfirm.close()}}
     ColumnLayout {
         anchors.fill: parent; spacing: 10
         TabBar {
@@ -76,7 +81,10 @@ AnimatedDialog {
                     }
                 }
             }
-            UiButton {text:dialog.session.joined?"离开房间":"取消连接";visible:dialog.session.active;onClicked:dialog.session.leave()}
+            UiButton {
+                objectName:"leaveRoomButton";text:dialog.session.joined?"离开房间":"取消连接";visible:dialog.session.active
+                onClicked:{if(dialog.needsLeaveConfirmation)leaveConfirm.open();else dialog.session.leave()}
+            }
             Label {text:dialog.session.status;color:Theme.own;Layout.fillWidth:true;wrapMode:Text.Wrap}
             Label {visible:dialog.session.joined;text:"观战 "+(dialog.session.info.watchers || 0);color:Theme.muted}
         }
@@ -91,22 +99,22 @@ AnimatedDialog {
                         anchors.fill:parent;anchors.margins:10
                         Label {text:(modelData.name || "等待玩家加入")+(modelData.self?"（我）":"");font.bold:true;Layout.fillWidth:true;elide:Text.ElideRight}
                         RowLayout {
-                            Label {text:modelData.ready?"已准备":"未准备";color:modelData.ready?Theme.selected:Theme.muted;Layout.fillWidth:true}
-                            UiButton {text:"移出";visible:dialog.session.host && !modelData.self && !!modelData.name;onClicked:{dialog.kickSeat=modelData.seat;kickConfirm.open()}}
+                            Label {visible:dialog.lobbyEditable;text:modelData.ready?"已准备":"未准备";color:modelData.ready?Theme.selected:Theme.muted;Layout.fillWidth:true}
+                            UiButton {text:"移出";visible:dialog.lobbyEditable && dialog.session.host && !modelData.self && !!modelData.name;onClicked:{dialog.kickSeat=modelData.seat;kickConfirm.open()}}
                         }
                     }
                 }
             }
         }
         RowLayout {
-            visible:dialog.session.joined;Layout.fillWidth:true
+            objectName:"roomDeckControls";visible:dialog.lobbyEditable;Layout.fillWidth:true
             ComboBox {id:deck;objectName:"roomDeckList";Layout.fillWidth:true;model:dialog.decks;textRole:"name";enabled:!dialog.session.observer && !dialog.session.ready;onActivated:dialog.session.submitDeck(dialog.decks[currentIndex].file)}
             UiButton {text:"使用卡组";enabled:deck.currentIndex>=0 && !dialog.session.observer && !dialog.session.ready;onClicked:dialog.session.submitDeck(dialog.decks[deck.currentIndex].file)}
             UiButton {text:"浏览…";enabled:!dialog.session.observer && !dialog.session.ready;onClicked:deckFile.open()}
             UiButton {text:"编辑卡组";enabled:!dialog.session.ready;onClicked:dialog.editDeckRequested()}
         }
         RowLayout {
-            visible:dialog.session.joined;Layout.fillWidth:true
+            objectName:"roomLobbyControls";visible:dialog.lobbyEditable;Layout.fillWidth:true
             UiButton {text:dialog.session.observer?"成为决斗者":"转为观战";onClicked:dialog.session.setObserver(!dialog.session.observer)}
             UiButton {text:dialog.session.ready?"取消准备":"准备";enabled:!dialog.session.observer;onClicked:dialog.session.setReady(!dialog.session.ready)}
             UiButton {text:"开始对战";visible:dialog.session.host;enabled:dialog.session.players.length>=2 && dialog.session.players.every(p=>p.ready);onClicked:dialog.session.startDuel()}
@@ -123,5 +131,17 @@ AnimatedDialog {
     AnimatedDialog {
         id:kickConfirm;anchors.centerIn:parent;width:320;modal:true;title:"移出这位玩家？"
         RowLayout {UiButton {text:"取消";onClicked:kickConfirm.close()} UiButton {text:"移出房间";onClicked:{dialog.session.kickPlayer(dialog.kickSeat);kickConfirm.close()}}}
+    }
+    AnimatedDialog {
+        id:leaveConfirm;objectName:"leaveRoomConfirm";anchors.centerIn:parent;width:360;modal:true;title:"离开当前对战？"
+        closePolicy:Popup.NoAutoClose;rightClickEnabled:true;onRightClicked:close()
+        ColumnLayout {
+            anchors.fill:parent
+            Label {text:"离开会断开当前对战连接。";Layout.fillWidth:true;wrapMode:Text.Wrap}
+            RowLayout {
+                UiButton {objectName:"leaveRoomCancel";text:"返回";onClicked:leaveConfirm.close()}
+                UiButton {text:"离开房间";onClicked:{leaveConfirm.close();dialog.session.leave()}}
+            }
+        }
     }
 }

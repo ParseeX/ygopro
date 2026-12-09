@@ -24,6 +24,21 @@ QByteArray room(int type) {return wire::packet(0x12,QByteArray(20,'\0'))+wire::p
 class NetworkTest:public QObject {
     Q_OBJECT
 private slots:
+    void replaySelectionSurvivesListRollover() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        const auto replay=[](int number){QByteArray bytes=QByteArray::fromHex("79727031");bytes.append(28,'\0');wire::u32(bytes,number);return bytes;};
+        QByteArray packets=room(0);for(int i=0;i<100;++i)packets+=wire::packet(0x17,replay(i));
+        peer->write(packets);QTRY_COMPARE(s.replays().size(),100);
+        const auto selected=s.replays()[1].toMap(),oldest=s.replays()[0].toMap();
+        peer->write(wire::packet(0x17,replay(100)));QTRY_COMPARE(s.messages().count(QStringLiteral("本局录像已收到，可在录像列表保存。")),101);
+        QTemporaryDir dir;const auto file=QUrl::fromLocalFile(dir.filePath("selected.yrp"));
+        QVERIFY(s.saveReplayById(selected["id"].toULongLong(),file));
+        QFile saved(file.toLocalFile());QVERIFY(saved.open(QIODevice::ReadOnly));QCOMPARE(saved.readAll(),replay(1));
+        saved.close();QVERIFY(!s.saveReplayById(oldest["id"].toULongLong(),file));
+        QVERIFY(saved.open(QIODevice::ReadOnly));QCOMPARE(saved.readAll(),replay(1));
+        QCOMPARE(s.unsavedReplayCount(),99);QVERIFY(s.replays()[0].toMap()["saved"].toBool());
+    }
     void duelHistoryKeepsPublicActionsWithoutOpponentHandIdentity() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         s.cardName=[](quint32 code){return code==123?QStringLiteral("公开怪兽"):QStringLiteral("隐藏手牌");};
