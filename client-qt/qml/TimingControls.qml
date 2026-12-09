@@ -27,6 +27,7 @@ Grid {
             objectName: modelData.surrender ? "surrenderButton" : "timingMode-" + modelData.mode
             text: controls.squareButtons ? "" : modelData.label
             Accessible.name: modelData.label
+            dangerous: modelData.surrender === true
             implicitHeight: controls.buttonHeight
             width: controls.squareButtons ? controls.buttonHeight : controls.vertical ? controls.width : controls.compact ? (controls.width - controls.spacing * (controls.buttonCount-1)) / controls.buttonCount : implicitWidth
             topPadding: 0; bottomPadding: 0
