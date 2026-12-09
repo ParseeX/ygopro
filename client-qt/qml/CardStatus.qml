@@ -9,7 +9,10 @@ Item {
     property int pendulumSide: -1
     readonly property bool known: !!cardData.code && !cardData.empty && cardData.known !== false
     readonly property bool visibleStatus: known && !(opponent && cardData.faceDown)
-    readonly property bool monster: monsterZone && visibleStatus && (Number(cardData.type) & 1) !== 0
+    readonly property bool monster: monsterZone && known && (Number(cardData.type) & 1) !== 0
+    // 里侧时不沿用翻面前的临时加成；卡面原始值不受对局查询覆盖。
+    readonly property var attack: cardData.faceDown ? cardData.printedAttack : cardData.attack
+    readonly property var defense: cardData.faceDown ? cardData.printedDefense : cardData.defense
     readonly property bool link: (Number(cardData.type) & 0x4000000) !== 0
     readonly property bool xyz: (Number(cardData.type) & 0x800000) !== 0
     function number(v) {
@@ -27,8 +30,8 @@ Item {
             spacing: 4
             Text {
                 objectName: "fieldAttack-" + (status.cardData.instance || 0)
-                text: status.number(status.cardData.attack)
-                color: status.valueColor(status.cardData.attack, status.cardData.baseAttack)
+                text: status.number(status.attack)
+                color: status.cardData.faceDown ? Theme.number : status.valueColor(status.attack, status.cardData.baseAttack)
                 font.family: stats.numberFamily
                 font.pixelSize: 18
                 font.weight: Font.Medium
@@ -41,8 +44,8 @@ Item {
             }
             Text {
                 objectName: "fieldDefense-" + (status.cardData.instance || 0)
-                text: status.link ? "Link" + status.number(status.cardData.link) : status.number(status.cardData.defense)
-                color: status.link ? Theme.link : status.valueColor(status.cardData.defense, status.cardData.baseDefense)
+                text: status.link ? "Link" + status.number(status.cardData.link) : status.number(status.defense)
+                color: status.link ? Theme.link : status.cardData.faceDown ? Theme.number : status.valueColor(status.defense, status.cardData.baseDefense)
                 font.family: stats.numberFamily
                 font.pixelSize: 18
                 font.weight: Font.Medium

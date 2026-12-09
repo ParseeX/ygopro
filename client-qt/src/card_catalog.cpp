@@ -182,6 +182,7 @@ QVariantMap CardCatalog::card(quint32 code) const {
             {"attribute", flags(c.attribute, 1010)}, {"race", flags(c.race, 1020)},
             {"baseRace",c.race},{"baseAttribute",c.attribute},
             {"type",c.type},{"attack",c.attack},{"defense",c.defense},{"baseAttack",c.attack},{"baseDefense",c.defense},
+            {"printedAttack",c.attack},{"printedDefense",c.defense},
             {"level", c.level}, {"rank",c.level},{"link",c.level},{"alias",c.alias},
             {"leftScale",c.leftScale},{"rightScale",c.rightScale},{"stats", stats}, {"image", imagePath(code)}};
 }

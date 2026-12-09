@@ -46,7 +46,7 @@ ApplicationWindow {
     // 侧栏共用卡图尺寸，至少容纳五张；高度为八行卡片和操作区预留空间。
     readonly property real sideCardHeight: Math.max(36, Math.min(
         (Math.max(210, width * 276 / 1440) - 29) / 5 * 254 / 177,
-        (duelBody.height - 354) / 8))
+        (duelBody.height - 378) / 8))
     readonly property real sidePanelWidth: Math.max(Math.max(210, width * 276 / 1440),
         5 * (Math.ceil(sideCardHeight * 177 / 254) + 3) + 14)
 

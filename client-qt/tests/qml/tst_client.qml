@@ -541,6 +541,8 @@ Item {
             pile.back=false;pile.topCard={name:"测试公开卡",known:true,empty:false}
             tryCompare(top.hoverTip,"visible",true)
             compare(top.ToolTip.text,"测试公开卡")
+            pile.topCard={name:"测试公开卡",known:true,empty:false,faceDown:true,location:8}
+            compare(top.ToolTip.text,"测试公开卡","已知盖卡的悬停提示不追加盖放字样")
             pile.topCard={empty:true}
             tryCompare(top.hoverTip,"visible",false)
         }
@@ -696,13 +698,16 @@ Item {
             const first=findChild(panel,"card-9119"),fifth=findChild(panel,"card-9115"),sixth=findChild(panel,"card-9114")
             verify(first!==null && fifth!==null && sixth!==null)
             compare(first.y,fifth.y);verify(sixth.y>first.y)
-            for(const size of [{width:264,columns:5},{width:299,columns:5},{width:300,columns:6},{width:360,columns:7}]) {
+            for(const size of [{width:264,columns:5},{width:289,columns:5},{width:290,columns:6},{width:360,columns:7}]) {
                 panel.width=size.width;waitForRendering(panel)
                 compare(panel.columns,size.columns,"区域变宽后每行应容纳更多卡片")
                 const a=first.mapToItem(grid,0,0)
                 verify(Math.abs(a.x)<0.01,"第一张贴齐内容区左边缘")
                 const expectedGap=(grid.width-size.columns*first.width)/(size.columns-1)
                 verify(expectedGap>=2-0.01,"仅在满足最小间距后才增加列数")
+                const onPanel=first.mapToItem(panel,0,0)
+                verify(Math.abs(onPanel.x-expectedGap)<0.01,"左边缘留白应与卡间距相同")
+                verify(onPanel.y>=49,"第一行与标题底边至少留出 8 像素")
                 for(let column=1;column<size.columns;++column) {
                     const left=findChild(panel,"card-"+(9120-column)),right=findChild(panel,"card-"+(9119-column))
                     const leftPoint=left.mapToItem(grid,left.width,0),rightPoint=right.mapToItem(grid,0,0)
@@ -716,6 +721,7 @@ Item {
                 const nextRow=findChild(panel,"card-"+(9119-size.columns))
                 compare(lastInRow.y,first.y);verify(nextRow.y>first.y)
                 verify(Math.abs(lastInRow.mapToItem(grid,lastInRow.width,0).x-grid.width)<0.01,"最后一张贴齐右边缘，不留下整块空白")
+                verify(Math.abs(panel.width-lastInRow.mapToItem(panel,lastInRow.width,0).x-expectedGap)<0.01,"右边缘留白应与卡间距相同")
                 mouseClick(lastInRow)
                 compare(activated,lastInRow.cardData.instance,"均分空隙后，卡面与点击位置必须一致")
             }
@@ -728,6 +734,27 @@ Item {
             waitForRendering(panel)
             const last=findChild(panel,"card-9100"),end=last.mapToItem(grid,0,0)
             verify(end.y>=0 && end.y+last.height<=grid.height,"超出行数后仍可滚动查看最后一张")
+        }
+        function test_graveArrivalDoesNotReserveEmptySlot() {
+            const panel=createTemporaryObject(zoneComponent,ui.contentItem,{width:264,visibleRows:3,cardHeight:66})
+            panel.height=panel.implicitHeight
+            const cards=[610,611,612].map(id=>Object.assign({},client.cardInfo(89631139),{instance:id,known:true,location:16}))
+            panel.cards=cards.slice(0,2)
+            const grid=findChild(panel,"zoneCardsView")
+            waitForRendering(panel)
+            const original=findChild(panel,"card-611").mapToItem(grid,0,0)
+            panel.movingInstances=[612]
+            panel.cards=cards
+            waitForRendering(panel)
+            compare(grid.count,2,"飞行中的新卡不能在墓地列表预留空位")
+            const during=findChild(panel,"card-611").mapToItem(grid,0,0)
+            compare(during.x,original.x);compare(during.y,original.y)
+            panel.movingInstances=[]
+            waitForRendering(panel)
+            compare(grid.count,3)
+            const arrived=findChild(panel,"card-612")
+            verify(arrived!==null && arrived.opacity===1)
+            compare(arrived.mapToItem(grid,0,0).x,original.x)
         }
         function test_gravePanelRefreshesFromEmpty() {
             const panel = createTemporaryObject(zoneComponent, ui.contentItem)
@@ -781,12 +808,19 @@ Item {
             compare(findChild(status, "fieldLevel-91").text, "R4")
             compare(findChild(status, "fieldCounters-91").text, "魔力指示物：3")
             compare(findChild(status, "fieldChanges-91").text, "属性：光 → 暗")
-            status.cardData = Object.assign({}, status.cardData, {faceDown: true})
+            status.cardData = Object.assign({}, status.cardData, {faceDown: true, printedAttack: 3000, printedDefense: 2500})
             verify(findChild(status, "fieldAttack-91").visible)
+            compare(findChild(status, "fieldAttack-91").text,"3000")
+            compare(findChild(status, "fieldDefense-91").text,"2500")
+            compare(findChild(status, "fieldAttack-91").color,Theme.number)
             status.opponent = true
-            verify(!findChild(status, "fieldAttack-91").visible)
+            verify(findChild(status, "fieldAttack-91").visible)
+            compare(findChild(status, "fieldAttack-91").text,"3000")
             verify(!findChild(status, "fieldCounters-91").visible)
             verify(!findChild(status, "fieldChanges-91").visible)
+            status.cardData=Object.assign({},status.cardData,{printedAttack:-1,printedDefense:undefined})
+            compare(findChild(status,"fieldAttack-91").text,"?")
+            compare(findChild(status,"fieldDefense-91").text,"?")
             status.opponent = false
             status.cardData = {code: 1, instance: 91, type: 0x4000001, attack: -1, link: 3}
             compare(findChild(status, "fieldAttack-91").text, "?")

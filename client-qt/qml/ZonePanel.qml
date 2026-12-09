@@ -10,16 +10,19 @@ Rectangle {
     property var cards: []
     property real cardHeight: 100
     readonly property real cardWidth: cardHeight * 177 / 254
-    readonly property int columns: Math.max(1, Math.floor((cardsView.width + cardGap) / (cardWidth + cardGap)))
+    readonly property int columns: Math.max(1, Math.floor((width - cardGap) / (cardWidth + cardGap)))
+    readonly property real distributedGap: Math.max(0, (width - columns * cardWidth) / (columns + 1))
     readonly property real cardStep: columns > 1 ? (cardsView.width - cardWidth) / (columns - 1) : 0
     property int visibleRows: 0
     property bool dimFaceDown: false
     readonly property real cardGap: 2
     readonly property real horizontalPadding: 7
     readonly property real verticalPadding: 5
-    implicitHeight: visibleRows > 0 ? 46 + visibleRows * (cardHeight + cardGap) : 200
+    implicitHeight: visibleRows > 0 ? 54 + visibleRows * (cardHeight + cardGap) : 200
     property var interaction: null
     property var movingInstances: []
+    // 与场上牌堆一致：飞行中的卡尚未入列，不能隐藏卡面却留下空格。
+    readonly property var restingCards: cards.filter(c => movingInstances.indexOf(c.instance) < 0)
     readonly property bool locked: cards.some(c=>c.viewLocked)
     signal cardActivated(int instance, var anchor)
     color: Theme.panel
@@ -50,11 +53,14 @@ Rectangle {
             objectName: "zoneCardsView"
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.leftMargin: panel.distributedGap - panel.horizontalPadding
+            Layout.rightMargin: panel.distributedGap - panel.horizontalPadding
+            Layout.topMargin: 8
             clip: true
-            // 先以最小间距计算列数，再将横向余量均分到卡片之间。
+            // 列数由最小间距决定，剩余空间均分到卡片之间和左右两侧。
             cellWidth: width / panel.columns
             cellHeight: panel.cardHeight + panel.cardGap
-            model: panel.locked ? [] : panel.cards.slice().reverse()
+            model: panel.locked ? [] : panel.restingCards.slice().reverse()
             ScrollBar.vertical: ScrollBar {}
             delegate: CardTile {
                 required property var modelData
@@ -69,7 +75,6 @@ Rectangle {
                 activatable: !!panel.interaction && panel.interaction.activatable(modelData.instance)
                 cardData: modelData
                 dimFaceDown: panel.dimFaceDown
-                opacity: panel.movingInstances.indexOf(modelData.instance) >= 0 ? 0 : 1
                 onClicked: panel.cardActivated(modelData.instance, this)
             }
         }

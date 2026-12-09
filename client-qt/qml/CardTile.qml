@@ -53,7 +53,7 @@ AbstractButton {
     Accessible.name: cardData.name || "空卡位"
     Accessible.description: concealed ? "身份未公开" : (setOnField ? "盖放，身份已知" : "")
     readonly property alias hoverTip: cardTip
-    ToolTip.text: (cardData.name || "") + (setOnField && !concealed ? " · 盖放" : "")
+    ToolTip.text: (cardData.name || "")
         + (!concealed && cardData.stats ? "\n" + cardData.stats : "")
         + (!concealed && cardData.race ? "\n" + cardData.race + " / " + (cardData.attribute || "") : "")
         + (!concealed && cardData.changesText ? "\n" + cardData.changesText : "")
