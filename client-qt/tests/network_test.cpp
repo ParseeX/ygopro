@@ -22,6 +22,49 @@ QByteArray room(int type) {return wire::packet(0x12,QByteArray(20,'\0'))+wire::p
 class NetworkTest:public QObject {
     Q_OBJECT
 private slots:
+    void selectedDeckCardKeepsIdentityDuringHiddenSetMove() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(0)+wire::packet(1,start()));QTRY_VERIFY(s.state().started);
+        QByteArray prompt=QByteArray::fromHex("0f0000010101");wire::u32(prompt,48680970);prompt+=QByteArray::fromHex("00010a08");
+        peer->write(wire::packet(1,prompt));QTRY_COMPARE(s.request()["message"].toInt(),15);
+        QVERIFY(s.answer(s.request()["serial"].toInt(),{0}));
+        QSignalSpy animations(&s,&DuelSession::animationRequested);
+        peer->write(wire::packet(1,move(0,1,10,0,8,0,10,0)));
+        QTRY_COMPARE(animations.size(),1);
+        const auto card=animations[0][0].toMap()["card"].toMap();
+        QCOMPARE(card["code"].toUInt(),48680970u);QVERIFY(card["known"].toBool());QVERIFY(card["faceDown"].toBool());
+    }
+    void placeHintDoesNotLeakIntoFollowingOption() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        s.description=[](quint32 id){return id==((29369059u<<4)|2)?QStringLiteral("特殊召唤"):QString();};
+        s.cardName=[](quint32){return QStringLiteral("盖放卡片");};
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        QByteArray hint=QByteArray::fromHex("020300");wire::u32(hint,29369059);
+        peer->write(room(0)+wire::packet(1,start())+wire::packet(1,hint)+wire::packet(1,QByteArray::fromHex("120001fffeffff")));
+        QTRY_COMPARE(s.request()["message"].toInt(),18);
+        QVERIFY(s.answer(s.request()["serial"].toInt(),{0}));
+        QByteArray option=QByteArray::fromHex("0e0001");wire::u32(option,(29369059u<<4)|2);
+        peer->write(wire::packet(1,option));QTRY_COMPARE(s.request()["message"].toInt(),14);
+        QCOMPARE(s.request()["title"].toString(),QStringLiteral("选择效果或选项"));
+        QCOMPARE(s.request()["options"].toList()[0].toMap()["label"].toString(),QStringLiteral("特殊召唤"));
+    }
+    void effectHighlightFollowsShuffledHandIdentity() {
+        DuelState s;s.apply(start());s.apply(draw(0,100));s.apply(draw(0,200));
+        const int source=s.instanceAt(0,2,0);
+        QByteArray chain=QByteArray::fromHex("46");wire::u32(chain,100);
+        chain+=QByteArray::fromHex("00020000000200");wire::u32(chain,0);wire::u8(chain,1);s.apply(chain);
+        QByteArray shuffle=QByteArray::fromHex("210002");wire::u32(shuffle,200);wire::u32(shuffle,100);s.apply(shuffle);
+        s.apply(QByteArray::fromHex("4801"));s.apply(draw(0,300));
+        QCOMPARE(s.card(source)["code"].toUInt(),100u);
+        QCOMPARE(s.instanceAt(0,2,1),source);
+        QVERIFY(s.card(source)["effectActive"].toBool());
+        QVERIFY(!s.card(s.instanceAt(0,2,0))["effectActive"].toBool());
+        // 对手手牌洗切后无法确认身份时，不能把发动标记移交给原位置的新卡。
+        shuffle=QByteArray::fromHex("210003");for(int i=0;i<3;++i)wire::u32(shuffle,0);s.apply(shuffle);
+        s.apply(QByteArray::fromHex("4801"));
+        for(const auto& value:s.scene()["ownHand"].toList())QVERIFY(!value.toMap()["effectActive"].toBool());
+    }
     void missingOptionDescriptionsKeepResponseIndices() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         s.description=[](quint32){return QString();};

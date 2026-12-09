@@ -79,7 +79,7 @@ AbstractButton {
         radius: 2
         color: tile.emptySlot ? "#151e29" : (tile.concealed ? "#202c3a" : "#283240")
         border.width: tile.chosen ? 4 : 1
-        border.color: tile.chosen ? "#71dfc7"
+        border.color: tile.chosen ? "#a0ffe7"
                     : tile.selectable && !tile.activatable ? tile.operableColor : tile.hovered ? "#8b9db1" : tile.edgeColor
     }
     contentItem: Item {
@@ -141,7 +141,7 @@ AbstractButton {
         anchors.fill: parent; color: "transparent"; radius: 2
         visible: tile.chosen || (tile.selectable && !tile.activatable && !tile.selectingCandidate)
         border.width: tile.chosen ? 4 : 1.8*tile.markerScale
-        border.color: tile.chosen ? "#71dfc7" : tile.operableColor
+        border.color: tile.chosen ? "#a0ffe7" : tile.operableColor
     }
     SelectionOutline { anchors.fill: parent; visible: tile.selectingCandidate; accent: "#ffed80"; lineWidth: 2.8*tile.markerScale }
     Rectangle {

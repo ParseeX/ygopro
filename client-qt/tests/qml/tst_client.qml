@@ -125,6 +125,18 @@ Item {
             mouseClick(findChild(dialog.contentItem,"turnOrderChoice-1"))
             compare(testSession.answeredSerial,931);compare(testSession.answeredChoices,[1])
         }
+        function test_loadedAvatarReplacesFallback() {
+            const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true,info:{started:false,finished:false}})
+            const portrait=findChild(hud,"playerPortrait-0"),remote=findChild(hud,"playerAvatar-0")
+            const fallback=portrait.children[0]
+            verify(fallback.visible)
+            // 带透明区域的头像也不能透出底下的默认头像。
+            remote.source=Qt.resolvedUrl("../../qml/art/rps-paper.svg")
+            tryCompare(remote,"status",Image.Ready)
+            verify(!fallback.visible)
+            remote.source=""
+            tryCompare(fallback,"visible",true)
+        }
         function test_knownSetTransitionsWithoutFlip() {
             const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:location=>({x:200,y:180,width:80,rotation:0})})
             animation.play({kind:"position",duration:1000,from:{location:4},to:{location:4},

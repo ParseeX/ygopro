@@ -78,7 +78,10 @@ Item {
             objectName: "playerPortrait-" + player.relativePlayer
             x: player.opponent ? player.width - width : 0; y: 3 * player.unit
             width: 58 * player.unit; height: 84 * player.unit
-            Image { width: parent.width; height: width; source: "art/default-avatar.jpg"; fillMode: Image.PreserveAspectFit }
+            Image {
+                width: parent.width; height: width; source: "art/default-avatar.jpg"; fillMode: Image.PreserveAspectFit
+                visible: remoteAvatar.status !== Image.Ready
+            }
             Image {
                 id: remoteAvatar
                 objectName: "playerAvatar-" + player.relativePlayer

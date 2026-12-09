@@ -289,6 +289,7 @@ Item {
                             anchors.alignWhenCentered: false
                             height: 113; width: height * Geometry.sleeveAspectRatio()
                             tiltDegrees: field.tiltDegrees; cameraDistance: field.cameraDistance
+                            viewScale: field.fitScale
                             horizontal: modelData.location===32
                             fieldCenterX: modelData.x + 64; fieldCenterY: modelData.y + 64
                             count: parent.restingCards.length

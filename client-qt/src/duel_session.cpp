@@ -78,7 +78,7 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
     clockTimer_.stop();timeLimit_=0;timePlayer_=-1;timeLeft_[0]=timeLeft_[1]=0;
     lifeChangeMessage_=0;gameNumber_=0;
     waiting_=false;
-    eventText_.clear();selectionHint_.clear();summoning_=false;chainCode_=0;
+    eventText_.clear();selectionHint_=0;summoning_=false;chainCode_=0;
     for(int i=0;i<4;++i) {names_[i].clear(); readiness_[i]=false;}
     address_=address.trimmed(); nickname_=nickname; password_=password; version_=version;
     active_=true; joined_=inDuel_=host_=ready_=deckSent_=false; seat_=7; watchers_=0; wantObserver_=spectate;
@@ -506,11 +506,11 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
 }
 void DuelSession::updateEvent(const QByteArray& message) {
     Reader r(message);const int msg=r.u8();
-    if(msg==4 || msg==40) {eventText_.clear();selectionHint_.clear();summoning_=false;}
+    if(msg==4 || msg==40) {eventText_.clear();selectionHint_=0;summoning_=false;}
     if(msg==2) {
         const int type=r.u8();r.u8();const auto id=r.u32();
         if(type==1) eventText_=desc(id);
-        else if(type==3) selectionHint_=desc(id);
+        else if(type==3) selectionHint_=id;
         else if(type==2) log(desc(id));
         else if(type==4 || type==6 || type==7 || type==8 || type==9) log(QStringLiteral("已选择：")+
             (type==4?desc(id):type==8?name(id):(type==6||type==7)&&hintDescription?hintDescription(type,id):QString::number(id)));
@@ -546,10 +546,12 @@ QVariantMap DuelSession::option(const QString& label,const QByteArray& response,
     responses_.append(response); return {{"index",index},{"label",label},{"code",code & 0x7fffffff},
         {"description",descriptionId && description?description(descriptionId):QString()},{"descriptionId",descriptionId}};
 }
-QVariantMap DuelSession::located(QVariantMap item,int p,int l,int s,int sub) const {
+QVariantMap DuelSession::located(QVariantMap item,int p,int l,int s,int sub) {
     item.insert("player",p);item.insert("relativePlayer",p^state_.perspectivePlayer);
     item.insert("location",l);item.insert("sequence",s);item.insert("sub",sub);
     item.insert("instance",state_.instanceAt(p,l,s,sub));
+    // 候选列表也是服务器明确公开的身份，后续盖放移动可能不再重复发送卡号。
+    if(item.value("code").toUInt())state_.confirmIdentity(p,l,s,sub,item.value("code").toUInt());
     // 选卡消息的 0 卡号可表示沿用场面卡片，不应把已知墓地等候选重新显示成卡背。
     if(!item.value("code").toUInt()) {
         const auto known=state_.card(item.value("instance").toInt());
@@ -567,8 +569,11 @@ QVariantMap DuelSession::located(QVariantMap item,int p,int l,int s,int sub) con
 }
 void DuelSession::publishRequest(QString title,QVariantList options,int min,int max,bool cancel,QString mode) {
     if(min<0||max<min||max>255||min>options.size()) throw Error("服务器选择范围无效");
-    if(!selectionHint_.isEmpty() && (requestMessage_==14 || requestMessage_==15 || requestMessage_==20 || requestMessage_==23 || requestMessage_==26)) {
-        title=selectionHint_+"\n"+title;selectionHint_.clear();
+    if(requestMessage_==18 || requestMessage_==24 || requestMessage_==14 || requestMessage_==15 || requestMessage_==20 || requestMessage_==23 || requestMessage_==26) {
+        // 选放置区域的提示是卡号，其余选择是描述编号；用过即清除，不能串到下一次选择。
+        const auto hint=selectionHint_ ? (requestMessage_==18 ? name(selectionHint_) : description?description(selectionHint_):QString()) : QString();
+        if(!hint.isEmpty())title=hint+"\n"+title;
+        selectionHint_=0;
     }
     request_={{"serial",serial_},{"message",requestMessage_},{"title",title},{"options",options},{"min",min},{"max",max},{"cancelable",cancel},{"mode",mode}};
     emit requestChanged();

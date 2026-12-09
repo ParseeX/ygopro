@@ -24,6 +24,11 @@ const DuelState::Zone& DuelState::zone(int p, int l) const {
     return it == zones_.cend() ? empty : it.value();
 }
 DuelCard DuelState::create() { DuelCard c; c.id = nextId_++; return c; }
+void DuelState::confirmIdentity(int p,int l,int s,int sub,quint32 code) {
+    if(!code || !instanceAt(p,l,s,sub))return;
+    auto& c=at(p,l,s,sub);c.code=code & 0x7fffffff;
+    c.knownSet=(l==4 || l==8) && (c.position&0xA);
+}
 DuelCard& DuelState::at(int p, int l, int s, int sub) {
     auto& z = zone(p, l & 0x7f);
     if(s < 0 || s >= z.size() || !z[s].id) throw Error("卡片区域索引与服务器状态不一致");
@@ -339,11 +344,22 @@ void DuelState::parse(Reader& r) {
     case 33: case 39: {
         int p=r.u8(), count=r.u8(); auto& z=zone(p,msg==33?2:64);
         if(count > z.size() || (msg==33 && count!=z.size())) throw Error("洗牌数量与区域不一致");
+        const auto previous=z;
+        QMap<quint32,int> oldCounts,newCounts;
+        QVector<quint32> codes;
+        for(const auto& c:previous)if(msg==33 || !(c.position&5))++oldCounts[c.code];
+        for(int i=0;i<count;++i){const auto code=r.u32() & 0x7fffffff;codes.append(code);++newCounts[code];}
         int read=0;
         for(auto& c:z) {
             if(msg==39 && (c.position & 5)) continue;
             if(read==count) break;
-            c.code=r.u32() & 0x7fffffff; c.values.clear(); ++read;
+            const auto code=codes[read++];
+            // 重排后实例跟着可唯一辨认的卡走，而非继续绑定原序号。
+            // 同名多张或未公开卡无法确定对应关系，使用新实例，避免流光错标其他卡。
+            if(code && oldCounts.value(code)==1 && newCounts.value(code)==1) {
+                c=*std::find_if(previous.cbegin(),previous.cend(),[&](const DuelCard& old){return old.code==code && (msg==33 || !(old.position&5));});
+            } else c=create();
+            c.code=code;c.values.clear();c.knownSet=false;
         }
         if(read!=count) throw Error("洗额外卡组数量与里侧卡片不一致");
         break;

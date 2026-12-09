@@ -82,7 +82,7 @@ private:
     void publishRequest(QString title, QVariantList options, int min=1, int max=1, bool cancel=false, QString mode="single");
     void publishNotice(const QString& title, const QVariantList& cards={});
     QVariantMap option(const QString& label, const QByteArray& response, quint32 code=0, quint32 desc=0);
-    QVariantMap located(QVariantMap option, int p, int l, int s, int sub=0) const;
+    QVariantMap located(QVariantMap option, int p, int l, int s, int sub=0);
     QString name(quint32 code) const;
     QString desc(quint32 code) const;
     void updateEvent(const QByteArray& message);
@@ -116,6 +116,7 @@ private:
     int chainMode_=3; // 启动时选中可用时点；0/1/2/3 分别为默认、忽略、显示、可用。
     bool summoning_=false;
     quint32 chainCode_=0;
-    QString eventText_, selectionHint_;
+    QString eventText_;
+    quint32 selectionHint_ = 0;
 };
 }

@@ -3,7 +3,7 @@ import QtQuick
 Item {
     id: activity
     property bool effectActive: false
-    readonly property color accent: effectActive ? "#70e5ef" : "#ffed80"
+    readonly property color accent: effectActive ? "#a0f7ff" : "#ffed80"
     // 以 80 像素宽卡图为基准；场地透视会继续等比变换整张卡及其动画。
     readonly property real unitScale: Math.min(width/80, height/(80*254/177))
     readonly property real strokeWidth: 4.8*unitScale
@@ -17,7 +17,7 @@ Item {
         visible: activity.effectActive
         anchors.fill: parent; color: "transparent"; radius: 2*activity.unitScale
         border.color: activity.accent; border.width: 7*activity.unitScale
-        opacity: 0.28
+        opacity: 0.38
     }
     Rectangle {
         visible: activity.effectActive
@@ -68,7 +68,7 @@ Item {
             for(let head=0;head<2;++head) for(let i=0;i<28;++i) {
                 const a=point((activity.progress+head*0.5-0.25+i/28*0.25)*perimeter)
                 const b=point((activity.progress+head*0.5-0.25+(i+1)/28*0.25)*perimeter)
-                ctx.strokeStyle=Qt.rgba(activity.accent.r,activity.accent.g,activity.accent.b,0.15+0.85*i/27)
+                ctx.strokeStyle=Qt.rgba(activity.accent.r,activity.accent.g,activity.accent.b,0.24+0.76*i/27)
                 ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()
             }
         }

@@ -27,6 +27,7 @@ public:
     QVariantMap card(int id) const;
     QVariantMap locationOf(int id) const;
     int instanceAt(int player, int location, int sequence, int sub = 0) const;
+    void confirmIdentity(int player, int location, int sequence, int sub, quint32 code);
     std::function<quint32(quint32)> cardType;
     int perspectivePlayer = 0;
     bool started = false;
