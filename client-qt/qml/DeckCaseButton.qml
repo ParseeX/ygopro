@@ -47,7 +47,7 @@ AbstractButton {
         Rectangle {
             objectName:"deckNameSticker-"+control.deckIndex
             x:7;y:5;width:parent.width-14;height:parent.height*0.43-9
-            color:"#e3e1d3";radius:1;rotation:-0.6
+            color:"#e3e1d3";radius:1
             border.color:"#babdb2";border.width:0.5
             Text {
                 objectName:"practiceDeckTitle-"+control.deckIndex
@@ -60,7 +60,7 @@ AbstractButton {
         }
         Rectangle {
             x:9;y:parent.height*0.72;width:parent.width-18;height:control.compact?20:30
-            radius:1;color:"#e3e1d3";rotation:-1
+            radius:1;color:"#e3e1d3"
             Text {
                 anchors.centerIn:parent
                 objectName:"deckDateText-"+control.deckIndex
