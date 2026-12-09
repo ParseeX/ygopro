@@ -637,7 +637,7 @@ Item {
             findChild(flight,"cardFlightTravel").pause()
             verify(flight.knownSet);verify(flight.flip)
             flight.progress=0;compare(flight.presentedCard.faceOpacity,1)
-            flight.progress=0.49;compare(flight.presentedCard.faceOpacity,1)
+            flight.progress=0.49;compare(flight.presentedCard.faceOpacity,1);verify(flight.faceAngle<0,"右手持牌向左翻转")
             flight.progress=0.5;verify(Math.abs(Math.abs(flight.faceAngle)-90)<0.01)
             compare(flight.presentedCard.faceOpacity,0.32);verify(!flight.presentedCard.concealed)
             flight.progress=1;compare(flight.faceAngle,0);compare(flight.presentedCard.faceOpacity,0.32)
@@ -973,6 +973,79 @@ Item {
                 }
             }
         }
+        function test_pileSurfacesSurviveSceneUpdates() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const cards=Array.from({length:35},(_,i)=>({instance:800+i,code:0,kind:"hidden",faceDown:true}))
+            board.field.scene={ownDeck:cards,ownExtra:cards.slice(0,15)}
+            waitForRendering(board)
+            const deck=findChild(board.field,"cardPile-0-1"),extra=findChild(board.field,"cardPile-0-64")
+            const edge=findChild(deck,"cardStackSides"),cover=findChild(deck,"card-0")
+            for(let i=0;i<4;++i){
+                // 选卡、效果处理等只改变其他区域，也会发布新的场面快照。
+                board.field.scene={ownDeck:cards.map(c=>Object.assign({},c)),ownExtra:cards.slice(0,15),ownGrave:i%2?[cards[0]]:[]}
+                waitForRendering(board)
+                compare(findChild(board.field,"cardPile-0-1"),deck,"场面更新不能销毁重建主卡组")
+                compare(findChild(board.field,"cardPile-0-64"),extra,"额外卡组也保留同一实体")
+                compare(findChild(deck,"cardStackSides"),edge,"边缘画布不重新创建")
+                compare(findChild(deck,"card-0"),cover,"顶牌保留已加载的图像")
+            }
+            board.field.scene={ownDeck:cards.slice(1),ownExtra:[]}
+            waitForRendering(board)
+            compare(findChild(board.field,"cardPile-0-1"),deck)
+            compare(deck.count,34);compare(extra.count,0)
+        }
+        function test_shuffleKeepsWholePileThickness() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const cards=Array.from({length:35},(_,i)=>({instance:900+i,code:0,kind:"hidden",faceDown:true}))
+            board.field.scene={ownDeck:cards}
+            const animation=createTemporaryObject(animationComponent,ui.contentItem,
+                {locate: location=>({x:200,y:180,width:80,rotation:0})})
+            board.field.movingInstances=Qt.binding(()=>animation.movingInstances)
+            board.field.pileShuffles=Qt.binding(()=>animation.pileShuffles)
+            for(let i=0;i<cards.length;++i)animation.play({kind:"shuffle",duration:700,
+                from:{player:0,location:1,sequence:i},to:{player:0,location:1,sequence:i},fromCard:cards[i],card:cards[i]})
+            waitForRendering(board)
+            const pile=findChild(board.field,"cardPile-0-1")
+            compare(pile.count,35,"洗牌不能把所有卡当作飞离牌堆而移除厚度")
+            verify(findChild(pile,"cardStackSides").visible)
+            compare(animation.activeCount,1,"整叠洗牌共用一段动画")
+            compare(animation.movingInstances.length,0)
+            tryVerify(()=>Math.abs(findChild(board.field,"pile-0-1").shuffleOffset)>0.5)
+            animation.clear()
+            compare(findChild(board.field,"pile-0-1").shuffleOffset,0)
+        }
+        function test_drawCounterRemainsVisibleAndCountsEachDeparture() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            board.field.scene={ownDeck:Array.from({length:35},(_,i)=>({instance:900+i,kind:"hidden",faceDown:true}))}
+            const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:location=>({x:200,y:180,width:80,rotation:0})})
+            board.field.pileDepartures=Qt.binding(()=>animation.pileDepartures)
+            board.field.counterLayer=animation
+            for(let i=0;i<5;++i)animation.play({kind:"move",duration:240,delay:100+i*83,
+                from:{player:0,location:1,sequence:0},to:{player:0,location:2,sequence:i},
+                fromCard:{code:0,known:false},card:{instance:100+i,code:89631139,known:true,location:2}})
+            const badge=findChild(board.field,"pileCountBadge-0-1"),pile=findChild(board.field,"cardPile-0-1")
+            compare(badge.text,"40");compare(pile.count,40);verify(badge.floating)
+            verify(animation.flights.every(f=>!f.visible),"延迟中的飞行副本不能覆盖卡组数量")
+            const values=[40]
+            while(animation.activeCount){
+                wait(10)
+                const count=Number(badge.text)
+                if(count!==values[values.length-1])values.push(count)
+                verify(badge.visible);compare(pile.count,count)
+            }
+            compare(values,[40,39,38,37,36,35]);compare(badge.opacity,1)
+        }
+        function test_practiceCollectionReturnsCardsAndDissolvesOpponent() {
+            const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:location=>({x:200+location.player*200,y:180,width:80,rotation:0})})
+            const monster=Object.assign({},client.cardInfo(89631139),{instance:501,location:2,type:0x11}),fusion=Object.assign({},client.cardInfo(89631139),{instance:502,location:4,type:0x41})
+            animation.collectPractice({ownHand:[monster],ownMonsters:[fusion],opponentHand:[Object.assign({},monster,{instance:601})],opponentDeck:[{instance:602,kind:"hidden",code:0}]})
+            verify(animation.exitingPractice);compare(animation.activeCount,4)
+            compare(animation.returningLocation(monster),1);compare(animation.returningLocation(fusion),64)
+            compare(animation.flights.filter(f=>f.motion==="dissolve").length,2)
+            verify(animation.movingInstances.indexOf(501)>=0)
+            wait(570);verify(animation.exitingPractice);verify(animation.movingInstances.indexOf(501)>=0,"已经飞回的牌不能又在原处出现")
+            tryCompare(animation,"exitingPractice",false);compare(animation.activeCount,0);compare(animation.movingInstances.length,0)
+        }
         function test_gravePileKeepsExistingCardsDuringArrival() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const older=Object.assign({},client.cardInfo(89631139),{instance:611,known:true,location:16})
@@ -1204,8 +1277,9 @@ Item {
                 ui.width=size[0];ui.height=size[1];waitForRendering(ui.contentItem)
                 const start=prompt.mapToItem(stage,0,0),end=prompt.mapToItem(stage,prompt.width,prompt.height)
                 const opponentHand=item("opponentHandRow")
-                verify(Math.abs(hud.height-opponentHand.heightFor(opponentHand.cards.length))<0.01,
-                    "玩家信息卡与对手手牌等高："+size)
+                const heightRatio=hud.height/opponentHand.heightFor(opponentHand.cards.length)
+                verify(heightRatio>0.90 && heightRatio<0.95,
+                    "玩家信息卡略矮于对手手牌，并保留相同比例："+size)
                 const hand=item("ownHandRow"),controls=item("handTimingControls")
                 const controlStart=controls.mapToItem(stage,0,0),controlEnd=controls.mapToItem(stage,controls.width,controls.height)
                 verify(Math.abs(start.x-10)<0.01,"文字固定左边距")

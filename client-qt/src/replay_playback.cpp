@@ -15,7 +15,11 @@ bool DuelSession::loadPractice(const QByteArray& cache,bool reset,bool animateOp
         const int begin=reset || delta?0:practiceFrames_;
         if(begin>frames.size())throw wire::Error("练习步骤不一致");
         if(reset) {
-            leave();state_=DuelState{};state_.cardType=cardType;pendingOverlayMoves_.clear();messages_.clear();
+            if(practiceMode_ && !animateOpening) {
+                // 撤销保持练习会话有效，只替换最终场面，避免短暂返回首页。
+                presentationTimer_.stop();pendingPresentation_.clear();clearRequest();emit replayReset();
+            } else leave();
+            state_=DuelState{};state_.cardType=cardType;pendingOverlayMoves_.clear();messages_.clear();
             waiting_=false;eventText_.clear();selectionHint_=0;summoning_=false;chainCode_=0;lastPrompt_.clear();
             gameNumber_=0;matchWins_[0]=matchWins_[1]=matchDraws_=0;seat_=0;names_[0]=QStringLiteral("练习");names_[1]=QStringLiteral("机器人");
         }

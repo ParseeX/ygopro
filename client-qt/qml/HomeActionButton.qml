@@ -5,6 +5,9 @@ UiButton {
     id: control
     property color accent: Theme.own
     property int symbol: 0
+    // 功能是否可用与父容器的临时输入锁分离，开合卡盒只由外层统一淡入淡出。
+    property bool available:true
+    enabled:available
     implicitHeight: 84
     font.family: "Microsoft YaHei UI"
     font.pixelSize: 15
@@ -13,7 +16,7 @@ UiButton {
         radius: 10
         color: Qt.tint(Theme.button,Qt.rgba(control.accent.r,control.accent.g,control.accent.b,control.down?0.28:control.hovered?0.22:0.12))
         border.color: control.activeFocus || control.hovered ? control.accent : Qt.tint(Theme.borderSoft,Qt.rgba(control.accent.r,control.accent.g,control.accent.b,0.4))
-        opacity: control.enabled ? 1 : 0.5
+        opacity: control.available ? 1 : 0.5
         Behavior on color { ColorAnimation { duration:120 } }
         Rectangle {
             x:12;y:1;width:parent.width-24;height:1
@@ -24,7 +27,7 @@ UiButton {
         implicitWidth: label.implicitWidth+28
         Column {
             anchors.centerIn:parent;width:parent.width;spacing:9
-            opacity:control.enabled?1:0.5
+            opacity:control.available?1:0.5
             Canvas {
                 width:27;height:30;anchors.horizontalCenter:parent.horizontalCenter
                 onPaint: {

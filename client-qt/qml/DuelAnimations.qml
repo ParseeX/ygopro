@@ -10,12 +10,60 @@ Item {
     property var locate: function(location) { return null }
     property point presentationCenter: Qt.point(width/2, height/2)
     property var flights: []
+    property bool exitingPractice:false
+    property var heldInstances:[]
+    signal practiceCollected()
     property double hintedZones: 0
     Timer {id: zoneHintTimer;interval: 667;onTriggered: animationSurface.hintedZones=0}
     readonly property var chainLinks: client.session.info.chainLinks || []
     readonly property int activeCount: flights.length
     readonly property bool presentationBusy: activeCount > 0 || bannerAnimation.running
-    readonly property var movingInstances: flights.map(f => f.instance).filter(id => id > 0)
+    readonly property var movingInstances: heldInstances.concat(flights.map(f => f.instance).filter(id => id > 0))
+    readonly property var pileShuffles:flights.filter(f=>f.motion==="shufflePile")
+    readonly property var pileDepartures:flights.filter(f=>f.sourceLocation && [1,64].indexOf(f.sourceLocation.location)>=0 && f.motion==="move")
+    function pendingCount(player,location){return pileDepartures.filter(f=>f.sourceLocation.player===player && f.sourceLocation.location===location && !f.departed).length}
+    function returningLocation(card){return (Number(card.type)&(0x40|0x2000|0x800000|0x4000000))?64:1}
+    function collectPractice(scene){
+        if(exitingPractice || presentationBusy)return
+        exitingPractice=true
+        const entries=[],held=[]
+        function add(card,player,location,sequence,count){
+            if(!card || card.empty || !card.instance)return
+            entries.push({card:card,from:{player:player,location:location,sequence:sequence,count:count,position:card.defensePosition?4:card.faceDown?2:1}})
+            held.push(card.instance)
+            for(const material of card.overlayCards || [])held.push(material.instance)
+        }
+        for(let player=0;player<2;++player){
+            const prefix=player===0?"own":"opponent"
+            for(const section of [["Hand",2],["Monsters",4],["Spells",8],["SpecialSpells",8],["Grave",16],["Banished",32],["Deck",1],["Extra",64]]){
+                const cards=scene[prefix+section[0]] || [],pile=[1,16,32,64].indexOf(section[1])>=0
+                if(player===0 && [1,64].indexOf(section[1])>=0)continue
+                cards.forEach((card,i)=>{
+                    // 对方牌堆只复制顶牌，下面实体一起隐藏；不生成几十张重合碎片。
+                    if(player===0 || !pile || i===cards.length-1)add(card,player,section[1],section[0]==="SpecialSpells"?i+5:i,cards.length)
+                    if(player===1 && card.instance)held.push(card.instance)
+                })
+            }
+        }
+        ;(scene.extraMonsters || []).forEach((card,i)=>add(card,card.relativePlayer || 0,4,card.relativePlayer?6-i:5+i,0))
+        let ownIndex=0
+        for(const entry of entries){
+            const card=entry.card,from=entry.from
+            if(from.player===1 || (Number(card.type)&0x4000)){
+                const pose=locate(from)
+                if(pose){const piece=dissolveComponent.createObject(animationSurface,{from:Geometry.normalized(pose),card:displayCard(card),instance:card.instance,delay:(entries.indexOf(entry)%7)*18});if(piece)flights=flights.concat([piece])}
+            }else{
+                play({kind:"move",from:from,to:{player:0,location:returningLocation(card),sequence:0,position:8},fromCard:card,
+                    card:Object.assign({},card,{code:0,known:false,kind:"hidden",faceDown:true,location:returningLocation(card)}),
+                    flip:true,duration:380,delay:Math.min(160,ownIndex++*18)})
+                // 超量素材也是实际卡片，收回主卡组。
+                for(const material of card.overlayCards || [])play({kind:"move",from:from,to:{player:0,location:returningLocation(material),sequence:0,position:8},fromCard:material,card:Object.assign({},material,{code:0,known:false,kind:"hidden",location:returningLocation(material)}),flip:true,duration:380,delay:Math.min(160,ownIndex++*18)})
+            }
+        }
+        heldInstances=held
+        collectTimer.restart()
+    }
+    Timer {id:collectTimer;interval:660;onTriggered:{animationSurface.practiceCollected();animationSurface.clear()}}
     function displayCard(raw) {
         if(!raw || !raw.code || raw.known === false || (raw.location===1 || raw.location===64) && raw.faceDown) return {code: 0, kind: "hidden", known: false, empty: false}
         return Object.assign({}, client.cardInfo(raw.code), raw)
@@ -29,6 +77,7 @@ Item {
         flight.destroy()
     }
     function clear() {
+        collectTimer.stop();exitingPractice=false;heldInstances=[]
         const previous = flights
         flights = []
         for(const flight of previous) flight.destroy()
@@ -36,6 +85,13 @@ Item {
         hintedZones=0;zoneHintTimer.stop()
     }
     function play(event) {
+        if(event.kind==="shuffle" && event.from && [1,64].indexOf(event.from.location)>=0){
+            // 协议逐张通知洗牌，显示层合并成整叠运动；卡牌仍留在原区域维持厚度。
+            if(pileShuffles.some(f=>f.player===event.from.player && f.location===event.from.location))return
+            const motion=pileShuffleComponent.createObject(animationSurface,{player:event.from.player,location:event.from.location,duration:event.duration || 500})
+            if(motion)flights=flights.concat([motion])
+            return
+        }
         if(event.kind === "banner") {
             if(event.resetOverlays)for(const flight of flights.slice())if(flight.motion==="overlayHold")finish(flight)
             banner.text = event.text
@@ -78,13 +134,14 @@ Item {
             && !([4,8].indexOf(event.from.location)>=0 && !!event.fromCard.faceDown)
         const flight = cardComponent.createObject(animationSurface, {
             from: from, to: to, instance: instance,
+            sourceLocation:event.from,
             initialCard: displayCard(event.fromCard), finalCard: displayCard(event.card),
             duration: event.duration || 320, delay: event.delay || 0, motion: event.kind,
             opponentSource: event.from.player===1 && event.from.location===2,
             opponentTarget: event.to.player===1 && event.to.location===2,
             handLanding: event.kind==="move" && event.from.player===1 && event.from.location===2 && [4,8].indexOf(event.to.location)>=0,
             knownSet: knownSet,
-            flip: turnToSet || !knownSet
+            flip: event.flip===true || turnToSet || !knownSet
                 && (event.kind === "position" && !!event.fromCard.faceDown !== !!event.card.faceDown
                 || event.from.location === 1 && event.to.location === 2 && event.card.known !== false && !!event.card.code
                 || event.from.player===1 && event.from.location===2 && [4,8].indexOf(event.to.location)>=0 && event.card.known !== false && !!event.card.code)
@@ -92,11 +149,68 @@ Item {
         if(flight) flights = flights.concat([flight])
     }
     Component {
+        id:pileShuffleComponent
+        Item {
+            id:shuffle
+            property string motion:"shufflePile"
+            property int instance:0
+            property int player:0
+            property int location:1
+            property int duration:500
+            property real progress:0
+            readonly property real offset:Math.sin(progress*Math.PI*8)*7*Math.sin(progress*Math.PI)
+            NumberAnimation on progress {
+                from:0;to:1;duration:shuffle.duration
+                onFinished:animationSurface.finish(shuffle)
+            }
+        }
+    }
+    Component {
+        id:dissolveComponent
+        Item {
+            id:dissolve
+            property string motion:"dissolve"
+            property int instance:0
+            property var from
+            property var card
+            property int delay:0
+            property real progress:0
+            width:177;height:254
+            transform:Matrix4x4 {matrix:Geometry.matrix(dissolve.from.corners)}
+            // 小片按错开的节奏向上收散，保留完整卡图直到各片开始离开。
+            Repeater {
+                model:24
+                delegate:Item {
+                    required property int index
+                    readonly property real amount:Math.max(0,Math.min(1,(dissolve.progress-(5-Math.floor(index/4))*0.065-(index%4)*0.025)/0.52))
+                    x:(index%4)*177/4+(index%4-1.5)*4*amount
+                    y:Math.floor(index/4)*254/6-10*amount
+                    width:177/4;height:254/6;clip:true;opacity:1-amount
+                    Image {
+                        x:-(parent.index%4)*177/4;y:-Math.floor(parent.index/4)*254/6
+                        width:177;height:254
+                        source:dissolve.card.kind==="hidden"?client.assets.cover:(dissolve.card.image || "")
+                        sourceSize:Qt.size(354,508);asynchronous:true;cache:true;mipmap:true
+                        opacity:dissolve.card.kind!=="hidden" && (dissolve.card.faceDown || dissolve.card.location===2)?0.32:1
+                    }
+                }
+            }
+            SequentialAnimation {
+                running:true
+                PauseAnimation {duration:dissolve.delay}
+                NumberAnimation {target:dissolve;property:"progress";from:0;to:1;duration:460}
+                onFinished:animationSurface.finish(dissolve)
+            }
+        }
+    }
+    Component {
         id: cardComponent
         Item {
             id: flight
             property var from
             property var to
+            property var sourceLocation
+            property bool departed:false
             property int instance: 0
             readonly property alias presentedCard: flyingCard
             property var initialCard
@@ -113,7 +227,7 @@ Item {
                 : progress>0.75 ? 1-animationSurface.smooth((progress-0.75)/0.25) : 1
             readonly property real faceTurn: motion==="reveal" ? revealProgress : flip ? flipProgress : 1
             readonly property bool showingFinal: motion==="reveal" || flip ? faceTurn>=0.5 : true
-            readonly property real faceAngle: motion==="reveal" || flip ? (faceTurn<0.5 ? 180*faceTurn : 180*faceTurn-180) : 0
+            readonly property real faceAngle: motion==="reveal" || flip ? (faceTurn<0.5 ? -180*faceTurn : 180-180*faceTurn) : 0
             readonly property real sourceOpacity: initialCard.kind!=="hidden"
                 && (opponentSource || initialCard.faceDown && [4,8].indexOf(initialCard.location)>=0) ? 0.32 : 1
             readonly property real targetOpacity: finalCard.kind!=="hidden" && (opponentTarget || knownSet) ? 0.32 : 1
@@ -138,6 +252,8 @@ Item {
                 return Geometry.pose(value.corners.map(p=>({x:p.x+dx,y:p.y})),value.rotation)
             }
             width: 177; height: 254
+            // 延迟抽出的卡留在实体牌堆中，不用飞行副本盖住数量标签。
+            visible:departed || !sourceLocation || [1,64].indexOf(sourceLocation.location)<0 || motion!=="move"
             z: finalCard.location===128 ? -1 : 0
             opacity: motion==="appear" ? progress : motion==="disappear" ? 1-progress : motion==="target" ? 0.15+0.85*Math.abs(Math.cos(progress*Math.PI*3)) : 1
             transform: Matrix4x4 { matrix: Geometry.matrix(flight.pose.corners) }
@@ -155,6 +271,7 @@ Item {
                 id: travel
                 objectName: "cardFlightTravel"
                 PauseAnimation {duration: flight.delay}
+                ScriptAction {script:flight.departed=true}
                 NumberAnimation { target: flight; property: "progress"; from: 0; to: 1; duration: flight.duration; easing.type: Easing.Linear }
                 onFinished: animationSurface.finish(flight)
             }

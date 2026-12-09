@@ -24,6 +24,7 @@ Item {
     property var currentSections:[]
     property var previewSections:currentSections
     property string previewFile:""
+    property string loadedPreviewFile:""
     property bool targetOpen:false
     property real zoom:targetOpen?1:0
     readonly property bool opened:targetOpen && zoom>=0.999 && sourceBox && sourceBox.opening>=0.999
@@ -33,7 +34,7 @@ Item {
     anchors.fill:parent;z:8
     visible:targetOpen || zoom>0
     Behavior on zoom {NumberAnimation {duration:480;easing.type:Easing.InOutCubic}}
-    function open(){files=client.deckFiles();previewSections=currentSections;previewFile="";targetOpen=true}
+    function open(){files=client.deckFiles();previewSections=currentSections;previewFile="";loadedPreviewFile="";targetOpen=true}
     function close(){targetOpen=false;previewDelay.stop()}
     function preview(file){if(opened && String(file)!==previewFile){previewFile=String(file);previewDelay.restart()}}
     function cancelPreview(file){if(previewDelay.running && String(file)===previewFile){previewDelay.stop();previewFile=""}}
@@ -47,7 +48,7 @@ Item {
     onOpenedChanged:Qt.callLater(updateProjection)
     onWidthChanged:Qt.callLater(updateProjection)
     onHeightChanged:Qt.callLater(updateProjection)
-    Timer {id:previewDelay;interval:200;onTriggered:if(picker.opened)picker.previewSections=client.previewDeck(picker.previewFile)}
+    Timer {id:previewDelay;interval:200;onTriggered:if(picker.opened){picker.previewSections=client.previewDeck(picker.previewFile);picker.loadedPreviewFile=picker.previewFile}}
     Timer {
         // 相机停止后不再每帧重画光束，避免静态投影持续占用动画的绘制时间。
         interval:16;repeat:true;running:picker.visible && !picker.opened

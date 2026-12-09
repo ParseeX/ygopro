@@ -21,7 +21,7 @@ Item {
     readonly property real playerWidth: 280 * hudScale
     readonly property real hudScale: targetPlayerHeight > 0 ? targetPlayerHeight / 87
         : Math.min(width * 0.28, maximumPlayerWidth) / 280
-    implicitHeight: 87 * hudScale
+    implicitHeight: 80 * hudScale
     height: implicitHeight
     FontLoader { id: numberFont; source: "art/Oxanium.ttf" }
 
@@ -31,7 +31,7 @@ Item {
         property string value: ""
         property color ink: Theme.secondary
         implicitWidth: (timer ? 71 : 43) * status.hudScale
-        implicitHeight: 22 * status.hudScale
+        implicitHeight: 18 * status.hudScale
         Canvas {
             id: metricIcon
             width: 14 * status.hudScale; height: 16 * status.hudScale
@@ -55,7 +55,7 @@ Item {
             anchors.left: parent.left; anchors.leftMargin: 19 * status.hudScale
             anchors.verticalCenter: parent.verticalCenter
             text: metric.value; color: metric.ink
-            font.family: status.uiFontFamily; font.pixelSize: 14 * status.hudScale; font.weight: Font.Medium
+            font.family: status.uiFontFamily; font.pixelSize: 12 * status.hudScale; font.weight: Font.Medium
         }
     }
     component PlayerPanel: Item {
@@ -94,7 +94,7 @@ Item {
             id: portrait
             objectName: "playerPortrait-" + player.relativePlayer
             x: player.opponent ? player.width - width : 0; y: 3 * player.unit
-            width: 58 * player.unit; height: 84 * player.unit
+            width: 58 * player.unit; height: 77 * player.unit
             AccountAvatar {
                 id: remoteAvatar
                 objectName: "playerAvatar-" + player.relativePlayer
@@ -105,15 +105,15 @@ Item {
             Rectangle {
                 objectName: "playerRatingStrip-" + player.relativePlayer
                 anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-                height: 26 * player.unit; color: player.accent
+                height: 19 * player.unit; color: player.accent
                 Text {
                     objectName: "playerRatingLabel-" + player.relativePlayer
                     visible: rating.available
-                    anchors.fill: parent; anchors.margins: 3 * player.unit
+                    anchors.fill: parent; anchors.margins: 4 * player.unit
                     text: rating.available ? "D.P " + Math.round(rating.points) : ""
                     color: Theme.primaryInk; font.family: status.uiFontFamily; font.weight: Font.DemiBold
-                    font.pixelSize: 10.5 * player.unit; font.letterSpacing: 0.1 * player.unit
-                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 1
+                    font.pixelSize: 10 * player.unit; font.letterSpacing: 0.1 * player.unit
+                    fontSizeMode: Text.Fit; minimumPixelSize: 1
                     horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                 }
             }
@@ -125,20 +125,21 @@ Item {
             width: player.width - 66 * player.unit; height: parent.height; color: Theme.hud
             Rectangle { width: parent.width; height: 3 * player.unit; color: player.accent }
             Rectangle {
-                y: 3 * player.unit; width: parent.width; height: 22 * player.unit; color: Theme.buttonDown
+                y: 3 * player.unit; width: parent.width; height: 24 * player.unit; color: Theme.buttonDown
                 Text {
                     anchors.fill: parent
-                    anchors.leftMargin: (player.opponent && turnOrder.visible ? 54 : 9) * player.unit
-                    anchors.rightMargin: (!player.opponent && turnOrder.visible ? 54 : 9) * player.unit
+                    anchors.leftMargin: (player.opponent && turnOrder.visible ? 59 : 12) * player.unit
+                    anchors.rightMargin: (!player.opponent && turnOrder.visible ? 59 : 12) * player.unit
+                    anchors.topMargin:3*player.unit;anchors.bottomMargin:3*player.unit
                     text: player.playerName; color: Theme.number; elide: Text.ElideRight
-                    font.family: status.uiFontFamily; font.pixelSize: 15 * player.unit; font.weight: Font.Bold
+                    font.family: status.uiFontFamily; font.pixelSize: 14 * player.unit; font.weight: Font.Bold
                     horizontalAlignment: player.opponent ? Text.AlignRight : Text.AlignLeft; verticalAlignment: Text.AlignVCenter
                 }
                 Rectangle {
                     id: turnOrder
-                    x: player.opponent ? 17 * player.unit : parent.width-width-17 * player.unit
+                    x: player.opponent ? 20 * player.unit : parent.width-width-20 * player.unit
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 31 * player.unit; height: 16 * player.unit; radius: 3 * player.unit
+                    width: 34 * player.unit; height: 16 * player.unit; radius: 3 * player.unit
                     color: Theme.hud; border.color: player.accent
                     visible: !status.homeProfile && status.live && (status.info.started === true || status.info.finished === true)
                     Text {
@@ -149,7 +150,7 @@ Item {
                     }
                 }
                 Text {
-                    x: player.opponent ? 5 * player.unit : parent.width-width-5 * player.unit
+                    x: player.opponent ? 8 * player.unit : parent.width-width-8 * player.unit
                     anchors.verticalCenter: parent.verticalCenter
                     text: player.opponent ? "◀" : "▶"; color: player.accent
                     font.pixelSize: 9 * player.unit; visible: player.current
@@ -157,33 +158,34 @@ Item {
             }
             Item {
                 objectName: "playerLifeArea-" + player.relativePlayer
-                x: 9 * player.unit; y: 25 * player.unit
-                width: parent.width - 18 * player.unit; height: 40 * player.unit
+                x: 12 * player.unit; y: 27 * player.unit
+                width: parent.width - 24 * player.unit; height: 31 * player.unit
                 Text {
                     id: lifeLabel
                     text: "LP"; color: Theme.secondary; font.family: numberFont.name
-                    font.pixelSize: 14 * player.unit; font.weight: Font.Medium
+                    font.pixelSize: 12 * player.unit; font.weight: Font.Medium
                     anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
                 }
                 Text {
                     objectName: "playerLife-" + player.relativePlayer
                     anchors.left: lifeLabel.right; anchors.leftMargin: 8 * player.unit
                     anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                    height:parent.height-4*player.unit
                     text: status.homeProfile ? "8000" : status.live ? String(Math.round(player.displayedLife)) : "—"
                     color: Theme.number; font.family: numberFont.name; font.weight: Font.DemiBold
-                    font.pixelSize: (text.length >= 6 ? 30 : 34) * player.unit
+                    font.pixelSize: (text.length >= 6 ? 25 : 28) * player.unit
                     // 高 LP 仍完整显示；极长数值缩字号，不截断或简写。
                     fontSizeMode: Text.Fit; minimumPixelSize: 10
                     horizontalAlignment: player.opponent ? Text.AlignRight : Text.AlignLeft; verticalAlignment: Text.AlignVCenter
                 }
             }
             Rectangle {
-                y: 65 * player.unit; width: parent.width; height: 22 * player.unit; color: Theme.hud
+                y: 58 * player.unit; width: parent.width; height: 22 * player.unit; color: Theme.hud
                 Row {
                     visible: !status.homeProfile
                     anchors.verticalCenter: parent.verticalCenter
                     width: implicitWidth
-                    x: player.opponent ? parent.width - width - 9 * player.unit : 9 * player.unit
+                    x: player.opponent ? parent.width - width - 12 * player.unit : 12 * player.unit
                     spacing: 9 * player.unit
                     Metric {
                         id: handMetric
@@ -201,7 +203,8 @@ Item {
                 }
                 Row {
                     visible:status.homeProfile
-                    x:9*player.unit;width:parent.width-18*player.unit;height:parent.height
+                    x:12*player.unit;width:parent.width-24*player.unit;height:parent.height-6*player.unit
+                    anchors.verticalCenter:parent.verticalCenter
                     Repeater {
                         model:["排名 "+(rating.rank>0?rating.rank:"—"),"胜率 "+(rating.winRate>=0?rating.winRate.toFixed(1)+"%":"—")]
                         delegate:Text {
@@ -210,7 +213,7 @@ Item {
                             objectName:"homeAccountMetric-"+index
                             width:parent.width/2;height:parent.height
                             text:modelData;color:Theme.secondary
-                            font.family:status.uiFontFamily;font.pixelSize:11.5*player.unit
+                            font.family:status.uiFontFamily;font.pixelSize:11*player.unit
                             fontSizeMode:Text.HorizontalFit;minimumPixelSize:6
                             verticalAlignment:Text.AlignVCenter
                         }

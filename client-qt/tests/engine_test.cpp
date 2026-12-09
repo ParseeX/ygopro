@@ -16,8 +16,9 @@ private slots:
         auto* service=qobject_cast<EngineService*>(client.engine());auto& session=client.duelSession();
         session.setChainMode(1);session.setPresentationEnabled(true);
         DeckList deck;for(int i=0;i<40;++i)deck.zones[0].append(89631139);
-        QList<int> phases,durations;QList<qint64> times;QElapsedTimer clock;clock.start();
+        QList<int> phases,durations,bannerDurations;QList<qint64> times,bannerTimes;QStringList bannerTexts;QElapsedTimer clock;clock.start();
         connect(&session,&DuelSession::animationRequested,this,[&](const QVariantMap& event){
+            if(event["kind"]=="banner") {bannerDurations.append(event["duration"].toInt());bannerTimes.append(clock.elapsed());bannerTexts.append(event["text"].toString());}
             if(event["kind"]=="banner" && session.state().phase && event["text"]==session.info()["phaseName"]){
                 phases.append(session.state().phase);durations.append(event["duration"].toInt());times.append(clock.elapsed());
             }
@@ -31,7 +32,12 @@ private slots:
         const auto initial=session.state().scene(),request=session.request();const auto options=request["options"].toList();int action=-1;
         for(int i=0;i<options.size();++i)if(options[i].toMap()["label"].toString().contains(QStringLiteral("结束回合"))){action=i;break;}
         QVERIFY(action>=0);QVERIFY(session.answer(request["serial"].toInt(),{action}));
-        QTRY_VERIFY_WITH_TIMEOUT(session.state().turn>=2,15000);
+        QTRY_VERIFY_WITH_TIMEOUT(session.state().turn>=2 && session.state().phase==4 && !session.request().isEmpty(),15000);
+        QVERIFY(bannerTexts.contains(QStringLiteral("第 2 回合")));
+        for(int i=0;i<bannerDurations.size();++i) {
+            QVERIFY2(bannerDurations[i]>=500,qPrintable(bannerTexts[i]));
+            if(i)QVERIFY2(bannerTimes[i]-bannerTimes[i-1]>=475,qPrintable(bannerTexts[i-1]+" -> "+bannerTexts[i]));
+        }
         phases.clear();QVERIFY(service->undoPractice());
         QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty(),15000);
         QCOMPARE(session.state().scene(),initial);QVERIFY(phases.isEmpty());
@@ -156,8 +162,16 @@ private slots:
         QTRY_VERIFY(!session.request().isEmpty());
         auto choose=[&](const QString& label){const auto request=session.request();const auto options=request["options"].toList();for(int i=0;i<options.size();++i)if(options[i].toMap()["label"].toString().startsWith(label))return session.answer(request["serial"].toInt(),{i});return false;};
         QVERIFY2(choose(QStringLiteral("通常召唤")),qPrintable(session.request()["title"].toString()));
-        QTRY_VERIFY(service->busy());QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));
-        QTRY_VERIFY(service->canUndo());QVERIFY(service->undoPractice());QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        QTRY_VERIFY(service->busy());
+        QVERIFY(service->hasPracticeReplay());QVERIFY(!service->canSavePractice());
+        QVERIFY(service->hasPracticeUndo());QVERIFY(!service->canUndo());
+        QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));
+        QTRY_VERIFY(service->canUndo());
+        bool droppedPractice=false;
+        const auto undoObserver=connect(&session,&DuelSession::changed,this,[&]{if(!session.practiceMode() || !session.active())droppedPractice=true;});
+        QVERIFY(service->undoPractice());QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        disconnect(undoObserver);
+        QVERIFY2(!droppedPractice,"撤销只能更新练习场面，不能先退出练习触发首页和按钮重建");
         QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));QCOMPARE(session.state().scene(),initial);QVERIFY(!service->canUndo());
         service->stopPractice();QVERIFY(!session.active());
     }

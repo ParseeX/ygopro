@@ -13,6 +13,8 @@ class EngineService : public QObject {
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
     Q_PROPERTY(bool canSavePractice READ canSavePractice NOTIFY changed)
+    Q_PROPERTY(bool hasPracticeUndo READ hasPracticeUndo NOTIFY changed)
+    Q_PROPERTY(bool hasPracticeReplay READ hasPracticeReplay NOTIFY changed)
 public:
     explicit EngineService(DuelSession& session,QObject* parent=nullptr);
     ~EngineService() override;
@@ -23,6 +25,8 @@ public:
     QString status() const{return status_;}
     bool canUndo() const{return !busy_ && session_.practiceMode() && !practiceCheckpoints_.isEmpty();}
     bool canSavePractice() const{return !busy_ && session_.practiceMode() && !practiceReplay_.isEmpty();}
+    bool hasPracticeUndo() const{return session_.practiceMode() && !practiceCheckpoints_.isEmpty();}
+    bool hasPracticeReplay() const{return session_.practiceMode() && !practiceReplay_.isEmpty();}
     Q_INVOKABLE bool savePracticeReplay(const QUrl& file);
     Q_INVOKABLE bool startPractice(const QVariantMap& deck);
     Q_INVOKABLE bool startCustomPractice(const QVariantMap& deck,const QVariantList& opening);

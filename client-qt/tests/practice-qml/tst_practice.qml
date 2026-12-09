@@ -7,6 +7,38 @@ Item {
     TestCase {
         name:"PracticeHome";when:windowShown
         function item(name){const result=findChild(ui.contentItem,name) || findChild(ui,name);verify(result!==null,name);return result}
+        function test_homeActionsFadeWithoutDisabledStyle(){
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const picker=item("practiceDeckPicker"),actions=item("practicePreparation")
+            const buttons=["practiceRandomStart","practiceCustomStart","homeConnect","homeMatch"].map(item)
+            function check(){
+                for(const button of buttons){compare(button.background.opacity,1,"父容器禁止点击不能额外降低按钮透明度");compare(button.contentItem.children[0].opacity,1)}
+                compare(actions.opacity,1-picker.zoom)
+            }
+            check();picker.open();check()
+            for(let i=0;i<12;++i){wait(40);check();verify(!buttons[0].enabled)}
+            tryCompare(picker,"opened",true);picker.close();check()
+            for(let i=0;i<12;++i){wait(40);check()}
+            tryCompare(picker,"visible",false);check();verify(buttons[0].enabled)
+        }
+        function test_openProjectionEditsPreviewedDeck(){
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const picker=item("practiceDeckPicker"),projection=item("homeDeckProjection"),editor=item("deckEditorDialog")
+            picker.open();tryCompare(picker,"opened",true)
+            verify(picker.files.length>0)
+            const file=String(picker.files[picker.files.length-1].file)
+            picker.preview(file);tryCompare(picker,"loadedPreviewFile",file)
+            tryVerify(()=>!projection.loading)
+            verify(projection.enabled)
+            mouseClick(item("deckProjectionPointer"))
+            tryCompare(editor,"opened",true);tryCompare(editor,"reveal",1)
+            compare(decodeURI(String(client.deckEditor.file)),decodeURI(file));tryCompare(picker,"visible",false)
+            editor.close();tryCompare(editor,"visible",false)
+        }
         function test_projectionStraightPath_data(){
             return [{tag:"40-small",count:40,w:1100,h:760},{tag:"60-small",count:60,w:1100,h:760},
                     {tag:"40-large",count:40,w:1920,h:1080},{tag:"60-large",count:60,w:1920,h:1080}]
@@ -148,7 +180,10 @@ Item {
             verify(save.visible);tryCompare(save,"enabled",true);compare(save.text,"保存录像")
             verify(sp.x>up.x);verify(Math.abs(sp.y-up.y)<1)
             const ep=restart.mapToItem(stage,0,0);compare(restart.text,"退出练习");verify(ep.x>sp.x);verify(Math.abs(ep.y-up.y)<1);verify(Math.abs(ep.x+restart.width-tp.x-timing.width)<1)
-            mouseClick(item("homeRestart"));tryVerify(()=>!client.session.active && prep.visible)
+            mouseClick(item("homeRestart"))
+            verify(client.session.active);verify(item("duelAnimations").exitingPractice)
+            if(captureDirectory){wait(160);grabImage(ui.contentItem).save(captureDirectory+"/practice-collecting.png")}
+            tryVerify(()=>!client.session.active && prep.visible)
             compare((client.scene.ownHand || []).length,0)
             mouseClick(random);tryVerify(()=>client.session.practiceMode && !client.engine.busy && client.session.info.phase===4,15000)
             compare(client.scene.ownHand.length,5)

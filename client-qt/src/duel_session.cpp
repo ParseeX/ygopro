@@ -33,6 +33,7 @@ DuelSession::DuelSession(QObject* parent):QObject(parent) {
     replayTimer_.setSingleShot(true);
     connect(&replayTimer_,&QTimer::timeout,this,&DuelSession::stepReplay);
     presentationTimer_.setSingleShot(true);
+    presentationTimer_.setTimerType(Qt::PreciseTimer);
     connect(&presentationTimer_,&QTimer::timeout,this,&DuelSession::drainPresentation);
     clockTimer_.setInterval(1000);
     connect(&clockTimer_,&QTimer::timeout,this,[this]{if(active_ && timePlayer_>=0 && timeLeft_[timePlayer_]>0){--timeLeft_[timePlayer_];emit changed();}});
@@ -608,7 +609,8 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
     }
     if(quickAnimation) for(auto& value:events) {
         auto event=value.toMap();const auto kind=event.value("kind").toString();
-        if(kind=="showCard" || (kind=="banner" && msg!=41) || kind=="highlight" || kind=="zones" || kind=="appear" || kind=="disappear")
+        if(kind=="banner")event["duration"]=500;
+        else if(kind=="showCard" || kind=="highlight" || kind=="zones" || kind=="appear" || kind=="disappear")
             event["duration"]=qMin(200,event.value("duration").toInt());
         else if(kind=="reveal") {event["delay"]=event.value("delay").toInt()/event.value("duration").toInt()*367;event["duration"]=367;}
         else if(kind=="life")event["duration"]=367;

@@ -296,8 +296,18 @@ ApplicationWindow {
                         y:blend(closedBottom,practiceDeckPicker.projectionBottom)-height
                         visible:window.preparingPractice && opacity>0
                         opacity:deckEditorDialog.visible?0:1
-                        enabled:!client.engine.busy && !client.mycard.busy && !deckEditorDialog.visible && !practiceDeckPicker.visible
-                        onEditRequested:deckEditorDialog.openFrom(homeProjection)
+                        enabled:!client.engine.busy && !client.mycard.busy && !deckEditorDialog.visible && !loading
+                            && (!practiceDeckPicker.visible || practiceDeckPicker.opened)
+                        onEditRequested:{
+                            const file=practiceDeckPicker.opened?practiceDeckPicker.loadedPreviewFile:""
+                            const enter=()=>{
+                                if(file && String(client.deckEditor.file)!==file && !client.deckEditor.open(file))return
+                                deckEditorDialog.openFrom(homeProjection)
+                                practiceDeckPicker.close()
+                            }
+                            if(file && String(client.deckEditor.file)!==file)deckEditorDialog.withSavedDraft(enter)
+                            else enter()
+                        }
                         Behavior on opacity {NumberAnimation {duration:180}}
                     }
                     ColumnLayout {
@@ -308,10 +318,10 @@ ApplicationWindow {
                         width:Math.min(940,parent.width-32);spacing:8
                         RowLayout {
                             Layout.fillWidth:true;spacing:8;uniformCellSizes:true
-                            HomeActionButton {objectName:"practiceRandomStart";text:"随机起手练习";Layout.fillWidth:true;enabled:!client.engine.busy && !client.mycard.busy && client.deckEditor.data.main.length>=5;onClicked:client.restartPractice()}
-                            HomeActionButton {objectName:"practiceCustomStart";symbol:1;text:"自定义起手练习";accent:"#bdc9ef";Layout.fillWidth:true;enabled:!client.engine.busy && !client.mycard.busy && client.deckEditor.data.main.length>=5;onClicked:practiceOpening.open()}
-                            HomeActionButton {objectName:"homeConnect";symbol:2;text:"自定义联机";accent:Theme.link;Layout.fillWidth:true;enabled:!client.mycard.busy;onClicked:connectionDialog.open()}
-                            HomeActionButton {objectName:"homeMatch";symbol:3;text:"MyCard竞技匹配";accent:Theme.gold;Layout.fillWidth:true;enabled:!client.mycard.busy;onClicked:mycardDialog.openMatch()}
+                            HomeActionButton {objectName:"practiceRandomStart";text:"随机起手练习";Layout.fillWidth:true;available:!client.engine.busy && !client.mycard.busy && client.deckEditor.data.main.length>=5;onClicked:client.restartPractice()}
+                            HomeActionButton {objectName:"practiceCustomStart";symbol:1;text:"自定义起手练习";accent:"#bdc9ef";Layout.fillWidth:true;available:!client.engine.busy && !client.mycard.busy && client.deckEditor.data.main.length>=5;onClicked:practiceOpening.open()}
+                            HomeActionButton {objectName:"homeConnect";symbol:2;text:"自定义联机";accent:Theme.link;Layout.fillWidth:true;available:!client.mycard.busy;onClicked:connectionDialog.open()}
+                            HomeActionButton {objectName:"homeMatch";symbol:3;text:"MyCard竞技匹配";accent:Theme.gold;Layout.fillWidth:true;available:!client.mycard.busy;onClicked:mycardDialog.openMatch()}
                         }
                     }
                     DuelStatusPanel {
@@ -376,6 +386,10 @@ ApplicationWindow {
                             gameNumber: window.session.info.gameNumber || 1
                             live: client.liveMode && !window.preparingPractice
                             movingInstances: duelAnimations.movingInstances
+                            pileShuffles:duelAnimations.pileShuffles
+                            pileDepartures:duelAnimations.pileDepartures
+                            counterLayer:duelAnimations
+                            collectingPractice:duelAnimations.exitingPractice
                             onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
                         }
                         DeckStorageBox {
@@ -467,28 +481,29 @@ ApplicationWindow {
                                 required property var modelData
                                 objectName:modelData.name;text:modelData.label
                                 readonly property color accent:modelData.icon==="undo"?Theme.link:modelData.icon==="replay-save"?Theme.own:Theme.opponent
+                                readonly property bool available:modelData.icon==="undo"?client.engine.hasPracticeUndo:modelData.icon==="replay-save"?client.engine.hasPracticeReplay:true
                                 width:handTimingControls.buttonHeight;height:width
                                 Accessible.name:modelData.label
-                                enabled:modelData.icon==="undo" ? client.engine.canUndo && !client.mycard.busy && !duelAnimations.presentationBusy
+                                enabled:!duelAnimations.exitingPractice && (modelData.icon==="undo" ? client.engine.canUndo && !client.mycard.busy && !duelAnimations.presentationBusy
                                     : modelData.icon==="replay-save" ? client.engine.canSavePractice && !duelAnimations.presentationBusy
-                                    : !client.engine.busy && !client.mycard.busy
+                                    : !client.engine.busy && !client.mycard.busy && !duelAnimations.presentationBusy)
                                 background:Rectangle {
                                     radius:6
-                                    color:practiceButton.enabled?Qt.tint(Theme.button,Qt.rgba(practiceButton.accent.r,practiceButton.accent.g,practiceButton.accent.b,practiceButton.down?0.3:practiceButton.hovered?0.24:0.12)):Theme.buttonDisabled
+                                    color:practiceButton.available?Qt.tint(Theme.button,Qt.rgba(practiceButton.accent.r,practiceButton.accent.g,practiceButton.accent.b,practiceButton.down?0.3:practiceButton.hovered?0.24:0.12)):Theme.buttonDisabled
                                     border.color:practiceButton.activeFocus?practiceButton.accent:Qt.tint(Theme.borderSoft,Qt.rgba(practiceButton.accent.r,practiceButton.accent.g,practiceButton.accent.b,0.4))
                                 }
                                 contentItem:Item {
                                     ControlIcon {
                                         anchors.centerIn:parent;width:practiceButton.width*0.62;height:width
                                         kind:practiceButton.modelData.icon;ink:practiceButton.accent
-                                        opacity:practiceButton.enabled?1:0.45
+                                        opacity:practiceButton.available?1:0.45
                                     }
                                 }
                                 ToolTip.visible:hovered;ToolTip.text:modelData.label
                                 onClicked:{
                                     if(modelData.icon==="undo")client.engine.undoPractice()
                                     else if(modelData.icon==="replay-save")practiceReplaySaveFile.open()
-                                    else client.engine.stopPractice()
+                                    else duelAnimations.collectPractice(window.scene)
                                 }
                             }
                         }
@@ -588,6 +603,7 @@ ApplicationWindow {
         id: duelAnimations; objectName: "duelAnimations"
         anchors.fill: parent; z: 50
         presentationCenter: duelField.presentationCenterFor(duelAnimations)
+        onPracticeCollected:client.engine.stopPractice()
         locate: location => location.location === 2
             ? (location.player === 0 ? ownHand : opponentHand).pointFor(location.sequence, duelAnimations, location.count)
             : duelField.pointFor(location, duelAnimations)
@@ -718,6 +734,7 @@ ApplicationWindow {
         }
     }
     DuelInteraction { id: duelInteraction; objectName: "duelInteraction"; anchors.fill: parent; z: 100 }
+    MouseArea {anchors.fill:parent;z:2000;visible:duelAnimations.exitingPractice;acceptedButtons:Qt.AllButtons;onWheel:wheel=>wheel.accepted=true}
     MouseArea {
         anchors.fill:parent;z:101;enabled:!deckEditorDialog.visible;acceptedButtons:Qt.RightButton
         onClicked: {if(practiceDeckPicker.visible)practiceDeckPicker.close();else duelInteraction.cancelOrFinish()}
