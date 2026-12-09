@@ -19,7 +19,7 @@ AbstractButton {
     property real tiltDegrees: 20
     property real cameraDistance: 90 * Math.sqrt(8*8 + 7.8*7.8)
     readonly property real bodyHeight: 112
-    readonly property real lidThickness: 8
+    readonly property real lidThickness: 4
     readonly property real lift: 0
     readonly property real lidHeight: bodyHeight + lidThickness + lift
     readonly property var projectionSource:pointAt(width/2,-5,bodyHeight-6)
@@ -39,20 +39,21 @@ AbstractButton {
             pointAt(p[0],-n+(p[1]+n)*Math.cos(a)-thickness*Math.sin(a),base+(p[1]+n)*Math.sin(a)+thickness*Math.cos(a)))
     }
     function lidProfile() {
-        // 沿同一片厚盖的中心线生成内外面，圆弯处连续，前盖垂下约半个盒身。
-        const t=lidThickness,length=height+6,flap=56,radius=12
+        // 硬质盖板只在折角留窄倒角，不用宽圆弧软化轮廓。
+        const t=lidThickness,length=height+6,flap=56,bevel=1.5
         const fold=(90-100*Math.min(1,opening/0.18))*Math.PI/180
-        const direction=fold<0?-1:1,trim=radius*Math.abs(Math.tan(fold/2))
-        const start=length-trim,outer=[[0,t]],inner=[[0,0]]
-        for(let i=0;i<=6;++i){
-            const angle=fold*i/6
-            const y=start+radius*Math.sin(Math.abs(angle)),z=t/2-direction*radius*(1-Math.cos(angle))
-            outer.push([y+t/2*Math.sin(angle),z+t/2*Math.cos(angle)])
-            inner.push([y-t/2*Math.sin(angle),z-t/2*Math.cos(angle)])
+        const end=[length+flap*Math.cos(fold),t-flap*Math.sin(fold)]
+        function trimCorner(start,corner,finish) {
+            function near(point) {
+                const dy=point[0]-corner[0],dz=point[1]-corner[1],distance=Math.hypot(dy,dz)
+                const amount=Math.min(bevel,distance/2)/Math.max(0.0001,distance)
+                return [corner[0]+dy*amount,corner[1]+dz*amount]
+            }
+            return [start,near(start),near(finish),finish]
         }
-        const dy=(flap-trim)*Math.cos(fold),dz=-(flap-trim)*Math.sin(fold)
-        const endOuter=outer[outer.length-1],endInner=inner[inner.length-1]
-        outer.push([endOuter[0]+dy,endOuter[1]+dz]);inner.push([endInner[0]+dy,endInner[1]+dz])
+        const outer=trimCorner([0,t],[length,t],end)
+        const inner=trimCorner([0,0],[length-t*Math.tan(fold/2),0],
+            [end[0]-t*Math.sin(fold),end[1]-t*Math.cos(fold)])
         return outer.concat(inner.reverse())
     }
     function lidVertex(x,p) {
@@ -204,7 +205,7 @@ AbstractButton {
                     const j=(i+1)%profile.length
                     const half=profile.length/2,outer=i<half-1,inner=i>=half && i<profile.length-1
                     const points=[left[i],right[i],right[j],left[j]],normal=box.surfaceNormal(points)
-                    // 同一哑光材质接受上方柔光；圆弯各小面的朝向连续，明暗也连续。
+                    // 同一哑光材质接受上方柔光，窄倒角衔接两侧面的明暗。
                     const light=Math.max(0,normal.z/Math.max(0.0001,Math.hypot(normal.x,normal.y,normal.z)))
                     const shade=outer?0.65+0.35*light:0.38+0.62*light
                     const base=outer?[52,57,63]:[101,109,118]
