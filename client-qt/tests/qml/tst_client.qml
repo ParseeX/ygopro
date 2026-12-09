@@ -687,6 +687,8 @@ Item {
         }
         function test_sideColumnsGrowWithAvailableWidth() {
             const panel=createTemporaryObject(zoneComponent,ui.contentItem,{width:264,visibleRows:3,cardHeight:66})
+            let activated=-1
+            panel.cardActivated.connect(function(instance){activated=instance})
             panel.height=panel.implicitHeight
             panel.cards=Array.from({length:20},(_,i)=>Object.assign({},client.cardInfo(89631139),{instance:9100+i,known:true}))
             const grid=findChild(panel,"zoneCardsView")
@@ -694,11 +696,18 @@ Item {
             const first=findChild(panel,"card-9119"),fifth=findChild(panel,"card-9115"),sixth=findChild(panel,"card-9114")
             verify(first!==null && fifth!==null && sixth!==null)
             compare(first.y,fifth.y);verify(sixth.y>first.y)
-            for(const size of [{width:264,columns:5},{width:360,columns:7}]) {
+            for(const size of [{width:264,columns:5},{width:299,columns:5},{width:300,columns:6},{width:360,columns:7}]) {
                 panel.width=size.width;waitForRendering(panel)
                 compare(panel.columns,size.columns,"区域变宽后每行应容纳更多卡片")
-                const a=first.mapToItem(panel,0,0),b=fifth.mapToItem(panel,0,0)
-                verify(Math.abs((b.x-a.x)/4-first.width-2)<0.75,"侧栏变宽不能拉大卡片之间的横向空隙")
+                const a=first.mapToItem(grid,0,0)
+                verify(Math.abs(a.x)<0.01,"第一张贴齐内容区左边缘")
+                const expectedGap=(grid.width-size.columns*first.width)/(size.columns-1)
+                verify(expectedGap>=2-0.01,"仅在满足最小间距后才增加列数")
+                for(let column=1;column<size.columns;++column) {
+                    const left=findChild(panel,"card-"+(9120-column)),right=findChild(panel,"card-"+(9119-column))
+                    const leftPoint=left.mapToItem(grid,left.width,0),rightPoint=right.mapToItem(grid,0,0)
+                    verify(Math.abs(rightPoint.x-leftPoint.x-expectedGap)<0.01,"剩余空间必须均分到相邻卡片之间")
+                }
                 compare(first.height,66,"侧栏宽度变化不应单独改变卡图尺寸")
                 compare(first.y,fifth.y)
                 if(size.columns===5)verify(sixth.y>first.y)
@@ -706,6 +715,9 @@ Item {
                 const lastInRow=findChild(panel,"card-"+(9120-size.columns))
                 const nextRow=findChild(panel,"card-"+(9119-size.columns))
                 compare(lastInRow.y,first.y);verify(nextRow.y>first.y)
+                verify(Math.abs(lastInRow.mapToItem(grid,lastInRow.width,0).x-grid.width)<0.01,"最后一张贴齐右边缘，不留下整块空白")
+                mouseClick(lastInRow)
+                compare(activated,lastInRow.cardData.instance,"均分空隙后，卡面与点击位置必须一致")
             }
             panel.width=264;waitForRendering(panel)
             const lastVisible=findChild(panel,"card-9105")

@@ -9,7 +9,9 @@ Rectangle {
     property string title: ""
     property var cards: []
     property real cardHeight: 100
-    readonly property int columns: Math.max(1, Math.floor(cardsView.width / cardsView.cellWidth))
+    readonly property real cardWidth: cardHeight * 177 / 254
+    readonly property int columns: Math.max(1, Math.floor((cardsView.width + cardGap) / (cardWidth + cardGap)))
+    readonly property real cardStep: columns > 1 ? (cardsView.width - cardWidth) / (columns - 1) : 0
     property int visibleRows: 0
     property bool dimFaceDown: false
     readonly property real cardGap: 2
@@ -49,15 +51,18 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            // 卡图尺寸和间距不随横向余量拉伸，区域变宽时自然增加每行张数。
-            cellWidth: panel.cardHeight * 177 / 254 + panel.cardGap
+            // 先以最小间距计算列数，再将横向余量均分到卡片之间。
+            cellWidth: width / panel.columns
             cellHeight: panel.cardHeight + panel.cardGap
             model: panel.locked ? [] : panel.cards.slice().reverse()
             ScrollBar.vertical: ScrollBar {}
             delegate: CardTile {
                 required property var modelData
-                width: panel.cardHeight * 177 / 254
+                required property int index
+                width: panel.cardWidth
                 height: panel.cardHeight
+                // GridView 的等宽格子负责换行，卡面补齐间距，使首尾两张贴齐内容区。
+                transform: Translate { x: (index % panel.columns) * (panel.cardStep - cardsView.cellWidth) }
                 compact: true
                 chosen: !!panel.interaction && panel.interaction.chosen(modelData.instance)
                 selectable: !!panel.interaction && panel.interaction.selectable(modelData.instance)
