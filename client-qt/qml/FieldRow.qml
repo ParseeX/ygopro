@@ -9,15 +9,16 @@ Item {
     property real maximumCardHeight: Infinity
     property bool reverseCards: false
     property real leftInset: 0
+    property real rightInset: 0
     property var interaction: null
     property var movingInstances: []
     // 多张手牌通过重叠排列容纳，不再因张数增加而缩小卡面。
     function heightFor(count) { return Math.min(maximumCardHeight,height,width*254/177) }
     function stepFor(count) {
         const w=heightFor(count)*177/254
-        return count>1 ? Math.min(w+8,Math.max(0,(width-leftInset-w)/(count-1))) : 0
+        return count>1 ? Math.min(w+8,Math.max(0,(width-leftInset-rightInset-w)/(count-1))) : 0
     }
-    function firstX(count) { return Math.max(leftInset,(width-heightFor(count)*177/254-Math.max(0,count-1)*stepFor(count))/2) }
+    function firstX(count) { return Math.max(leftInset,(width+leftInset-rightInset-heightFor(count)*177/254-Math.max(0,count-1)*stepFor(count))/2) }
     function pointFor(sequence,target,count) {
         count = count || cards.length || 1
         const h=heightFor(count), w=h*177/254

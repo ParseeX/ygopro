@@ -7,7 +7,8 @@ import "../../qml/CardGeometry.js" as Geometry
 Item {
     width: 1
     height: 1
-    App.Main { id: ui; width: 1100; height: 760 }
+    App.Main { id: ui; width: 1100; height: 760; avatarLookupEnabled: false }
+    Component { id: playerHudComponent; App.DuelStatusPanel { width: 760; avatarLookupEnabled: false } }
     Component { id: responseComponent; App.ResponseDialog {} }
     Component { id: timingComponent; App.TimingControls { session: testSession } }
     Component { id: statusComponent; App.CardStatus { width: 128; height: 128 } }
@@ -85,6 +86,37 @@ Item {
             const before=activity.waveSpread
             wait(160)
             verify(activity.waveSpread!==before,"可发动光波必须向外扩散，不能仅改变透明度")
+        }
+        function test_playerHudHighLifeAndLiveMetrics() {
+            const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true,ownHandCount:6,opponentHandCount:12})
+            verify(hud!==null)
+            for(const width of [620,840,1400]) for(const lp of [0,8000,12500,100000,2147483647]) {
+                hud.width=width
+                hud.info={started:true,turn:3,turnPlayer:1,firstPlayer:0,
+                    ownName:"长昵称玩家abcdefghijk",opponentName:"对方玩家",ownLP:lp,opponentLP:8000,
+                    timeLimit:300,ownTime:19,opponentTime:206,timePlayer:0}
+                wait(1)
+                const value=findChild(hud,"playerLife-0")
+                compare(value.text,String(lp))
+                verify(value.contentWidth<=value.width+1,"高 LP 必须完整容纳："+lp)
+                for(const player of [0,1]) {
+                    const portrait=findChild(hud,"playerPortrait-"+player),score=findChild(hud,"playerScore-"+player)
+                    verify(Math.abs(portrait.y+portrait.height-score.height)<0.01,"头像与信息栏底边对齐")
+                    const area=findChild(hud,"playerLifeArea-"+player),label=findChild(hud,"playerLife-"+player)
+                    verify(label.y>=0 && label.y+label.height<=area.height+1,"数字上下保留空间")
+                    compare(String(findChild(hud,"playerAvatar-"+player).source),"")
+                }
+            }
+            compare(findChild(hud,"playerHandCount-0").value,"6")
+            compare(findChild(hud,"playerHandCount-1").value,"12")
+            compare(findChild(hud,"playerTime-0").value,"19s")
+            compare(findChild(hud,"playerTime-1").value,"206s")
+            compare(findChild(hud,"firstBadge-0").text,"先攻")
+            compare(findChild(hud,"firstBadge-1").text,"后攻")
+            verify(!findChild(hud,"playerFrame-0").current)
+            verify(findChild(hud,"playerFrame-1").current)
+            hud.info={started:true,timeLimit:0,ownLP:8000,opponentLP:8000}
+            compare(findChild(hud,"playerTime-0").value,"—","无计时房间不能显示虚构的秒数")
         }
         function test_turnOrderChoiceIsImmediate() {
             testSession.request={serial:931,mode:"turnOrder",title:"选择先后攻",min:1,max:1,options:[{label:"先攻"},{label:"后攻"}]}
@@ -999,7 +1031,10 @@ Item {
             verify(Math.abs(ip.x-stageX())<1,"效果栏与场地左边缘对齐")
             const stage=item("duelStage"), hud=item("fieldStatusPanel")
             const hudPoint=hud.mapToItem(stage,0,0)
-            compare(hudPoint.x,10);compare(hudPoint.y,2)
+            compare(hudPoint.x,10);compare(hudPoint.y,8)
+            const ownHud=item("playerFrame-0"), opponentHud=item("playerFrame-1")
+            compare(ownHud.mapToItem(stage,0,0).x,10)
+            verify(Math.abs(opponentHud.mapToItem(stage,opponentHud.width,0).x-(stage.width-10))<0.5,"对方信息位于右上角")
             const pile=item("pile-1-1"), pileTop=pile.mapToItem(stage,0,0)
             verify(hudPoint.y+hud.height<=pileTop.y,"状态面板不能遮挡卡组："+(hudPoint.y+hud.height)+" / "+pileTop.y)
             if(client.liveMode) {
@@ -1072,7 +1107,10 @@ Item {
             const handRight=handCard.mapToItem(ui.contentItem,handCard.width,0)
             const handInStage=handCard.mapToItem(stage,handCard.width,handCard.height)
             verify(handInStage.y>=24,"对手手牌上方至少留 24 像素："+handInStage.y)
-            verify(handInStage.x>=hudPoint.x+hud.width,"对手手牌不能被状态面板遮挡")
+            verify(handInStage.x>=ownHud.mapToItem(stage,ownHud.width,0).x,"对手手牌不能被我方状态面板遮挡")
+            const lastHandCard=findChild(opponent,"card-"+opponent.cards[opponent.cards.length-1].instance)
+            const handEnd=lastHandCard.mapToItem(stage,0,lastHandCard.height)
+            verify(handEnd.x<=opponentHud.mapToItem(stage,0,0).x,"对手手牌不能被对方状态面板遮挡")
             const cardWidth=116*177/254
             const edgeLeft=plane.mapToItem(ui.contentItem,500-cardWidth/2,10)
             const edgeRight=plane.mapToItem(ui.contentItem,500+cardWidth/2,10)

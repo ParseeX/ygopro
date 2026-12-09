@@ -123,6 +123,12 @@ MyCard 仍负责登录与匹配。已核对本机安装包中的 `ygopro.compone
 
 Qt SDK 版本升级、发布包许可材料和依赖清单需在正式发布前整理；本目录不改变仓库原有许可证。开发 SDK 与生成的 EXE 不提交到 Git。
 
+## 玩家信息栏
+
+玩家信息栏采用左右对称的竞技样式：我方左上、对方右上，显示方形头像、先后攻、完整 LP、手牌张数和服务器计时。无计时房间显示 `—`；超过初始 LP 不截断，保留原有 LP 变化动画。
+
+头像沿用本机 MyCard 房间列表的公开入口 `https://ygobbs2.com/user_avatar/ygobbs.com/{用户名}/120/1.png`，昵称以 URL 编码传入；该匹配不代表账号认证，没有对应头像或加载失败时显示本地默认图。默认图来自 MyCard 的 `https://cdn02.moecube.com:444/accounts/default_avatar.jpg`。LP 字体为 Google Fonts 收录的 Oxanium，按 SIL OFL 1.1 随程序内嵌，许可证位于 `qml/art/Oxanium-LICENSE.txt`。
+
 ## 回退
 
 本入口与旧版独立。继续启动原有 YGOPro 即可回到旧版；需要撤销源码时可回退本目录对应提交，不需要修改服务器或恢复卡库。

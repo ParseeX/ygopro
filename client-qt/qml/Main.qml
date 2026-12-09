@@ -25,6 +25,7 @@ ApplicationWindow {
     readonly property var scene: client.scene
     readonly property var session: client.session
     property int waitTick: 0
+    property bool avatarLookupEnabled: true
     Timer {interval: 500;repeat: true;running: window.session.inDuel && window.session.info.waiting===true;onTriggered: window.waitTick=(window.waitTick+1)%3}
     readonly property real informationHeight: 184 + Math.min(24, Math.max(0, (height - 760) * 0.04))
     // 五列卡图共用尺寸；高度上限为左侧八行卡片和操作区预留空间。
@@ -230,9 +231,12 @@ ApplicationWindow {
                     }
                     DuelStatusPanel {
                         id: fieldStatus; objectName: "fieldStatusPanel"
-                        anchors.left: parent.left; anchors.top: parent.top; anchors.leftMargin: 10; anchors.topMargin: 2
-                        width: Math.min(236, Math.max(196, duelStage.width * 0.27)); z: 5
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                        anchors.leftMargin: 10; anchors.rightMargin: 10; anchors.topMargin: 8; z: 5
                         info: window.session.info; live: client.liveMode
+                        ownHandCount: (window.scene.ownHand || []).length
+                        opponentHandCount: (window.scene.opponentHand || []).length
+                        avatarLookupEnabled: window.avatarLookupEnabled
                     }
                     Item {
                         width: parent.width - 12; height: duelStage.sceneHeight * duelStage.sceneScale
@@ -245,7 +249,8 @@ ApplicationWindow {
                             y: (duelField.projectedHeight * 10 / 720 * duelField.depthScale(10) - 10) * duelStage.sceneScale
                             cards: window.scene.opponentHand || []
                             reverseCards: true
-                            leftInset: fieldStatus.width + 12
+                            leftInset: fieldStatus.playerWidth + 18
+                            rightInset: fieldStatus.playerWidth + 18
                             movingInstances: duelAnimations.movingInstances
                             interaction: duelInteraction
                             onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
