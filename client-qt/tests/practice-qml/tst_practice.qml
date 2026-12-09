@@ -54,6 +54,9 @@ Item {
                 const k=d-360*s,offset=360*c*k/(d+360*s),z=box.lidHeight
                 const corners=[[0,0,-3,-3],[lid.width,0,box.width+3,-3],
                     [lid.width,lid.height,box.width+3,box.height+3],[0,lid.height,-3,box.height+3]]
+                const profile=box.lidProfile(),left=profile.map(p=>box.lidVertex(-3,p)),right=profile.map(p=>box.lidVertex(box.width+3,p)).reverse()
+                verify(box.surfaceNormal(left).x<0 && box.surfaceNormal(right).x>0,"凹形前盖的两端法线方向相反，不能错画右侧背面")
+                verify(Math.max(...profile.map(p=>p[1]))-Math.min(...profile.map(p=>p[1]))>box.bodyHeight*0.45,"闭合前盖要垂下约半个盒身")
                 for(const p of corners) {
                     const x=box.x+p[2],y=box.y+p[3],depth=d+(360-y)*s-z*c
                     const expected=plane.parent.mapToItem(stage,500+k*(x-500)/depth,offset+k*((y-360)*c-z*s)/depth)

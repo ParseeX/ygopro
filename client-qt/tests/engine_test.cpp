@@ -25,8 +25,8 @@ private slots:
         QVERIFY(service->startPractice(deck.data()));
         QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty() && session.state().phase==4,15000);
         QCOMPARE(phases,QList<int>({1,2,4}));
-        QCOMPARE(durations,QList<int>({450,450,450}));
-        QVERIFY2(times[1]-times[0]>=400 && times[2]-times[1]>=400,"缩短停留后，抽卡与准备阶段仍须完整展示，不能覆盖提示");
+        QCOMPARE(durations,QList<int>({500,500,500}));
+        QVERIFY2(times[1]-times[0]>=450 && times[2]-times[1]>=450,"缩短停留后，抽卡与准备阶段仍须完整展示，不能覆盖提示");
         // 执行一个动作再撤销：恢复进度时不能重新播放整场开局。
         const auto initial=session.state().scene(),request=session.request();const auto options=request["options"].toList();int action=-1;
         for(int i=0;i<options.size();++i)if(options[i].toMap()["label"].toString().contains(QStringLiteral("结束回合"))){action=i;break;}

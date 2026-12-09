@@ -73,6 +73,9 @@ Item {
         for(const flight of flights.slice()) if(instance && flight.instance === instance) finish(flight)
         // 批量刷新只保留有限的短动画，避免观战快进产生积压。
         while(flights.length >= 256) finish(flights[0])
+        const knownSet=!!event.card.code && event.card.known!==false && !!event.card.faceDown && [4,8].indexOf(event.to.location)>=0
+        const turnToSet=knownSet && (event.kind==="move" || event.kind==="position")
+            && !([4,8].indexOf(event.from.location)>=0 && !!event.fromCard.faceDown)
         const flight = cardComponent.createObject(animationSurface, {
             from: from, to: to, instance: instance,
             initialCard: displayCard(event.fromCard), finalCard: displayCard(event.card),
@@ -80,8 +83,8 @@ Item {
             opponentSource: event.from.player===1 && event.from.location===2,
             opponentTarget: event.to.player===1 && event.to.location===2,
             handLanding: event.kind==="move" && event.from.player===1 && event.from.location===2 && [4,8].indexOf(event.to.location)>=0,
-            knownSet: !!event.card.code && event.card.known !== false && !!event.card.faceDown && [4,8].indexOf(event.to.location)>=0,
-            flip: !(event.card.code && event.card.faceDown && [4,8].indexOf(event.to.location)>=0)
+            knownSet: knownSet,
+            flip: turnToSet || !knownSet
                 && (event.kind === "position" && !!event.fromCard.faceDown !== !!event.card.faceDown
                 || event.from.location === 1 && event.to.location === 2 && event.card.known !== false && !!event.card.code
                 || event.from.player===1 && event.from.location===2 && [4,8].indexOf(event.to.location)>=0 && event.card.known !== false && !!event.card.code)
@@ -113,10 +116,11 @@ Item {
             readonly property real faceAngle: motion==="reveal" || flip ? (faceTurn<0.5 ? 180*faceTurn : 180*faceTurn-180) : 0
             readonly property real sourceOpacity: initialCard.kind!=="hidden"
                 && (opponentSource || initialCard.faceDown && [4,8].indexOf(initialCard.location)>=0) ? 0.32 : 1
-            readonly property real targetOpacity: finalCard.kind!=="hidden" && opponentTarget ? 0.32 : 1
+            readonly property real targetOpacity: finalCard.kind!=="hidden" && (opponentTarget || knownSet) ? 0.32 : 1
             readonly property real shownOpacity: {
                 if(motion==="reveal")return showingFinal ? 1 : opponentSource && progress>0.75 ? targetOpacity : sourceOpacity
-                if(knownSet)return initialCard.faceDown || opponentSource ? 0.32 : 1-0.68*travelProgress
+                // 在牌面侧向观众的瞬间切到落场样式，已知盖牌不经过普通卡背。
+                if(knownSet)return !flip || showingFinal ? targetOpacity : sourceOpacity
                 if(flip)return showingFinal ? targetOpacity : sourceOpacity
                 if(motion==="shuffleHand" && progress<0.8)return initialCard.kind==="hidden" ? 1 : sourceOpacity
                 return sourceOpacity+(targetOpacity-sourceOpacity)*travelProgress

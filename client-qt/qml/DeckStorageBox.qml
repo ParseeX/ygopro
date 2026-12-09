@@ -25,7 +25,7 @@ AbstractButton {
     readonly property var projectionSource:pointAt(width/2,-5,bodyHeight-6)
     property real opening: opened ? 1 : 0
     Behavior on opening { NumberAnimation { duration:520;easing.type:Easing.InOutCubic } }
-    readonly property real lidAngle:Math.max(0,(opening-0.18)/0.82)*Math.PI*102/180
+    readonly property real lidAngle:Math.max(0,(opening-0.18)/0.82)*Math.PI*98/180
     readonly property bool innerLid: {
         const a=tiltDegrees*Math.PI/180
         return -Math.sin(lidAngle)*(360+cameraDistance*Math.sin(a)-fieldY)
@@ -39,19 +39,32 @@ AbstractButton {
             pointAt(p[0],-n+(p[1]+n)*Math.cos(a)-thickness*Math.sin(a),base+(p[1]+n)*Math.sin(a)+thickness*Math.cos(a)))
     }
     function lidProfile() {
-        // 主盖与磁吸折边共用一个闭合截面，转角处不再拼接两块独立薄板。
-        const t=lidThickness,length=height+6,flap=26
-        const fold=(1-Math.min(1,opening/0.18))*Math.PI/2
-        const endY=length+flap*Math.cos(fold),endZ=t-flap*Math.sin(fold)
-        if(fold<0.0001)return [[0,t],[length+flap,t],[length+flap,0],[0,0]]
-        return [[0,t],[length,t],[endY,endZ],
-            [endY-t*Math.sin(fold),endZ-t*Math.cos(fold)],
-            [length-t*Math.tan(fold/2),0],[0,0]]
+        // 沿同一片厚盖的中心线生成内外面，圆弯处连续，前盖垂下约半个盒身。
+        const t=lidThickness,length=height+6,flap=56,radius=12
+        const fold=(90-100*Math.min(1,opening/0.18))*Math.PI/180
+        const direction=fold<0?-1:1,trim=radius*Math.abs(Math.tan(fold/2))
+        const start=length-trim,outer=[[0,t]],inner=[[0,0]]
+        for(let i=0;i<=6;++i){
+            const angle=fold*i/6
+            const y=start+radius*Math.sin(Math.abs(angle)),z=t/2-direction*radius*(1-Math.cos(angle))
+            outer.push([y+t/2*Math.sin(angle),z+t/2*Math.cos(angle)])
+            inner.push([y-t/2*Math.sin(angle),z-t/2*Math.cos(angle)])
+        }
+        const dy=(flap-trim)*Math.cos(fold),dz=-(flap-trim)*Math.sin(fold)
+        const endOuter=outer[outer.length-1],endInner=inner[inner.length-1]
+        outer.push([endOuter[0]+dy,endOuter[1]+dz]);inner.push([endInner[0]+dy,endInner[1]+dz])
+        return outer.concat(inner.reverse())
     }
     function lidVertex(x,p) {
         const a=lidAngle
         return {x:x,y:-3+p[0]*Math.cos(a)-p[1]*Math.sin(a),
             z:bodyHeight+p[0]*Math.sin(a)+p[1]*Math.cos(a)}
+    }
+    function surfaceNormal(points) {
+        // 侧面是凹多边形，首三个点可能在凹角上；必须累加整圈才能判断朝向。
+        const normal={x:0,y:0,z:0}
+        points.forEach((p,i)=>{const q=points[(i+1)%points.length];normal.x+=(p.y-q.y)*(p.z+q.z);normal.y+=(p.z-q.z)*(p.x+q.x);normal.z+=(p.x-q.x)*(p.y+q.y)})
+        return normal
     }
     implicitWidth: 386; implicitHeight: 120
     readonly property int slotCount:5
@@ -183,17 +196,19 @@ AbstractButton {
                 const camera={x:500-box.fieldX,y:360+box.cameraDistance*Math.sin(a)-box.fieldY,z:box.cameraDistance*Math.cos(a)}
                 const faces=[]
                 function add(points,color) {
-                    const p=points[0],u={x:points[1].x-p.x,y:points[1].y-p.y,z:points[1].z-p.z}
-                    const v={x:points[2].x-p.x,y:points[2].y-p.y,z:points[2].z-p.z}
-                    const normal={x:u.y*v.z-u.z*v.y,y:u.z*v.x-u.x*v.z,z:u.x*v.y-u.y*v.x}
+                    const p=points[0],normal=box.surfaceNormal(points)
                     if(normal.x*(camera.x-p.x)+normal.y*(camera.y-p.y)+normal.z*(camera.z-p.z)<=0)return
                     faces.push({points:points,color:color,depth:points.reduce((sum,q)=>sum+q.y*Math.sin(a)+q.z*Math.cos(a),0)/points.length})
                 }
                 for(let i=0;i<profile.length;++i){
                     const j=(i+1)%profile.length
-                    const flat=profile.length===4
-                    const outer=flat?i===0:i<2,inner=flat?i===2:i===3 || i===4
-                    add([left[i],right[i],right[j],left[j]],outer?"#34393f":inner?"#3a4046":"#252a30")
+                    const half=profile.length/2,outer=i<half-1,inner=i>=half && i<profile.length-1
+                    const points=[left[i],right[i],right[j],left[j]],normal=box.surfaceNormal(points)
+                    // 同一哑光材质接受上方柔光；圆弯各小面的朝向连续，明暗也连续。
+                    const light=Math.max(0,normal.z/Math.max(0.0001,Math.hypot(normal.x,normal.y,normal.z)))
+                    const shade=outer?0.65+0.35*light:0.38+0.62*light
+                    const base=outer?[52,57,63]:[101,109,118]
+                    add(points,outer || inner?Qt.rgba(base[0]*shade/255,base[1]*shade/255,base[2]*shade/255,1):"#252a30")
                 }
                 add(left,"#292e34");add(right.slice().reverse(),"#292e34")
                 faces.sort((a,b)=>a.depth-b.depth)

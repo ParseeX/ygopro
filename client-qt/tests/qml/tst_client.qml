@@ -592,12 +592,12 @@ Item {
                     card:{code:89631139,known:true,faceDown:knownSet,location:4,instance:909}})
                 const flight=animation.flights[0],card=flight.presentedCard
                 findChild(flight,"cardFlightTravel").pause()
-                verify(flight.handLanding);compare(flight.flip,!knownSet)
+                verify(flight.handLanding);verify(flight.flip)
                 flight.progress=0
                 compare(card.faceOpacity,0.32)
                 flight.progress=0.175
                 compare(flight.pose.center.x,from.center.x);compare(flight.pose.center.y,from.center.y)
-                if(!knownSet)verify(Math.abs(Math.abs(flight.faceAngle)-90)<0.01)
+                verify(Math.abs(Math.abs(flight.faceAngle)-90)<0.01)
                 flight.progress=0.35;compare(flight.pose.center.x,from.center.x)
                 flight.progress=0.7;verify(flight.pose.center.y>from.center.y && flight.pose.center.y<to.center.y)
                 flight.progress=1
@@ -629,12 +629,18 @@ Item {
             flight.progress=1;compare(flight.presentedCard.faceOpacity,1)
             animation.clear()
         }
-        function test_knownSetTransitionsWithoutFlip() {
+        function test_knownSetFlipsDirectlyToDimmedFace() {
             const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:location=>({x:200,y:180,width:80,rotation:0})})
             animation.play({kind:"position",duration:1000,from:{location:4},to:{location:4},
                 fromCard:{code:89631139,known:true,faceDown:false},card:{code:89631139,known:true,faceDown:true,location:4,instance:99}})
             const flight=animation.flights[0]
-            verify(flight.knownSet);verify(!flight.flip)
+            findChild(flight,"cardFlightTravel").pause()
+            verify(flight.knownSet);verify(flight.flip)
+            flight.progress=0;compare(flight.presentedCard.faceOpacity,1)
+            flight.progress=0.49;compare(flight.presentedCard.faceOpacity,1)
+            flight.progress=0.5;verify(Math.abs(Math.abs(flight.faceAngle)-90)<0.01)
+            compare(flight.presentedCard.faceOpacity,0.32);verify(!flight.presentedCard.concealed)
+            flight.progress=1;compare(flight.faceAngle,0);compare(flight.presentedCard.faceOpacity,0.32)
             compare(flight.finalCard.code,89631139)
             animation.clear()
         }
@@ -650,13 +656,32 @@ Item {
                 card:{code:89631139,known:true,faceDown:true,location:data.target,instance:99}})
             const flight=animation.flights[0],card=findChild(flight,"card-99")
             findChild(flight,"cardFlightTravel").pause()
-            verify(flight.knownSet);verify(!flight.flip)
-            for(const progress of [0,0.25,0.5,0.75,1]) {
+            verify(flight.knownSet);verify(flight.flip)
+            for(const progress of [0,0.25,0.49,0.5,0.51,0.75,1]) {
                 flight.progress=progress
                 compare(card.cardData.code,89631139)
                 verify(!card.concealed,"盖放飞行全程不能切到卡背")
+                compare(card.faceOpacity,progress<0.5?1:0.32,"翻过侧边后立即使用最终半透明牌面")
+                if(progress===0.5)verify(Math.abs(Math.abs(flight.faceAngle)-90)<0.01,"盖放过程必须有翻转")
             }
             verify(Math.abs(card.faceOpacity-0.32)<0.001)
+            animation.clear()
+        }
+        function test_existingSetsMoveWithoutTurningAndUnknownStayHidden() {
+            const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:location=>({x:200,y:180,width:80,rotation:0})})
+            for(const kind of ["move","shuffleSet"]) {
+                animation.play({kind:kind,duration:1000,from:{location:8},to:{location:8},
+                    fromCard:{code:89631139,known:true,faceDown:true,location:8},
+                    card:{code:89631139,known:true,faceDown:true,location:8,instance:99}})
+                const flight=animation.flights[0];findChild(flight,"cardFlightTravel").pause()
+                verify(!flight.flip)
+                for(const progress of [0,0.5,1]){flight.progress=progress;compare(flight.faceAngle,0);compare(flight.presentedCard.faceOpacity,0.32);verify(!flight.presentedCard.concealed)}
+                animation.clear()
+            }
+            animation.play({kind:"move",duration:1000,from:{player:1,location:2},to:{player:1,location:8},
+                fromCard:{code:0,known:false,location:2},card:{code:0,known:false,faceDown:true,location:8,instance:99}})
+            const hidden=animation.flights[0];findChild(hidden,"cardFlightTravel").pause()
+            for(const progress of [0,0.25,0.5,0.75,1]){hidden.progress=progress;verify(hidden.presentedCard.concealed)}
             animation.clear()
         }
         function test_overlayHoldWaitsForTargetWithoutTravelling() {
