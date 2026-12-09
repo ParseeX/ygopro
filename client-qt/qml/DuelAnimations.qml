@@ -14,6 +14,7 @@ Item {
     Timer {id: zoneHintTimer;interval: 667;onTriggered: animationSurface.hintedZones=0}
     readonly property var chainLinks: client.session.info.chainLinks || []
     readonly property int activeCount: flights.length
+    readonly property bool presentationBusy: activeCount > 0 || bannerAnimation.running
     readonly property var movingInstances: flights.map(f => f.instance).filter(id => id > 0)
     function displayCard(raw) {
         if(!raw || !raw.code || raw.known === false || (raw.location===1 || raw.location===64) && raw.faceDown) return {code: 0, kind: "hidden", known: false, empty: false}

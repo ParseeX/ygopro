@@ -31,7 +31,6 @@ ApplicationWindow {
     palette.highlightedText: Theme.primaryInk
     readonly property var scene: client.scene
     readonly property var session: client.session
-    property int waitTick: 0
     property bool avatarLookupEnabled: true
     property bool exitApproved: false
     readonly property bool unfinishedDuel: !session.observer && !session.replayMode && (session.siding || (session.inDuel && !session.info.finished))
@@ -41,7 +40,6 @@ ApplicationWindow {
             exitDialog.open()
         }
     }
-    Timer {interval: 500;repeat: true;running: window.session.inDuel && window.session.info.waiting===true;onTriggered: window.waitTick=(window.waitTick+1)%3}
     readonly property real informationHeight: 184 + Math.min(24, Math.max(0, (height - 760) * 0.04))
     // 侧栏共用卡图尺寸，至少容纳五张；高度为八行卡片和操作区预留空间。
     readonly property real sideCardHeight: Math.max(36, Math.min(
@@ -133,7 +131,6 @@ ApplicationWindow {
                         objectName: "duelInformationPanel"
                         anchors.fill: parent; anchors.margins: 8
                         spacing: 3
-                        TimingControls { Layout.fillWidth: true; compact: true; visible: client.liveMode && !window.session.replayMode; enabled: window.session.inDuel && !window.session.observer }
                         ColumnLayout {
                             visible:window.session.replayMode;Layout.fillWidth:true;spacing:4
                             Label {text:"录像回放";color:Theme.own;font.bold:true}
@@ -156,7 +153,8 @@ ApplicationWindow {
                         Label { visible: !client.liveMode; text: client.liveMode ? window.session.status : client.selecting ? "选择手牌  ·  " + client.selectedCount + " / 2" : "选卡交互"; color: Theme.own; font.weight: Font.DemiBold }
                         Label {
                             Layout.fillWidth: true
-                            text: window.session.replayMode ? (window.session.error || "第 "+window.session.replayPosition+" / "+window.session.replayLength+" 步") : client.liveMode ? (window.session.error || window.session.request.title || (window.session.info.waiting ? "等待对方"+"·".repeat(window.waitTick+1) : window.session.eventText) || "等待服务器消息") : client.feedback
+                            visible: window.session.replayMode || !!window.session.error || !client.liveMode
+                            text: window.session.replayMode ? (window.session.error || "第 "+window.session.replayPosition+" / "+window.session.replayLength+" 步") : client.liveMode ? window.session.error : client.feedback
                             maximumLineCount: 1; elide: Text.ElideRight
                             wrapMode: Text.Wrap
                             color: Theme.secondary
@@ -247,7 +245,10 @@ ApplicationWindow {
                     readonly property real ownHandSize: 116 * duelField.depthScale(710)
                     readonly property real opponentHandSize: 116 * duelField.depthScale(10)
                     readonly property real sceneHeight: duelField.projectedHeight + ownHandSize + opponentHandSize - 45
-                    readonly property real handTopSpace: Math.max(24, Math.min(48, height * 0.055))
+                    // 拉开信息栏与场地、实体卡堆的距离。
+                    readonly property real handTopSpace: 24 + Math.max(24, Math.min(48, height * 0.055))
+                    readonly property real handControlSpace: Math.max(180, 220 * sceneScale)
+                    readonly property real handControlScale: Math.max(0.85, Math.min(1.35, sceneScale))
                     // 固定原先 28°、深度系数 0.07 的缩放预算；改倾角或透视均不触发补偿放大。
                     readonly property real scaleHeight: Math.max(sceneHeight,
                         720 * Math.cos(28 * Math.PI / 180) / 1.07 + 116
@@ -312,13 +313,42 @@ ApplicationWindow {
                             width: parent.width; height: duelStage.ownHandSize * duelStage.sceneScale; z: 2
                             y: duelField.y + duelField.height - 35 * duelStage.sceneScale
                             cards: window.scene.ownHand || []
+                            // 多手牌只增加相互重叠，始终给两侧提示和操作留出空间。
+                            leftInset: duelStage.handControlSpace
+                            rightInset: duelStage.handControlSpace
                             selectedInstances: client.selectedInstances
                             selectionActive: client.selecting
                             interaction: duelInteraction
                             movingInstances: duelAnimations.movingInstances
                             onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
                         }
-
+                        FieldPrompt {
+                            objectName: "fieldActivityPrompt"
+                            x: (duelStage.handControlSpace - width) / 2
+                            y: ownHand.y + (ownHand.height - height) / 2
+                            maximumWidth: duelStage.handControlSpace - 16
+                            uiScale: duelStage.handControlScale
+                            z: 5
+                            text: window.session.inDuel && !window.session.replayMode && !window.session.info.finished
+                                ? (duelInteraction.commandRequest ? "" : window.session.request.title || (window.session.info.waiting ? "等待对方" : ""))
+                                : (!client.liveMode && client.selecting ? "请选择手牌" : "")
+                            attention: !client.liveMode || window.session.request.serial !== undefined
+                            suppressed: duelAnimations.presentationBusy || duelInteraction.promptOpen || responseDialog.visible
+                                || connectionDialog.visible || surrenderDialog.visible || duelLogDialog.visible || searchDialog.visible || exitDialog.visible
+                        }
+                        TimingControls {
+                            objectName: "handTimingControls"
+                            vertical: true; compact: true
+                            width: 112 * duelStage.handControlScale
+                            x: parent.width - (duelStage.handControlSpace + width) / 2
+                            y: ownHand.y
+                            spacing: 3 * duelStage.handControlScale
+                            buttonHeight: (ownHand.height - 2 * spacing) / 3
+                            textSize: 14 * duelStage.handControlScale
+                            z: 5
+                            visible: !window.session.replayMode && (!client.liveMode || !window.session.observer) && (client.liveMode || client.cardCount > 0)
+                            enabled: !client.liveMode || window.session.inDuel
+                        }
                     }
                 }
                 Rectangle {

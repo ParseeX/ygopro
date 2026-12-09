@@ -38,6 +38,7 @@ Item {
     property int gallerySerial: -1
     readonly property alias menu: cardMenu
     readonly property alias gallery: cardGallery
+    readonly property bool promptOpen: cardGallery.visible || cardMenu.visible || chainQuestion.visible
 
     function selectionNeedsGallery() {
         if(request.message === 25) return true

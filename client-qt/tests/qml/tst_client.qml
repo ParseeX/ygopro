@@ -799,6 +799,72 @@ Item {
             controls.forceActiveFocus()
             keyClick(Qt.Key_A); compare(testSession.chainMode, 3)
         }
+        function test_centerPromptYieldsToAnimationsAndDialogs() {
+            const prompt=item("fieldActivityPrompt"),animations=item("duelAnimations")
+            client.beginSelection()
+            tryCompare(prompt,"visible",true)
+            compare(prompt.text,"请选择手牌")
+            animations.play({kind:"banner",text:"特殊召唤",duration:350})
+            verify(animations.presentationBusy);verify(!prompt.visible)
+            tryCompare(animations,"presentationBusy",false)
+            verify(!prompt.visible,"动画结束后短暂留白，避免连续演出间闪烁")
+            tryCompare(prompt,"visible",true)
+            animations.play({kind:"move",from:{player:0,location:4,sequence:0,position:1},
+                to:{player:0,location:16,sequence:0,position:1},duration:350,
+                fromCard:{code:89631139,known:true},card:{instance:613,code:89631139,known:true}})
+            verify(animations.presentationBusy);verify(!prompt.visible)
+            tryCompare(animations,"presentationBusy",false)
+            tryCompare(prompt,"visible",true)
+            const search=item("cardSearchDialog")
+            search.open();tryCompare(search,"visible",true);verify(!prompt.visible)
+            search.close();tryCompare(search,"visible",false);tryCompare(prompt,"visible",true)
+            client.cancelSelection();verify(!prompt.visible)
+        }
+        function test_handControlsAndHudKeepClearOfCards() {
+            const prompt=item("fieldActivityPrompt"),stage=item("duelStage"),hud=item("fieldStatusPanel")
+            client.beginSelection();tryCompare(prompt,"visible",true)
+            for(const size of [[1100,760],[1440,940],[2560,1360],[1920,800],[2560,800]]) {
+                ui.width=size[0];ui.height=size[1];waitForRendering(ui.contentItem)
+                const start=prompt.mapToItem(stage,0,0),end=prompt.mapToItem(stage,prompt.width,prompt.height)
+                const hand=item("ownHandRow"),controls=item("handTimingControls")
+                const handTop=hand.mapToItem(stage,0,0).y
+                verify(start.y>=handTop && end.y<=handTop+hand.height,"提示应位于我方手牌左侧")
+                verify(end.x+8<=hand.mapToItem(stage,hand.leftInset,0).x,"提示不能挤进手牌区")
+                verify(controls.mapToItem(stage,0,0).x>=hand.mapToItem(stage,hand.width-hand.rightInset,0).x,"时点按钮在手牌右侧")
+                compare(prompt.maximumLineCount,1)
+                const pile=item("cardPile-1-1"),hudBottom=hud.mapToItem(stage,0,hud.height).y
+                const topCard=findChild(pile,"card-0")
+                const top=Math.min(...[[0,0],[topCard.width,0],[topCard.width,topCard.height],[0,topCard.height]].map(p=>topCard.mapToItem(stage,p[0],p[1]).y))
+                verify(top-hudBottom>=16,"信息栏与抬高的卡堆应至少相隔 16 像素："+size+" / "+(top-hudBottom))
+            }
+            client.cancelSelection();verify(!prompt.visible)
+        }
+        function test_manyHandsLeaveRoomForControls() {
+            const hand=item("ownHandRow"),opponent=item("opponentHandRow"),controls=item("handTimingControls")
+            const savedMode=client.session.chainMode
+            try {
+                for(const size of [[1100,760],[1440,940]])for(const count of [5,10,20]) {
+                    ui.width=size[0];ui.height=size[1]
+                    hand.cards=Array.from({length:count},(_,i)=>Object.assign({},client.cardInfo(89631139),{instance:12000+i,known:true}))
+                    opponent.cards=Array.from({length:count},(_,i)=>({instance:13000+i,known:false,code:0,kind:"hidden",empty:false}))
+                    waitForRendering(ui.contentItem)
+                    for(const row of [hand,opponent]) {
+                        const first=row.firstX(count),last=first+(count-1)*row.stepFor(count)+row.heightFor(count)*177/254
+                        verify(first>=row.leftInset-0.01 && last<=row.width-row.rightInset+0.01,"多手牌不能侵入预留区")
+                    }
+                    mouseMove(hand,hand.firstX(count)+Math.min(hand.stepFor(count)/2,10),hand.height/2)
+                    tryCompare(findChild(hand,"card-12000"),"hovered",true)
+                    mouseClick(findChild(controls,"timingMode-2"))
+                    compare(client.session.chainMode,2)
+                    mouseClick(findChild(controls,"timingMode-1"))
+                    compare(client.session.chainMode,1)
+                }
+            } finally {
+                hand.cards=Qt.binding(()=>ui.scene.ownHand || [])
+                opponent.cards=Qt.binding(()=>ui.scene.opponentHand || [])
+                client.session.chainMode=savedMode
+            }
+        }
         function test_statusValuesAndHiddenCards() {
             const status = createTemporaryObject(statusComponent, ui.contentItem,
                 {cardData: {code: 1, instance: 91, type: 0x800001, attack: 3300, defense: 2000, baseAttack: 3000, baseDefense: 2500, rank: 4, counterText: "魔力指示物：3", changesText: "属性：光 → 暗"}})
