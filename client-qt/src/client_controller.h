@@ -4,6 +4,7 @@
 #include "selection_session.h"
 #include "duel_session.h"
 #include "engine_service.h"
+#include "mycard_service.h"
 #include <QObject>
 #include <QUrl>
 
@@ -25,6 +26,8 @@ class ClientController : public QObject {
     Q_PROPERTY(QObject* session READ session CONSTANT)
     Q_PROPERTY(QObject* deckEditor READ deckEditor CONSTANT)
     Q_PROPERTY(QObject* engine READ engine CONSTANT)
+    Q_PROPERTY(QObject* mycard READ mycard CONSTANT)
+    Q_PROPERTY(bool homeMode READ homeMode NOTIFY sceneChanged)
     Q_PROPERTY(bool liveMode READ liveMode NOTIFY sceneChanged)
     Q_PROPERTY(int hoveredInstance READ hoveredInstance WRITE setHoveredInstance NOTIFY hoveredChanged)
     Q_PROPERTY(QVariantMap hoveredCard READ hoveredCard NOTIFY hoveredChanged)
@@ -34,6 +37,10 @@ public:
     QObject* session() { return &session_; }
     QObject* deckEditor() {return &deckEditor_;}
     QObject* engine() {return &engine_;}
+    QObject* mycard() {return &mycard_;}
+    bool homeMode() const {return homeEnabled_ && (!session_.active() || session_.practiceMode()) && !session_.replayMode();}
+    Q_INVOKABLE void enableHome();
+    Q_INVOKABLE bool restartPractice();
     Q_INVOKABLE QVariantList deckFiles() const;
     Q_INVOKABLE QVariantList banlists() const;
     Q_INVOKABLE QVariantList deckSearch(const QString& text,const QVariantMap& filters) const {return catalog_.deckSearch(text,filters);}
@@ -92,8 +99,10 @@ private:
     SelectionSession selection_;
     DuelSession session_;
     EngineService engine_{session_,this};
+    MyCardService mycard_{session_,this};
     DeckDocument deckEditor_;
     bool liveMode_ = false;
+    bool homeEnabled_ = false;
     int hoveredInstance_ = 0;
     bool drawFieldSpell_ = true;
 };

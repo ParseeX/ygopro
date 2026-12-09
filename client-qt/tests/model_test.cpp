@@ -31,6 +31,16 @@ private:
         QSqlDatabase::removeDatabase(connection);
     }
 private slots:
+    void decksSortByModificationAndChooseDatedBanlist() {
+        QTemporaryDir root;QVERIFY(root.isValid());makeDatabase(root.filePath("cards.cdb"));QDir().mkpath(root.filePath("deck"));
+        const auto old=root.filePath("deck/z-old.ydk"),recent=root.filePath("deck/a-new.ydk");
+        for(const auto& path:{old,recent}) {QFile file(path);QVERIFY(file.open(QIODevice::ReadWrite));file.write("#main\n89631139\n#extra\n!side\n");QVERIFY(file.setFileTime(QDateTime(QDate(path==old?2025:2026,8,2),QTime(12,0)),QFileDevice::FileModificationTime));}
+        QFile lists(root.filePath("lflist.conf"));QVERIFY(lists.open(QIODevice::WriteOnly));lists.write("!2026.10\n89631139 0\n!2026.7 TCG\n89631139 1\n!2026.7\n89631139 2\n!2025.7\n89631139 3\n");lists.close();
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root.path())));
+        const auto files=client.deckFiles();QCOMPARE(files.size(),2);QCOMPARE(files[0].toMap()["name"].toString(),QString("a-new"));QVERIFY(files[0].toMap()["displayName"].toString().contains("2026-08-02"));
+        auto* editor=qobject_cast<DeckDocument*>(client.deckEditor());QVERIFY(editor->open(QUrl::fromLocalFile(recent)));QCOMPARE(editor->banlistIndex(),2);QCOMPARE(editor->cardLimit(89631139),2);
+        QVERIFY(!editor->fileTimes()["modified"].toString().isEmpty());QVERIFY(editor->open(QUrl::fromLocalFile(old)));QCOMPARE(editor->banlistIndex(),3);
+    }
     void savingDraftDuringSideDeckingDoesNotOverwriteMatchDeck() {
         QTemporaryDir dir;DeckDocument doc;doc.cardInfo=[](quint32 id){return QVariantMap{{"name",QString::number(id)},{"type",17}};};
         QVERIFY(doc.add(1));DeckList match;match.zones[0]={2};doc.beginSide(match);

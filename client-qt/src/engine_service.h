@@ -11,6 +11,7 @@ class EngineService : public QObject {
     Q_PROPERTY(bool hosting READ hosting NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
 public:
     explicit EngineService(DuelSession& session,QObject* parent=nullptr);
     ~EngineService() override;
@@ -19,12 +20,22 @@ public:
     bool hosting() const{return hosting_;}
     QString error() const{return error_;}
     QString status() const{return status_;}
+    bool canUndo() const{return !busy_ && session_.practiceMode() && !practiceCheckpoints_.isEmpty();}
+    Q_INVOKABLE bool startPractice(const QVariantMap& deck);
+    Q_INVOKABLE bool undoPractice();
+    Q_INVOKABLE void stopPractice();
     Q_INVOKABLE bool openReplay(const QUrl& file);
     Q_INVOKABLE bool hostRoom(int port,const QString& nickname,const QString& room,const QString& password,const QVariantMap& settings);
     Q_INVOKABLE void cancel();
 signals:
     void changed();
 private:
+    bool runPractice(bool reset);
+    QVariantMap practiceDeck_;
+    QList<QByteArray> practiceResponses_;
+    QList<int> practiceCheckpoints_;
+    quint32 practiceSeed_=0;
+    bool practiceJob_=false,practiceReset_=false;
     void launch(const QStringList& arguments);
     DuelSession& session_;
     QProcess process_;

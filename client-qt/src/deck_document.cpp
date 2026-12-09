@@ -5,6 +5,7 @@
 #include <QSet>
 #include <QTextStream>
 #include <algorithm>
+#include <QDateTime>
 
 namespace ygo::quick {
 namespace { const QStringList keys={"main","extra","side"}; }
@@ -115,11 +116,22 @@ QVariantList DeckDocument::sections() const {
     return result;
 }
 QString DeckDocument::title() const {return siding_?QStringLiteral("换备"):file_.isEmpty()?QStringLiteral("未命名卡组"):QFileInfo(file_.toLocalFile()).completeBaseName();}
+QVariantMap DeckDocument::fileTimes() const {
+    const QFileInfo info(file_.toLocalFile());if(!info.isFile())return {};
+    return {{"created",info.birthTime().toLocalTime().toString("yyyy-MM-dd HH:mm")},{"modified",info.lastModified().toLocalTime().toString("yyyy-MM-dd HH:mm")},{"modifiedAt",info.lastModified().toMSecsSinceEpoch()}};
+}
 void DeckDocument::edited() {dirty_=true;error_.clear();emit changed();}
 bool DeckDocument::open(const QUrl& file) {
     if(siding_) return false;
     DeckList next;if(!DeckList::read(file,next,error_)) {emit changed();return false;}
-    deck_=next;file_=file;dirty_=false;emit changed();return true;
+    deck_=next;file_=file;dirty_=false;
+    const auto modified=QFileInfo(file.toLocalFile()).lastModified().date();QDate best;int selected=-1;
+    for(int i=0;i<banlists_.size();++i) {
+        const auto list=banlists_[i].toMap();const auto date=QDate::fromString(list["effectiveDate"].toString(),Qt::ISODate);
+        if(list["ocg"].toBool() && date.isValid() && date<=modified && (!best.isValid() || date>best)){best=date;selected=i;}
+    }
+    if(selected>=0)setBanlistIndex(selected);
+    emit changed();return true;
 }
 bool DeckDocument::save(const QUrl& file) {
     if(siding_) return false;

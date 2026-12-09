@@ -64,8 +64,9 @@ private slots:
         DeckList deck;deck.zones[0]={10,11};deck.zones[1]={20};deck.zones[2]={12,21};
         QVERIFY(s.submitDeckData(deck.data()));QSignalSpy sent(&s,&DuelSession::packetSent),side(&s,&DuelSession::sideStarted);
         peer->write(wire::packet(0x15)+wire::packet(1,start()));QTRY_COMPARE(s.info()["gameNumber"].toInt(),1);
-        peer->write(wire::packet(1,QByteArray::fromHex("050001")));QTRY_COMPARE(s.info()["ownWins"].toInt(),1);
-        peer->write(wire::packet(7));QTRY_VERIFY(s.siding());QCOMPARE(side.size(),1);QVERIFY(s.active());QVERIFY(!s.inDuel());
+        peer->write(wire::packet(1,draw(0,10))+wire::packet(1,QByteArray::fromHex("050001")));QTRY_COMPARE(s.info()["ownWins"].toInt(),1);
+        const auto completed=s.state().scene();
+        peer->write(wire::packet(7));QTRY_VERIFY(s.siding());QCOMPARE(side.size(),1);QVERIFY(s.active());QVERIFY(!s.inDuel());QCOMPARE(s.state().scene(),completed);
         auto invalid=deck;invalid.zones[0][0]=99;QVERIFY(!s.submitDeckData(invalid.data()));QCOMPARE(sent.size(),0);
         auto swapped=deck;std::swap(swapped.zones[0][0],swapped.zones[2][0]);
         QVERIFY(s.submitDeckData(swapped.data()));QVERIFY(s.sideSubmitted());QVERIFY(!s.submitDeckData(deck.data()));
@@ -73,7 +74,7 @@ private slots:
         QCOMPARE(sent.last()[0].toInt(),2);QCOMPARE(sent.last()[1].toByteArray(),expected);
         peer->write(wire::packet(2,QByteArray::fromHex("0300000000000000")));QTRY_VERIFY(!s.sideSubmitted());QVERIFY(s.siding());QVERIFY(s.submitDeckData(swapped.data()));
         peer->write(wire::packet(0x15)+wire::packet(1,start(1)));QTRY_COMPARE(s.info()["gameNumber"].toInt(),2);
-        QVERIFY(!s.siding());QCOMPARE(s.deck().data(),swapped.data());
+        QVERIFY(!s.siding());QCOMPARE(s.deck().data(),swapped.data());QCOMPARE(s.state().scene()["ownHand"].toList().size(),0);
         peer->write(wire::packet(1,QByteArray::fromHex("050001")));QTRY_COMPARE(s.info()["opponentWins"].toInt(),1);
         peer->write(wire::packet(7));QTRY_VERIFY(s.siding());QVERIFY(s.submitDeckData(deck.data()));
         peer->write(wire::packet(0x15)+wire::packet(1,start())+wire::packet(1,QByteArray::fromHex("050001")));QTRY_COMPARE(s.info()["ownWins"].toInt(),2);
@@ -521,7 +522,8 @@ private slots:
         QVERIFY(s.state().started);
         QCOMPARE(s.chatMessages()[4],QStringLiteral("Alice：hello"));
         QCOMPARE(s.chatMessages()[5],QStringLiteral("Bob：hello"));
-        QTRY_VERIFY(!s.state().started);
+        QTRY_VERIFY(!s.inDuel());
+        QVERIFY(s.state().started); // 换备保留上一局的可查看场面。
     }
     void chatNamesFollowTurnOrder() {
         QFETCH(int,seat);QFETCH(bool,swapped);

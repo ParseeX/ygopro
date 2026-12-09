@@ -2,7 +2,41 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
+#include <QScopedValueRollback>
 namespace ygo::quick {
+bool DuelSession::loadPractice(const QByteArray& cache,bool reset) {
+    if(active_ && !practiceMode_)return false;
+    try {
+        wire::Reader r(cache);if(r.take(6)!="YQPR1\n" || cache.size()>64*1024*1024)throw wire::Error("练习缓存格式错误");
+        QList<QByteArray> frames;
+        while(r.left()){auto frame=r.take(int(r.u32()));if(frame.isEmpty() || frames.size()>200000)throw wire::Error("练习事件无效");frames.append(frame);}
+        if(frames.isEmpty() || quint8(frames.first()[0])!=4)throw wire::Error("缺少练习初始场面");
+        const int begin=reset?0:practiceFrames_;
+        if(begin>frames.size())throw wire::Error("练习步骤不一致");
+        if(reset) {
+            leave();state_=DuelState{};state_.cardType=cardType;pendingOverlayMoves_.clear();messages_.clear();
+            waiting_=false;eventText_.clear();selectionHint_=0;summoning_=false;chainCode_=0;lastPrompt_.clear();
+            gameNumber_=0;matchWins_[0]=matchWins_[1]=matchDraws_=0;seat_=0;names_[0]=QStringLiteral("练习");names_[1].clear();
+        }
+        practiceMode_=active_=joined_=inDuel_=true;error_.clear();status_=QStringLiteral("自由练习");
+        practiceFrames_=int(frames.size());
+        // 回退直接恢复完整场面；继续操作则沿用原来的移动、召唤和连锁动画队列。
+        if(reset) {
+            const QScopedValueRollback<bool> presentation(presentationEnabled_,false);
+            for(int i=0;i<frames.size();++i) {
+                const int kind=quint8(frames[i][0]);
+                if((kind>=10 && kind<=26) || kind==132 || (kind>=140 && kind<=143)) {
+                    if(i==frames.size()-1)prompt(frames[i]);
+                } else {state_.apply(frames[i]);updateEvent(frames[i]);}
+            }
+            gameNumber_=1;emit stateChanged();emit changed();
+        } else {
+            for(int i=begin;i<frames.size();++i)pendingPresentation_.append({1,frames[i]});
+            drainPresentation();
+        }
+        return true;
+    } catch(const std::exception& e){error_=QString::fromUtf8(e.what());emit changed();return false;}
+}
 // 录像状态不经过网络输入请求，所有交互响应已由后台规则引擎重放。
 bool DuelSession::loadReplay(const QByteArray& cache) {
     if(active_)return false;

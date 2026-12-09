@@ -123,6 +123,8 @@ public slots:
         QFile banlist(directory_.filePath("lflist.conf"));
         if(!banlist.open(QIODevice::WriteOnly))qFatal("Cannot create test banlist");
         banlist.write("!Test limits\n10045474 0\n89631139 1\n14558127 2\n");banlist.close();
+        QDir(directory_.path()).mkpath("deck");
+        for(int i=0;i<2;++i){QFile deck(directory_.filePath(QString("deck/test-%1.ydk").arg(i)));if(!deck.open(QIODevice::WriteOnly))qFatal("Cannot create test deck");deck.write(i?"#main\n89631139\n#extra\n!side\n":"#main\n10045474\n14558127\n#extra\n!side\n");}
         // 使用独立测试图片验证实际 Image 加载，不依赖开发机 MyCard 安装。
         QDir(directory_.path()).mkpath("pics");
         QDir(directory_.path()).mkpath("textures");

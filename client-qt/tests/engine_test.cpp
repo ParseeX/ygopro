@@ -10,6 +10,42 @@ using namespace ygo::quick;
 class EngineTest:public QObject {
     Q_OBJECT
 private slots:
+    void practiceOpeningActionAndUndo() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));auto* service=qobject_cast<EngineService*>(client.engine());auto& session=client.duelSession();
+        DeckList deck;for(int i=0;i<40;++i)deck.zones[0].append(14558127);
+        deck.zones[1]={23995346};
+        QVERIFY(service->startPractice(deck.data()));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));QVERIFY(session.practiceMode());
+        const auto initial=session.state().scene();QCOMPARE(initial["ownHand"].toList().size(),5);QCOMPARE(initial["ownDeck"].toList().size(),35);
+        QTRY_VERIFY(!session.request().isEmpty());
+        auto choose=[&](const QString& label){const auto request=session.request();const auto options=request["options"].toList();for(int i=0;i<options.size();++i)if(options[i].toMap()["label"].toString().startsWith(label))return session.answer(request["serial"].toInt(),{i});return false;};
+        QVERIFY2(choose(QStringLiteral("通常召唤")),qPrintable(session.request()["title"].toString()));
+        QTRY_VERIFY(service->busy());QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));
+        QTRY_VERIFY(service->canUndo());QVERIFY(service->undoPractice());QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));QCOMPARE(session.state().scene(),initial);QVERIFY(!service->canUndo());
+        service->stopPractice();QVERIFY(!session.active());
+    }
+    void practiceEffectResolutionAndUndoAll() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));auto* service=qobject_cast<EngineService*>(client.engine());auto& session=client.duelSession();
+        DeckList deck;for(int i=0;i<40;++i)deck.zones[0].append(55144522); // 强欲之壶：验证实际脚本、抽卡和送墓。
+        QVERIFY(service->startPractice(deck.data()));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        QTRY_VERIFY_WITH_TIMEOUT(!session.request().isEmpty() && !service->busy(),15000);
+        const auto initial=session.state().scene();
+        for(int step=0;step<15 && session.state().scene()["ownGrave"].toList().isEmpty();++step) {
+            QTRY_VERIFY_WITH_TIMEOUT(!session.request().isEmpty() && !service->busy(),15000);
+            const auto request=session.request();const auto options=request["options"].toList();int selected=0;
+            for(int i=0;i<options.size();++i)if(options[i].toMap()["action"]==QStringLiteral("发动效果")){selected=i;break;}
+            QVERIFY(session.answer(request["serial"].toInt(),{selected}));
+            QTest::qWait(20);QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty(),15000);
+            QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));
+        }
+        QCOMPARE(session.state().scene()["ownGrave"].toList().size(),1);QCOMPARE(session.state().scene()["ownHand"].toList().size(),6);
+        int undo=0;
+        while(service->canUndo() && undo++<15) {QVERIFY(service->undoPractice());QTest::qWait(20);QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty(),15000);}
+        QVERIFY(undo>0 && undo<15);QCOMPARE(session.state().scene(),initial);service->stopPractice();
+    }
     void playbackStepsSeekAndPerspective() {
         QByteArray start;for(int v:{4,0,5})wire::u8(start,v);wire::u32(start,8000);wire::u32(start,8000);
         for(int p=0;p<2;++p){wire::u16(start,40);wire::u16(start,15);}
@@ -43,7 +79,7 @@ private slots:
         QVariantMap expectedScene;int expectedLp[2]{},expectedTurn=0;
         for(int game=1;game<=3;++game) {
             QElapsedTimer clock;clock.start();
-            while(clock.elapsed()<10000 && (!a.state().started || !b.state().started)) {
+            while(clock.elapsed()<10000 && (a.info()["gameNumber"].toInt()!=game || b.info()["gameNumber"].toInt()!=game)) {
                 for(auto* s:{&a,&b}) {
                     const auto request=s->request();const auto mode=request.value("mode").toString();
                     if(mode=="rps")QVERIFY(s->answer(request["serial"].toInt(),{s==&a?1:0}));

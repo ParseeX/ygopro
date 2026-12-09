@@ -1,0 +1,77 @@
+#include "mycard_service.h"
+#include <QJsonDocument>
+#include <cmath>
+namespace ygo::quick {
+MyCardService::MyCardService(DuelSession& session,QObject* parent,const QUrl& endpoint):QObject(parent),session_(session),endpoint_(endpoint) {
+    connect(&session_,&DuelSession::changed,this,[this]{
+        if(!joining_)return;
+        if(!session_.active()){joining_=false;fail(QStringLiteral("竞技房间连接已断开，请重新匹配以尝试重连"));}
+        else if(session_.joined() && !session_.observer()) {
+            joining_=false;
+            if(session_.submitDeckData(deck_)){session_.setReady(true);status_=QStringLiteral("已进入竞技房间");error_.clear();}
+            else error_=session_.error();
+            deck_.clear();emit changed();
+        }
+    });
+}
+void MyCardService::fail(const QString& error){busy_=matching_=false;error_=error;status_.clear();emit changed();}
+void MyCardService::request(const QString& path,const QByteArray& body,const QByteArray& auth,bool post,std::function<void(const QJsonObject&)> done,bool longPoll) {
+    QNetworkRequest req(endpoint_.resolved(QUrl(path)));
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
+    req.setHeader(QNetworkRequest::ContentTypeHeader,"application/json");
+    if(!auth.isEmpty())req.setRawHeader("Authorization",auth);
+    req.setTransferTimeout(longPoll?0:15000);
+    auto* reply=post?network_.post(req,body):network_.get(req);reply_=reply;const int ticket=generation_;
+    connect(reply,&QNetworkReply::readyRead,this,[reply]{if(reply->bytesAvailable()>1024*1024)reply->abort();});
+    connect(reply,&QNetworkReply::finished,this,[this,reply,ticket,done]{
+        reply->deleteLater();if(ticket!=generation_)return;reply_=nullptr;
+        const int code=reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if(code!=200 || reply->error()!=QNetworkReply::NoError) {
+            if(code==401 || code==403){token_.clear();username_.clear();secret_.clear();}
+            fail(code==409?QStringLiteral("账号已在其他客户端匹配，请先退出那边的匹配"):
+                 code==401 || code==403?QStringLiteral("登录失效或账号密码不正确，请重新登录"):
+                 QStringLiteral("MyCard 请求失败（%1），请稍后重试").arg(code?QString::number(code):QStringLiteral("网络不可用")));return;
+        }
+        const auto document=QJsonDocument::fromJson(reply->readAll());
+        if(!document.isObject()){fail(QStringLiteral("MyCard 返回的数据格式不正确"));return;}
+        done(document.object());
+    });
+}
+void MyCardService::authenticate(std::function<void()> done) {
+    request("accounts/authUser",{},"Bearer "+token_.toUtf8(),false,[this,done](const QJsonObject& user){
+        const auto name=user["username"].toString();const auto value=user["u16Secret"];
+        const double secret=value.toDouble(-1);
+        if(name.isEmpty() || !value.isDouble() || secret<0 || secret>9007199254740991.0 || std::floor(secret)!=secret) {
+            token_.clear();username_.clear();fail(QStringLiteral("MyCard 未返回有效的对战身份"));return;
+        }
+        username_=name;secret_=QString::number(qulonglong(secret));done();
+    });
+}
+void MyCardService::login(const QString& account,const QString& password) {
+    if(busy_ || joining_ || account.trimmed().isEmpty() || password.isEmpty())return;
+    ++generation_;busy_=true;error_.clear();status_=QStringLiteral("正在登录…");emit changed();
+    request("accounts/signin",QJsonDocument(QJsonObject{{"account",account.trimmed()},{"password",password}}).toJson(QJsonDocument::Compact),{},true,[this](const QJsonObject& result){
+        token_=result["token"].toString();
+        if(token_.isEmpty()){fail(QStringLiteral("此账号需要额外验证，暂时无法完成客户端登录"));return;}
+        authenticate([this]{busy_=false;status_=QStringLiteral("已登录");emit changed();});
+    });
+}
+bool MyCardService::match(const QVariantMap& data) {
+    if(!loggedIn() || busy_ || joining_ || session_.active())return false;
+    DeckList deck;QString error;
+    if(!DeckList::fromData(data,deck,error) || !(error=deck.validate()).isEmpty() || deck.zones[0].size()<40){fail(QStringLiteral("竞技匹配需要有效的 40–60 张主卡组"));return false;}
+    deck_=data;++generation_;busy_=matching_=true;error_.clear();status_=QStringLiteral("正在匹配对手…");emit changed();
+    authenticate([this]{
+        const auto auth="Basic "+(username_+":"+secret_).toUtf8().toBase64();
+        request("ygopro/match?arena=athletic&locale=zh-CN","null",auth,true,[this](const QJsonObject& result){
+            const auto address=result["address"].toString(),password=result["password"].toString();const int port=result["port"].toInt();
+            if(address.isEmpty() || port<1 || port>65535 || password.isEmpty()){fail(QStringLiteral("匹配成功，但房间信息不完整"));return;}
+            busy_=matching_=false;status_=QStringLiteral("正在进入竞技房间…");joining_=true;
+            if(!session_.join(address,port,username_,password)){joining_=false;fail(QStringLiteral("无法进入竞技房间"));}
+            emit changed();
+        },true);
+    });return true;
+}
+void MyCardService::cancel(){++generation_;if(reply_){reply_->abort();reply_=nullptr;}busy_=matching_=false;deck_.clear();status_=QStringLiteral("已取消");emit changed();}
+void MyCardService::logout(){if(joining_)return;cancel();token_.clear();username_.clear();secret_.clear();status_.clear();error_.clear();emit changed();}
+}

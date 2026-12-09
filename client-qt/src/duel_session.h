@@ -11,6 +11,7 @@ namespace ygo::quick {
 class DuelSession : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool active READ active NOTIFY changed)
+    Q_PROPERTY(bool practiceMode READ practiceMode NOTIFY changed)
     Q_PROPERTY(bool joined READ joined NOTIFY changed)
     Q_PROPERTY(bool inDuel READ inDuel NOTIFY changed)
     Q_PROPERTY(bool observer READ observer NOTIFY changed)
@@ -38,6 +39,8 @@ class DuelSession : public QObject {
     Q_PROPERTY(double replaySpeed READ replaySpeed WRITE setReplaySpeed NOTIFY changed)
 public:
     explicit DuelSession(QObject* parent=nullptr);
+    bool practiceMode() const {return practiceMode_;}
+    bool loadPractice(const QByteArray& cache,bool reset);
     ~DuelSession() override;
     Q_INVOKABLE bool join(const QString& address, int port, const QString& name, const QString& password, bool spectate=false, int version=0x1362);
     Q_INVOKABLE void leave();
@@ -104,6 +107,7 @@ public:
     std::function<QString(quint32)> counterName;
     std::function<bool(quint32,const QVariantList&)> declarable;
 signals:
+    void practiceResponse(const QByteArray& response,bool userAction);
     void changed();
     void stateChanged();
     void requestChanged();
@@ -113,6 +117,8 @@ signals:
     void sideStarted();
     void replayReset();
 private:
+    bool practiceMode_=false;
+    int practiceFrames_=0;
     QVector<QList<QByteArray>> replaySteps_;
     QTimer replayTimer_;
     bool replayMode_=false,replayPlaying_=false;

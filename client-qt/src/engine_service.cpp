@@ -4,11 +4,20 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QNetworkInterface>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QRandomGenerator>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #endif
 namespace ygo::quick {
 EngineService::EngineService(DuelSession& session,QObject* parent):QObject(parent),session_(session) {
+    connect(&session_,&DuelSession::practiceResponse,this,[this](const QByteArray& response,bool userAction){
+        if(!session_.practiceMode() || busy_)return;
+        if(userAction)practiceCheckpoints_.append(int(practiceResponses_.size()));
+        practiceResponses_.append(response);runPractice(false);
+    },Qt::QueuedConnection);
 #ifdef Q_OS_WIN
     process_.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* args){args->flags|=CREATE_NO_WINDOW;});
 #endif
@@ -17,7 +26,7 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
     connect(&process_,&QProcess::readyReadStandardError,this,[this]{stderr_+=process_.readAllStandardError();if(stderr_.size()>8192)stderr_=stderr_.right(8192);});
     connect(&process_,&QProcess::readyReadStandardOutput,this,[this]{
         stdout_+=process_.readAllStandardOutput();if(stdout_.size()>1024)stdout_=stdout_.right(1024);
-        if(!replayJob_ && !ready_ && (stdout_.contains("READY\n") || stdout_.contains("READY\r\n"))) {
+        if(!practiceJob_ && !replayJob_ && !ready_ && (stdout_.contains("READY\n") || stdout_.contains("READY\r\n"))) {
             ready_=true;busy_=false;hosting_=true;deadline_.stop();status_=QStringLiteral("本机房间端口 %1").arg(port_);
             QStringList addresses;
             for(const auto& address:QNetworkInterface::allAddresses())
@@ -33,7 +42,11 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
     connect(&process_,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this](int code,QProcess::ExitStatus exit){
         deadline_.stop();busy_=false;
         if(cancelled_){hosting_=ready_=false;error_.clear();emit changed();return;}
-        if(replayJob_ && code==0 && exit==QProcess::NormalExit) {
+        if(practiceJob_ && code==0 && exit==QProcess::NormalExit) {
+            QFile file(work_.filePath("practice.bin"));
+            if(!file.open(QIODevice::ReadOnly) || !session_.loadPractice(file.readAll(),practiceReset_))error_=session_.error();
+            else status_=QStringLiteral("自由练习");
+        } else if(replayJob_ && code==0 && exit==QProcess::NormalExit) {
             QFile file(work_.filePath("playback.bin"));
             if(!file.open(QIODevice::ReadOnly) || file.size()>64*1024*1024 || !session_.loadReplay(file.readAll()))error_=session_.error().isEmpty()?QStringLiteral("录像缓存读取失败"):session_.error();
             else status_=QStringLiteral("录像已载入");
@@ -56,14 +69,40 @@ void EngineService::launch(const QStringList& arguments) {
 bool EngineService::openReplay(const QUrl& file) {
     if(session_.active() || busy_ || process_.state()!=QProcess::NotRunning)return false;
     if(!file.isLocalFile() || !work_.isValid() || root_.isEmpty())return false;
-    replayJob_=true;status_=QStringLiteral("正在还原录像…");launch({"--replay",file.toLocalFile(),"--output",work_.filePath("playback.bin")});return true;
+    practiceJob_=false;replayJob_=true;status_=QStringLiteral("正在还原录像…");launch({"--replay",file.toLocalFile(),"--output",work_.filePath("playback.bin")});return true;
 }
 bool EngineService::hostRoom(int port,const QString& nickname,const QString& room,const QString& password,const QVariantMap& settings) {
     if(session_.active() || busy_ || process_.state()!=QProcess::NotRunning)return false;
     try {if(port<1 || port>65535 || nickname.trimmed().isEmpty() || !work_.isValid() || root_.isEmpty())throw wire::Error("本机建房参数无效");wire::utf16(nickname,20);wire::utf16(room,20);wire::utf16(password,20);}
     catch(const std::exception& e){error_=QString::fromUtf8(e.what());emit changed();return false;}
-    replayJob_=false;port_=port;nickname_=nickname;room_=room;password_=password;settings_=settings;
+    practiceJob_=false;replayJob_=false;port_=port;nickname_=nickname;room_=room;password_=password;settings_=settings;
     status_=QStringLiteral("正在启动本机房间…");launch({"--host",QString::number(port),"--work",work_.path()});return true;
 }
 void EngineService::cancel(){cancelled_=true;deadline_.stop();if(hosting_)session_.leave();replayJob_=false;process_.kill();busy_=hosting_=false;status_=QStringLiteral("已取消");emit changed();}
+bool EngineService::startPractice(const QVariantMap& data) {
+    if(busy_ || (session_.active() && !session_.practiceMode()) || process_.state()!=QProcess::NotRunning)return false;
+    DeckList deck;if(!DeckList::fromData(data,deck,error_) || !(error_=deck.validate()).isEmpty() || deck.zones[0].size()<5) {
+        if(error_.isEmpty())error_=QStringLiteral("练习至少需要 5 张主卡组卡片");emit changed();return false;
+    }
+    practiceDeck_=deck.data();practiceSeed_=QRandomGenerator::global()->generate();practiceResponses_.clear();practiceCheckpoints_.clear();
+    return runPractice(true);
+}
+bool EngineService::undoPractice() {
+    if(!canUndo())return false;
+    practiceResponses_.resize(practiceCheckpoints_.takeLast());return runPractice(true);
+}
+bool EngineService::runPractice(bool reset) {
+    if(root_.isEmpty() || !work_.isValid())return false;
+    QJsonObject data=QJsonObject::fromVariantMap(practiceDeck_);data["seed"]=double(practiceSeed_);
+    QJsonArray responses;for(const auto& response:practiceResponses_)responses.append(QString::fromLatin1(response.toBase64()));data["responses"]=responses;
+    QFile file(work_.filePath("practice.json"));
+    if(!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(data).toJson())<0){error_=QStringLiteral("无法写入练习记录");emit changed();return false;}
+    file.close();practiceReset_=reset;practiceJob_=true;replayJob_=false;status_=QStringLiteral("正在恢复练习…");
+    launch({"--practice",file.fileName(),"--output",work_.filePath("practice.bin")});return true;
+}
+void EngineService::stopPractice() {
+    if(!practiceJob_ && !session_.practiceMode())return;
+    cancelled_=true;deadline_.stop();process_.kill();process_.waitForFinished(1000);
+    session_.leave();practiceJob_=false;busy_=false;practiceResponses_.clear();practiceCheckpoints_.clear();error_.clear();emit changed();
+}
 }

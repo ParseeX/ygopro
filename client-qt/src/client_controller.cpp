@@ -5,6 +5,8 @@
 #include <QTextStream>
 #include <QDirIterator>
 #include <QRegularExpression>
+#include <QSettings>
+#include <QDateTime>
 #include <algorithm>
 
 namespace ygo::quick {
@@ -18,6 +20,11 @@ QString ClientController::fieldTexture(quint32 code) const {
 }
 
 ClientController::ClientController(QObject* parent):QObject(parent),session_(this) {
+    connect(&session_,&DuelSession::changed,this,[this]{emit sceneChanged();});
+    connect(&deckEditor_,&DeckDocument::changed,this,[this]{
+        if(homeEnabled_ && !deckEditor_.siding() && !deckEditor_.dirty() && !deckEditor_.file().isEmpty())
+            QSettings().setValue("home/deck",deckEditor_.file());
+    });
     deckEditor_.cardInfo=[this](quint32 code){return catalog_.card(code);};
     connect(&session_,&DuelSession::sideStarted,this,[this]{deckEditor_.beginSide(session_.deck());});
     connect(&session_,&DuelSession::changed,this,[this]{if(!session_.siding())deckEditor_.endSide();});
@@ -46,11 +53,40 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
     });
 }
 
+void ClientController::enableHome() {
+    if(session_.active() || homeEnabled_)return;
+    homeEnabled_=true;zones_.clear();detail_.clear();
+    auto selected=QSettings().value("home/deck").toUrl();
+    if(!QFileInfo::exists(selected.toLocalFile())) {
+        QString deck,category;QFile config(QDir(root_).filePath("system.conf"));
+        if(config.open(QIODevice::ReadOnly|QIODevice::Text)) {
+            QTextStream stream(&config);while(!stream.atEnd()) {
+                const auto line=stream.readLine();const int equals=line.indexOf('=');if(equals<0)continue;
+                const auto key=line.left(equals).trimmed(),value=line.mid(equals+1).trimmed();
+                if(key=="lastdeck")deck=value;else if(key=="lastcategory")category=value;
+            }
+        }
+        selected=QUrl::fromLocalFile(QDir(root_).filePath("deck/"+(category.isEmpty()?QString():category+"/")+deck+".ydk"));
+        if(!QFileInfo::exists(selected.toLocalFile())) {const auto files=deckFiles();selected=files.isEmpty()?QUrl():files.first().toMap()["file"].toUrl();}
+    }
+    if(!selected.isEmpty() && deckEditor_.open(selected))restartPractice();
+    emit detailChanged();emit sceneChanged();
+}
+bool ClientController::restartPractice(){return engine_.startPractice(deckEditor_.data());}
+
 QVariantList ClientController::deckFiles() const {
     QVariantList result;const QDir folder(QDir(root_).filePath("deck"));
     QDirIterator files(folder.path(),{"*.ydk"},QDir::Files,QDirIterator::Subdirectories);
-    while(files.hasNext() && result.size()<2000) {const auto path=files.next();result.append(QVariantMap{{"name",folder.relativeFilePath(path).chopped(4)},{"file",QUrl::fromLocalFile(path)}});}
-    std::sort(result.begin(),result.end(),[](const QVariant& a,const QVariant& b){return a.toMap()["name"].toString().localeAwareCompare(b.toMap()["name"].toString())<0;});
+    while(files.hasNext() && result.size()<2000) {
+        const auto path=files.next();const QFileInfo info(path);const auto name=folder.relativeFilePath(path).chopped(4);
+        const auto modified=info.lastModified().toLocalTime().toString("yyyy-MM-dd HH:mm");
+        result.append(QVariantMap{{"name",name},{"displayName",name+"  ·  "+modified},{"file",QUrl::fromLocalFile(path)},
+            {"modified",modified},{"modifiedAt",info.lastModified().toMSecsSinceEpoch()},{"created",info.birthTime().toLocalTime().toString("yyyy-MM-dd HH:mm")}});
+    }
+    std::sort(result.begin(),result.end(),[](const QVariant& a,const QVariant& b){
+        const auto x=a.toMap(),y=b.toMap();const auto xt=x["modifiedAt"].toLongLong(),yt=y["modifiedAt"].toLongLong();
+        return xt!=yt?xt>yt:x["name"].toString().localeAwareCompare(y["name"].toString())<0;
+    });
     return result;
 }
 QVariantList ClientController::banlists() const {
@@ -58,7 +94,12 @@ QVariantList ClientController::banlists() const {
     for(const auto& path:{"expansions/lflist.conf","lflist.conf"}) {
         QFile file(QDir(root_).filePath(path));if(!file.open(QIODevice::ReadOnly|QIODevice::Text))continue;
         QTextStream stream(&file);QString label;quint32 hash=0;QVariantMap limits;
-        const auto flush=[&]{if(!label.isEmpty())result.append(QVariantMap{{"name",label},{"hash",hash},{"limits",limits}});};
+        const auto flush=[&]{if(!label.isEmpty()) {
+            const auto match=QRegularExpression("^(\\d{4})[.年/-](\\d{1,2})(?:[.月/-](\\d{1,2}))?").match(label);
+            const QDate date(match.captured(1).toInt(),match.captured(2).toInt(),match.captured(3).isEmpty()?1:match.captured(3).toInt());
+            result.append(QVariantMap{{"name",label},{"hash",hash},{"limits",limits},{"effectiveDate",date.toString(Qt::ISODate)},
+                {"ocg",!label.contains("TCG",Qt::CaseInsensitive)}});
+        }};
         while(!stream.atEnd()) {
             const auto line=stream.readLine().trimmed();
             if(line.startsWith('!')) {flush();label=line.mid(1).trimmed();hash=0x7dfcee6a;limits.clear();continue;}
@@ -138,6 +179,7 @@ bool ClientController::loadData(const QUrl& directory) {
     emit detailChanged();
     emit sceneChanged();
     emit selectionChanged();
+    if(loaded && homeEnabled_){homeEnabled_=false;enableHome();}
     return loaded;
 }
 
@@ -194,8 +236,10 @@ QVariantList ClientController::selectedInstances() const {
 QVariantMap ClientController::scene() const {
     QVariantMap result;
     if(liveMode_) {
+        if(homeMode() && !session_.practiceMode())return {};
         const auto raw=session_.state().scene();
         for(auto i=raw.begin();i!=raw.end();++i) {
+            if(homeMode() && (i.key()=="opponentDeck" || i.key()=="opponentExtra" || i.key()=="opponentHand"))continue;
             QVariantList cards;
             for(const auto& card:i.value().toList()) cards.append(enrich(card.toMap()));
             result.insert(i.key(),cards);

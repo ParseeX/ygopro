@@ -4,25 +4,40 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 
-AnimatedDialog {
+FocusScope {
     id: dialog
     objectName: "deckEditorDialog"
     property var editor: client.deckEditor
     property var session: client.session
     property var matches: []
     property var preview: ({})
+    onPreviewChanged: if(preview.code)client.inspectCode(preview.code)
     property var files: []
+    property string listedFile: ""
     property var pendingAction: null
+    property Item searchHost: null
+    property Item libraryHost: null
     component LimitMarker: Rectangle {
         property int limit: 3
         visible: limit<3; width: 21; height: 21; radius: 5
         color: limit===0 ? Theme.error : Theme.gold
         border.color: Theme.input; border.width: 1
-        Text { anchors.centerIn: parent; text: parent.limit===0 ? "禁" : String(parent.limit); color: Theme.primaryInk; font.pixelSize: 13; font.bold: true }
+        Text { anchors.centerIn: parent; text: parent.limit===0 ? "⊘" : String(parent.limit); color: Theme.primaryInk; font.pixelSize: 13; font.bold: true }
     }
-    title: editor.title + (editor.dirty ? " *" : "")
-    modal: true; closePolicy: Popup.NoAutoClose
-    width: Math.min(1380, parent.width-24); height: parent.height-24
+    property string title: editor.title + (editor.dirty ? " *" : "")
+    readonly property bool opened: visible
+    property alias contentItem: editorContent
+    signal closed()
+    visible:false;z:30
+    width: parent.width; height: parent.height
+    function open(){visible=true;forceActiveFocus()}
+    function close(){visible=false}
+    Rectangle {anchors.fill:parent;color:Theme.panelRaised;radius:8;border.color:Theme.border}
+    Rectangle {
+        width:parent.width;height:44;color:Theme.header;radius:8
+        Rectangle {x:16;y:14;width:3;height:17;radius:1;color:Theme.own}
+        Label {x:30;y:12;width:parent.width-45;text:dialog.title;color:Theme.text;elide:Text.ElideRight;font.pixelSize:15}
+    }
     function refreshSearch() {
         const filters={type:typeFilter.currentValue || 0,attribute:attributeFilter.currentValue || 0,race:raceFilter.currentValue || 0,level:levelFilter.value,scale:scaleFilter.value,effects:effects.checked}
         for(const pair of [["attackMin",attackMin],["attackMax",attackMax],["defenseMin",defenseMin],["defenseMax",defenseMax]]) {
@@ -32,12 +47,24 @@ AnimatedDialog {
         }
         matches=client.deckSearch(query.text,filters)
     }
+    function syncDeckSelection() {
+        deckList.currentIndex=files.findIndex(d=>String(d.file)===String(editor.file))
+        listedFile=String(editor.file)+":"+String(editor.fileTimes.modifiedAt || 0)
+    }
+    Connections {
+        target: dialog.editor
+        function onChanged() {
+            const key=String(dialog.editor.file)+":"+String(dialog.editor.fileTimes.modifiedAt || 0)
+            if(dialog.visible && !dialog.editor.siding && key!==dialog.listedFile){dialog.files=client.deckFiles();dialog.syncDeckSelection()}
+        }
+    }
     function withSavedDraft(action) {
         if(editor.dirty && !editor.siding) {pendingAction=action;discardDialog.open()}
         else action()
     }
-    onOpened: {
-        files=client.deckFiles();refreshSearch()
+    onVisibleChanged: {
+        if(!visible){closed();return}
+        files=client.deckFiles();syncDeckSelection();refreshSearch()
         preview=editor.sections[0].cards[0] || matches[0] || ({})
     }
     Connections {
@@ -46,15 +73,53 @@ AnimatedDialog {
         function onChanged() {if(dialog.visible && dialog.session.inDuel)dialog.close()}
     }
     ColumnLayout {
-        anchors.fill: parent; spacing: 8
-        RowLayout {
-            visible: !dialog.editor.siding; Layout.fillWidth: true
-            ComboBox { id: deckList; objectName: "editorDeckList"; Layout.fillWidth: true; model: dialog.files; textRole: "name" }
-            UiButton { text: "载入"; enabled: deckList.currentIndex>=0; onClicked: dialog.withSavedDraft(()=>dialog.editor.open(dialog.files[deckList.currentIndex].file)) }
+        id: editorContent
+        anchors.fill: parent; anchors.margins:16;anchors.topMargin:56;spacing:8
+        ColumnLayout {
+            id: libraryControls; parent: dialog.libraryHost || dialog.contentItem
+            visible: dialog.visible && !dialog.editor.siding
+            anchors.fill: dialog.libraryHost ? parent : undefined
+            spacing:12
+        ColumnLayout {
+            Layout.fillWidth: true
+            ComboBox { id: deckList; objectName: "editorDeckList"; Layout.fillWidth: true; model: dialog.files; textRole: "displayName"; displayText: dialog.editor.title+"  ·  "+(dialog.editor.fileTimes.modified || "未保存")
+                popup.width: Math.min(420,dialog.width)
+                delegate: ItemDelegate {
+                    required property var modelData
+                    required property int index
+                    objectName: "deckChoice-"+index
+                    width: deckList.popup.width; height: 48
+                    highlighted: deckList.highlightedIndex===index
+                    contentItem: Column {
+                        spacing: 3
+                        Text {width:parent.width;text:modelData.name;color:Theme.text;elide:Text.ElideRight;font.pixelSize:13}
+                        Text {text:modelData.modified;color:Theme.muted;font.pixelSize:11}
+                    }
+                }
+                onActivated: {const file=dialog.files[currentIndex].file;dialog.withSavedDraft(()=>dialog.editor.open(file))}
+            }
+            Flow { Layout.fillWidth:true;spacing:5
             UiButton { text: "打开…"; onClicked: dialog.withSavedDraft(()=>openFile.open()) }
             UiButton { text: "新建"; onClicked: dialog.withSavedDraft(()=>dialog.editor.clear()) }
             UiButton { objectName: "saveDeckButton"; text: "保存"; onClicked: {if(String(dialog.editor.file).length)dialog.editor.save(dialog.editor.file);else saveFile.open()} }
             UiButton { text: "另存为…"; onClicked: saveFile.open() }
+            }
+        }
+        Label {
+            visible: !dialog.editor.siding && !!dialog.editor.fileTimes.modified
+            Layout.fillWidth:true; font.pixelSize:11; color:Theme.muted; wrapMode:Text.Wrap
+            text: (dialog.editor.fileTimes.created ? "创建 "+dialog.editor.fileTimes.created+"\n" : "")+"修改 "+(dialog.editor.fileTimes.modified || "")
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            Label { text: "禁限表"; color: Theme.secondary }
+            ComboBox {
+                objectName: "editorBanlist"; Layout.fillWidth: true; model: dialog.editor.banlists; textRole: "name"
+                currentIndex: dialog.editor.banlistIndex; onActivated: dialog.editor.banlistIndex=currentIndex
+            }
+
+        }
+            Item {Layout.fillHeight:true}
         }
         Label {
             Layout.fillWidth: true; visible: dialog.editor.siding && (dialog.session.sideSubmitted || !!dialog.editor.sideHint)
@@ -62,32 +127,11 @@ AnimatedDialog {
             color: dialog.editor.sideValid ? Theme.selected : Theme.error; wrapMode: Text.Wrap
         }
         RowLayout {
-            Layout.fillWidth: true; visible: !dialog.editor.siding
-            Label { text: "禁限表"; color: Theme.secondary }
-            ComboBox {
-                objectName: "editorBanlist"; Layout.fillWidth: true; model: dialog.editor.banlists; textRole: "name"
-                currentIndex: dialog.editor.banlistIndex; onActivated: dialog.editor.banlistIndex=currentIndex
-            }
-            UiButton {
-                objectName: "deckCheckButton"
-                text: dialog.editor.problems.length ? "构筑检查 · "+dialog.editor.problems.length+" 项" : "构筑检查通过"
-                onClicked: checkDialog.open()
-            }
-        }
-        RowLayout {
-            Layout.fillWidth: true; Layout.fillHeight: true; spacing: 12
+            id: editorBody; Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0; spacing: 12
             ColumnLayout {
-                Layout.preferredWidth: Math.max(180,dialog.width*0.19); Layout.maximumWidth: Layout.preferredWidth; Layout.fillHeight: true
-                Image { Layout.fillWidth: true; Layout.preferredHeight: dialog.height*0.36; source: dialog.preview.image || ""; fillMode: Image.PreserveAspectFit; asynchronous: true }
-                Label { Layout.fillWidth: true; text: dialog.preview.name || "卡片详情"; font.bold: true; wrapMode: Text.Wrap }
-                Label { Layout.fillWidth: true; text: (dialog.preview.typeLabel || "")+"  "+(dialog.preview.stats || ""); color: Theme.link; wrapMode: Text.Wrap }
-                ScrollView {
-                    Layout.fillWidth: true; Layout.fillHeight: true; clip: true
-                    TextArea { text: dialog.preview.text || ""; readOnly: true; wrapMode: TextEdit.Wrap; background: null; activeFocusOnPress: false }
-                }
-            }
-            ColumnLayout {
-                id: deckAreas; Layout.fillWidth: true; Layout.minimumWidth: 300; Layout.preferredWidth: 600; Layout.fillHeight: true; spacing: 8
+                id: deckAreas; Layout.fillWidth: true; Layout.minimumWidth: 300; Layout.preferredWidth: 600; Layout.fillHeight: true; Layout.minimumHeight: 0; spacing: 8
+                readonly property int mainRows: Math.max(1,Math.min(6,Math.ceil(dialog.editor.sections[0].cards.length/10)))
+                readonly property real cardWidth: Math.max(10,Math.min((width-16)/10-3,((height-132)/(mainRows+2)-4)*177/254))
                 enabled: !dialog.session.sideSubmitted
                 Repeater {
                     model: dialog.editor.sections
@@ -97,12 +141,11 @@ AnimatedDialog {
                         required property int index
                         readonly property int zoneIndex: index
                         readonly property int columns: index===0 ? 10 : 15
-                        readonly property int rows: index===0 ? Math.max(4,Math.ceil(modelData.cards.length/columns)) : 1
-                        readonly property real tileWidth: Math.max(18,Math.min((width-16)/columns-3,
-                            index===0 ? ((height-40)/rows-4)*177/254 : 1000))
-                        Layout.fillWidth: true; Layout.fillHeight: index===0
-                        Layout.preferredHeight: index===0 ? 320 : tileWidth*254/177+46
-                        Layout.minimumHeight: 90
+                        readonly property int rows: index===0 ? deckAreas.mainRows : 1
+                        readonly property real tileWidth: deckAreas.cardWidth
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: rows*(tileWidth*254/177+4)+40
+                        Layout.minimumHeight: Layout.preferredHeight; Layout.maximumHeight: Layout.preferredHeight
                         color: drop.containsDrag ? "#3b5750" : Theme.panel; radius: 6; border.color: Theme.border
                         Rectangle { x: 1; y: 1; width: parent.width-2; height: 27; radius: 5; color: Theme.header }
                         Label { x: 8; y: 6; text: section.modelData.name; color: Theme.text; font.bold: true }
@@ -123,7 +166,7 @@ AnimatedDialog {
                                 required property int index
                                 width: cards.cellWidth; height: cards.cellHeight
                                 Item {
-                                    id: proxy; x: (cards.cellWidth-width)/2; width: section.tileWidth; height: width*254/177
+                                    id: proxy; x: section.columns===15 ? -(section.tileWidth-cards.cellWidth)*deckCard.index/14 : 0; width: section.tileWidth; height: width*254/177
                                     z: 1000
                                     property int fromZone: section.zoneIndex
                                     property int fromIndex: deckCard.index
@@ -139,7 +182,7 @@ AnimatedDialog {
                                     z: 1001
                                     drag.target: proxy
                                     onEntered: dialog.preview=deckCard.modelData
-                                    onReleased: {if(drag.active)proxy.Drag.drop();proxy.x=(cards.cellWidth-proxy.width)/2;proxy.y=0}
+                                    onReleased: {if(drag.active)proxy.Drag.drop();proxy.x=section.columns===15 ? -(section.tileWidth-cards.cellWidth)*deckCard.index/14 : 0;proxy.y=0}
                                     onClicked: event=>{
                                         dialog.preview=deckCard.modelData
                                         if(event.button===Qt.RightButton) {
@@ -165,7 +208,10 @@ AnimatedDialog {
                 }
             }
             ColumnLayout {
-                visible: !dialog.editor.siding; Layout.preferredWidth: Math.max(220,dialog.width*0.23); Layout.maximumWidth: Layout.preferredWidth; Layout.fillHeight: true
+                id: searchPane; parent: dialog.searchHost || editorBody
+                visible: dialog.visible && !dialog.editor.siding
+                anchors.fill: dialog.searchHost ? parent : undefined
+                Layout.preferredWidth: Math.max(195,dialog.width*0.26); Layout.maximumWidth: Layout.preferredWidth; Layout.fillHeight: true
                 TextField { id: query; objectName: "deckSearchInput"; Layout.fillWidth: true; placeholderText: "卡名或卡号"; onTextChanged: searchDelay.restart() }
                 ComboBox {
                     id: typeFilter; Layout.fillWidth: true; textRole: "name"; valueRole: "value"
@@ -242,22 +288,6 @@ AnimatedDialog {
         }
     }
     Timer {id:searchDelay;interval:180;onTriggered:dialog.refreshSearch()}
-    AnimatedDialog {
-        id: checkDialog; objectName: "deckCheckDialog"; anchors.centerIn: parent
-        title: "标准构筑检查"; width: Math.min(560,dialog.width-32); height: Math.min(440,dialog.height-32)
-        modal: true; rightClickEnabled: true; onRightClicked: close()
-        ColumnLayout {
-            anchors.fill: parent
-            Label { text: dialog.editor.banlists.length ? dialog.editor.banlists[dialog.editor.banlistIndex].name : "无限制"; color: Theme.secondary }
-            ListView {
-                Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 8
-                model: dialog.editor.problems; ScrollBar.vertical: ScrollBar {}
-                delegate: Label { required property string modelData; width: ListView.view.width; text: modelData; textFormat: Text.PlainText; color: Theme.error; wrapMode: Text.Wrap }
-                Label { anchors.centerIn: parent; visible: dialog.editor.problems.length===0; text: "张数、禁限与卡片区域检查通过"; color: Theme.selected }
-            }
-            UiButton { text: "关闭"; onClicked: checkDialog.close() }
-        }
-    }
     FileDialog {id:openFile;title:"打开卡组";nameFilters:["YGOPro 卡组 (*.ydk)"];onAccepted:dialog.editor.open(selectedFile)}
     FileDialog {id:saveFile;title:"保存卡组";fileMode:FileDialog.SaveFile;defaultSuffix:"ydk";nameFilters:["YGOPro 卡组 (*.ydk)"];onAccepted:{if(dialog.editor.save(selectedFile))dialog.files=client.deckFiles()}}
     AnimatedDialog {

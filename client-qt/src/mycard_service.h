@@ -1,0 +1,43 @@
+#pragma once
+#include "duel_session.h"
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QPointer>
+#include <QJsonObject>
+namespace ygo::quick {
+class MyCardService : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool loggedIn READ loggedIn NOTIFY changed)
+    Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    Q_PROPERTY(bool matching READ matching NOTIFY changed)
+    Q_PROPERTY(QString username READ username NOTIFY changed)
+    Q_PROPERTY(QString status READ status NOTIFY changed)
+    Q_PROPERTY(QString error READ error NOTIFY changed)
+public:
+    explicit MyCardService(DuelSession& session,QObject* parent=nullptr,const QUrl& endpoint=QUrl("https://sapi.moecube.com:444/"));
+    bool loggedIn() const{return !username_.isEmpty() && !token_.isEmpty();}
+    bool busy() const{return busy_;}
+    bool matching() const{return matching_;}
+    QString username() const{return username_;}
+    QString status() const{return status_;}
+    QString error() const{return error_;}
+    Q_INVOKABLE void login(const QString& account,const QString& password);
+    Q_INVOKABLE bool match(const QVariantMap& deck);
+    Q_INVOKABLE void cancel();
+    Q_INVOKABLE void logout();
+signals:
+    void changed();
+private:
+    void request(const QString& path,const QByteArray& body,const QByteArray& auth,bool post,std::function<void(const QJsonObject&)> done,bool longPoll=false);
+    void fail(const QString& error);
+    void authenticate(std::function<void()> done);
+    DuelSession& session_;
+    QNetworkAccessManager network_;
+    QPointer<QNetworkReply> reply_;
+    QUrl endpoint_;
+    QString token_,username_,secret_,status_,error_;
+    QVariantMap deck_;
+    bool busy_=false,matching_=false,joining_=false;
+    int generation_=0;
+};
+}

@@ -96,6 +96,7 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
     timeout_.start(); socket_.connectToHost(address_,quint16(port)); emit stateChanged(); emit changed(); return true;
 }
 void DuelSession::send(quint8 op,const QByteArray& body) {
+    if(practiceMode_) {if(op==1)emit practiceResponse(body,!request_.isEmpty());return;}
     if(socket_.state()!=QAbstractSocket::ConnectedState) return;
     const auto bytes=wire::packet(op,body);
     if(socket_.write(bytes)!=bytes.size()) {fail(QStringLiteral("发送失败")); return;}
@@ -126,6 +127,7 @@ bool DuelSession::declareCard(int serial,quint32 code) {
     send(responseOpcode_,wire::integer(qint32(code)));timePlayer_=-1;clearRequest();emit changed();return true;
 }
 void DuelSession::leave() {
+    practiceMode_=false;practiceFrames_=0;
     replayTimer_.stop();replayMode_=replayPlaying_=false;replaySteps_.clear();replayPosition_=0;emit replayReset();
     presentationTimer_.stop();pendingPresentation_.clear();
     active_=false; send(0x13); socket_.flush(); socket_.disconnectFromHost(); timeout_.stop();
@@ -367,11 +369,11 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
     }
     case 7:
         r.end();inDuel_=ready_=false;timePlayer_=-1;clockTimer_.stop();clearRequest();lastPrompt_.clear();
-        state_=DuelState{};siding_=true;sideSubmitted_=false;error_.clear();status_=QStringLiteral("请进行换备");
+        siding_=true;sideSubmitted_=false;error_.clear();status_=QStringLiteral("请进行换备");
         emit stateChanged();emit sideStarted();break;
     case 8:
         r.end();inDuel_=false;timePlayer_=-1;clockTimer_.stop();clearRequest();lastPrompt_.clear();
-        state_=DuelState{};status_=QStringLiteral("等待双方换备");emit stateChanged();break;
+        status_=QStringLiteral("等待双方换备");emit stateChanged();break;
     case 0x17: {
         if(body.size()<32) {log(QStringLiteral("收到的录像不完整，未加入保存列表。"));break;}
         const auto magic=r.u32();if(magic!=0x31707279u && magic!=0x32707279u) {log(QStringLiteral("收到的录像格式无法识别，未加入保存列表。"));break;}
@@ -869,7 +871,11 @@ bool DuelSession::prompt(const QByteArray& body) {
         for(int i=1;i<=3;++i) options.append(option(QStringList{QStringLiteral("剪刀"),QStringLiteral("石头"),QStringLiteral("布")}[i-1],wire::integer(i)));
         publishRequest(QStringLiteral("选择猜拳"),options,1,1,false,"rps");
     } else throw Error(QString("尚未支持的对战选择（消息 %1），连接已停止。请先在测试房间使用").arg(msg).toUtf8().constData());
-    r.end(); return true;
+    r.end();
+    if(practiceMode_ && selectingPlayer==1 && !request_.isEmpty()) {
+        request_["title"]=QStringLiteral("对方选择 · ")+request_["title"].toString();emit requestChanged();
+    }
+    return true;
 }
 bool DuelSession::sumSelectionValid(int serial,const QVariantList& choices) const {
     if(requestMessage_!=23 || request_.isEmpty() || serial!=serial_

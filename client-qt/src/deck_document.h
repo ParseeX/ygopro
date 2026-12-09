@@ -27,6 +27,7 @@ class DeckDocument : public QObject {
     Q_PROPERTY(bool sideValid READ sideValid NOTIFY changed)
     Q_PROPERTY(QString sideHint READ sideHint NOTIFY changed)
     Q_PROPERTY(QUrl file READ file NOTIFY changed)
+    Q_PROPERTY(QVariantMap fileTimes READ fileTimes NOTIFY changed)
     Q_PROPERTY(QVariantList banlists READ banlists NOTIFY changed)
     Q_PROPERTY(int banlistIndex READ banlistIndex WRITE setBanlistIndex NOTIFY changed)
     Q_PROPERTY(QStringList problems READ problems NOTIFY changed)
@@ -61,6 +62,7 @@ public:
     bool sideValid() const {return siding_ && deck_.validate(&baseline_).isEmpty();}
     QString sideHint() const {return siding_?deck_.validate(&baseline_):QString();}
     QUrl file() const {return file_;}
+    QVariantMap fileTimes() const;
 signals:
     void changed();
 private:

@@ -12,6 +12,7 @@
 #include <QMap>
 #include <random>
 #include <memory>
+#include <algorithm>
 using namespace ygo::quick;
 namespace {
 const QSet<int> requests{10,11,12,13,14,15,16,18,19,20,22,23,24,25,26,132,140,141,142,143};
@@ -48,6 +49,67 @@ uint32_t logMessage(intptr_t duel,uint32_t type){char text[65536]{};get_log_mess
 void checkCore(){if(!coreError.isEmpty() || !engine::contentError().isEmpty())throw std::runtime_error((coreError+engine::contentError()).toUtf8().constData());}
 }
 namespace engine {
+// 每次从相同种子重放响应，核心的脚本、随机数与隐藏区域一并回退。
+void practice(const QString& file,const QString& output) {
+    QFile input(file);if(!input.open(QIODevice::ReadOnly) || input.size()>1024*1024)throw wire::Error("无法读取练习记录");
+    const auto data=QJsonDocument::fromJson(input.readAll()).object();
+    const auto main=data["main"].toArray(),extra=data["extra"].toArray(),history=data["responses"].toArray();
+    if(main.size()<5 || main.size()>60 || extra.size()>15 || history.size()>4096)throw wire::Error("练习卡组需要 5–60 张主卡组、至多 15 张额外");
+    std::mt19937 random(quint32(data["seed"].toDouble()));
+    set_card_reader(ygo::DataManager::CardReader);set_script_reader(ygo::DataManager::ScriptReaderEx);set_message_handler(logMessage);
+    const auto duel=create_duel(random());if(!duel)throw wire::Error("无法启动练习引擎");
+    struct Guard {intptr_t value;~Guard(){end_duel(value);}} guard{duel};
+    QVector<quint32> cards;for(const auto& code:main)cards.append(quint32(code.toDouble()));
+    std::shuffle(cards.begin(),cards.end(),random);
+    set_player_info(duel,0,8000,5,1);set_player_info(duel,1,8000,0,0);
+    for(auto code:cards)new_card(duel,code,0,0,1,0,8);
+    for(const auto& code:extra)new_card(duel,quint32(code.toDouble()),0,0,64,0,8);
+    // 空场对手不抽牌、不出牌；留在核心中以支持正常的回合与伤害规则。
+    for(int i=0;i<40;++i)new_card(duel,89631139,1,1,1,0,8);
+    QSaveFile out(output);if(!out.open(QIODevice::WriteOnly))throw wire::Error("无法写入练习缓存");
+    out.write("YQPR1\n");
+    auto frame=[&](const QByteArray& bytes){if(out.size()>64*1024*1024 || out.write(wire::integer(bytes.size()))!=4 || out.write(bytes)!=bytes.size())throw wire::Error("练习缓存写入失败");};
+    QByteArray initial;wire::u8(initial,4);wire::u8(initial,0);wire::u8(initial,5);wire::u32(initial,8000);wire::u32(initial,8000);
+    wire::u16(initial,main.size());wire::u16(initial,extra.size());wire::u16(initial,40);wire::u16(initial,0);frame(initial);
+    QByteArray buffer(2*1024*1024,0);
+    auto refresh=[&]{for(int p=0;p<2;++p)for(int l:{1,2,4,8,16,32,64}) {
+        const int length=query_field_card(duel,p,l,0x00efffff,reinterpret_cast<unsigned char*>(buffer.data()),0);
+        if(length<0 || length>buffer.size())throw wire::Error("练习查询长度无效");
+        if(length){QByteArray message;wire::u8(message,6);wire::u8(message,p);wire::u8(message,l);message+=buffer.left(length);frame(message);}
+    }};
+    start_duel(duel,5<<16);int response=0;bool complete=false;
+    for(int step=0;step<200000;++step) {
+        const auto result=uint32_t(process(duel));checkCore();const int length=result&PROCESSOR_BUFFER_LEN;
+        if(length>buffer.size() || get_message(duel,reinterpret_cast<unsigned char*>(buffer.data()))!=length)throw wire::Error("练习消息长度错误");
+        wire::Reader batch(buffer.left(length));QByteArray request;bool won=false;
+        while(batch.left()) {
+            const auto message=nextMessage(batch);const int kind=quint8(message[0]);
+            if(kind==1)throw wire::Error("练习响应无效，请回退或重新开局");
+            if(requests.contains(kind)){request=message;if(batch.left())throw wire::Error("练习请求顺序无效");}
+            else if(kind!=163 && kind!=164 && kind!=170){frame(message);won|=kind==5;}
+        }
+        refresh();checkCore();
+        if(won || (result&PROCESSOR_END)){complete=true;break;}
+        if(request.isEmpty())continue;
+        const int kind=quint8(request[0]),player=quint8(request[kind==23?2:1]);QByteArray answer;
+        bool automatic=false;
+        if(player==1 && (kind==10 || kind==11)){answer=wire::integer(kind==11?7:3);automatic=true;}
+        if(player==1 && kind==16) {
+            bool forced=false;const int count=quint8(request[2]);
+            for(int i=0;i<count;++i)forced|=request[13+i*14]!=0;
+            if(!forced){answer=wire::integer(-1);automatic=true;}
+        }
+        if(!automatic) {
+            frame(request);
+            if(response==history.size()){complete=true;break;}
+            answer=QByteArray::fromBase64(history[response++].toString().toLatin1());
+        }
+        if(answer.isEmpty() || answer.size()>SIZE_RETURN_VALUE)throw wire::Error("练习响应长度无效");
+        answer.append(SIZE_RETURN_VALUE-answer.size(),'\0');set_responseb(duel,reinterpret_cast<unsigned char*>(answer.data()));
+    }
+    if(!complete || response!=history.size())throw wire::Error("无法恢复练习步骤");
+    if(!out.commit())throw wire::Error("无法保存练习缓存");
+}
 void replay(const QString& file,const QString& output) {
     QFile f(file);if(!f.open(QIODevice::ReadOnly) || f.size()>2*1024*1024)throw wire::Error("无法读取录像或文件过大");
     wire::Reader header(f.readAll());const auto magic=header.u32(),version=header.u32(),flags=header.u32(),seed=header.u32(),size=header.u32();header.u32();const auto props=header.take(8);

@@ -97,6 +97,7 @@ int main(int argc, char* argv[]) {
     if(engine.rootObjects().isEmpty()) return 1;
     auto window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
     if(!window) return 1;
+    if(!parser.isSet("join") && !parser.isSet("smoke-test"))QTimer::singleShot(0,&controller,&ygo::quick::ClientController::enableHome);
     if(parser.isSet("window-size")) {
         const auto dimensions = parser.value("window-size").split('x');
         if(dimensions.size() == 2) window->resize(dimensions[0].toInt(), dimensions[1].toInt());

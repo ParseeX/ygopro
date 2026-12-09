@@ -69,6 +69,7 @@ Item {
             return found
         }
         function init() {
+            const editor=item("deckEditorDialog");editor.close()
             testSession.request = ({})
             testSession.answeredSerial = -1
             testSession.answerCount = 0
@@ -82,8 +83,9 @@ Item {
             client.deckEditor.clear()
             const dialog=item("deckEditorDialog")
             dialog.open();tryCompare(dialog,"opened",true)
-            const results=findChild(dialog.contentItem,"deckSearchResults")
+            const results=item("deckSearchResults")
             tryVerify(()=>results.count>0)
+            waitForRendering(ui.contentItem);wait(50)
             mouseClick(results,80,40)
             tryCompare(client.deckEditor,"dirty",true)
             compare(client.deckEditor.data.main.length,1)
@@ -126,26 +128,38 @@ Item {
         }
         function test_editorAdvancedSearchAndCheckAtMinimumSize() {
             const dialog=item("deckEditorDialog");dialog.open();tryCompare(dialog,"opened",true)
-            const input=findChild(dialog.contentItem,"attackMinFilter"),results=findChild(dialog.contentItem,"deckSearchResults")
+            const input=item("attackMinFilter"),results=item("deckSearchResults")
             input.text="4000";tryCompare(results,"count",0)
             input.text="2500";tryVerify(()=>results.count>0)
             verify(results.height>80,"最小窗口下搜索结果仍须有可见空间")
-            mouseClick(findChild(dialog.contentItem,"deckCheckButton"))
-            const check=findChild(dialog,"deckCheckDialog");tryCompare(check,"opened",true)
-            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-check.png")
-            check.close();tryCompare(check,"visible",false);input.text="";dialog.close();tryCompare(dialog,"visible",false)
+            compare(findChild(dialog.contentItem,"deckCheckButton"),null)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-editor-embedded.png")
+            input.text="";dialog.close();tryCompare(dialog,"visible",false)
         }
         function test_editorLimitBadgesFollowSelectedList() {
             client.deckEditor.clear();client.deckEditor.banlistIndex=0;client.deckEditor.add(10045474)
             const dialog=item("deckEditorDialog");dialog.open();tryCompare(dialog,"opened",true)
             let badge=findChild(dialog.contentItem,"deckLimit-0-0")
             tryCompare(badge,"limit",0);verify(badge.visible)
-            const searchBadge=findChild(dialog.contentItem,"searchLimit-10045474")
+            const searchBadge=item("searchLimit-10045474")
             tryCompare(searchBadge,"limit",0)
             client.deckEditor.banlistIndex=1
             tryCompare(searchBadge,"limit",3);verify(!searchBadge.visible)
             badge=findChild(dialog.contentItem,"deckLimit-0-0");tryCompare(badge,"limit",3)
             client.deckEditor.banlistIndex=0;dialog.close();tryCompare(dialog,"visible",false);client.deckEditor.clear()
+        }
+        function test_editorDeckSelectionOpensImmediately() {
+            const files=client.deckFiles();verify(files.length>=2)
+            verify(client.deckEditor.open(files[0].file))
+            const dialog=item("deckEditorDialog");dialog.open();waitForRendering(ui.contentItem);wait(50)
+            const list=item("editorDeckList")
+            mouseClick(list);tryCompare(list.popup,"opened",true)
+            tryVerify(()=>findChild(list.popup.contentItem,"deckChoice-1")!==null)
+            const choice=findChild(list.popup.contentItem,"deckChoice-1")
+            waitForRendering(choice);mouseClick(choice)
+            tryCompare(client.deckEditor,"file",files[1].file)
+            verify(!!client.deckEditor.fileTimes.modified)
+            dialog.close();client.deckEditor.clear()
         }
         function test_roomDialogFitsBothModes() {
             const dialog=item("connectionDialog")

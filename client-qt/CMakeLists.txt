@@ -14,6 +14,7 @@ qt_add_library(quick_client_model STATIC
     src/deck_document.cpp src/deck_document.h
     src/replay_playback.cpp src/engine_service.cpp src/engine_service.h
     src/client_controller.cpp src/client_controller.h
+    src/mycard_service.cpp src/mycard_service.h
     src/selection_session.h src/duel_protocol.h
     src/duel_session.cpp src/duel_session.h src/duel_state.cpp src/duel_state.h)
 target_link_libraries(quick_client_model PUBLIC Qt6::Core Qt6::Sql Qt6::Network)
@@ -27,7 +28,7 @@ qt_add_qml_module(YGOProQuick
     URI YGOPro.Client
     VERSION 1.0
     QML_FILES qml/Main.qml qml/CardTile.qml qml/ZonePanel.qml qml/FieldRow.qml qml/DuelField.qml
-    qml/ConnectionDialog.qml qml/ResponseDialog.qml qml/DuelInteraction.qml qml/CardStatus.qml qml/TimingControls.qml qml/DuelStatusPanel.qml qml/DuelAnimations.qml qml/FieldPrompt.qml qml/ControlIcon.qml
+    qml/ConnectionDialog.qml qml/MyCardDialog.qml qml/ResponseDialog.qml qml/DuelInteraction.qml qml/CardStatus.qml qml/TimingControls.qml qml/DuelStatusPanel.qml qml/DuelAnimations.qml qml/FieldPrompt.qml qml/ControlIcon.qml
     qml/Theme.js qml/UiButton.qml qml/ChatPanel.qml qml/ChatMessage.qml qml/MetricBadge.qml qml/CardGeometry.js qml/CardPile.qml qml/AnimatedDialog.qml qml/FieldGrid.qml qml/CardActivity.qml qml/SelectionOutline.qml qml/HandGesture.qml qml/AccountAvatar.qml qml/AccountRating.qml qml/DeckEditorDialog.qml
     RESOURCES qml/art/rps-scissors.svg qml/art/rps-rock.svg qml/art/rps-paper.svg
     qml/art/default-avatar.jpg qml/art/Oxanium.ttf qml/art/Oxanium-LICENSE.txt)
@@ -36,6 +37,9 @@ set_target_properties(YGOProQuick PROPERTIES WIN32_EXECUTABLE TRUE)
 include(CTest)
 if(BUILD_TESTING)
     find_package(Qt6 6.8 REQUIRED COMPONENTS Test QuickTest)
+    qt_add_executable(quick_client_mycard_tests tests/mycard_test.cpp)
+    target_link_libraries(quick_client_mycard_tests PRIVATE quick_client_model Qt6::Test)
+    add_test(NAME quick_client_mycard COMMAND quick_client_mycard_tests)
     qt_add_executable(quick_client_tests tests/model_test.cpp)
     target_link_libraries(quick_client_tests PRIVATE quick_client_model Qt6::Test)
     add_test(NAME quick_client_model COMMAND quick_client_tests)

@@ -12,6 +12,7 @@ Item {
     property int gameNumber: 1
     property int turn: 0
     property bool live: false
+    property bool homeMode: false
     property var movingInstances: []
     property double hintedZones: 0
     function presentationCenterFor(target) {
@@ -270,6 +271,7 @@ Item {
                         x: modelData.x; y: modelData.y
                         width: 128; height: 128
                         objectName: "pile-" + modelData.player + "-" + modelData.location
+                        visible: !field.homeMode || modelData.player===0 || (modelData.location!==1 && modelData.location!==64)
                         // 飞入的卡尚未落到牌堆上，露出下面原有的顶牌，而不是隐藏整个牌面。
                         readonly property var restingCards: (modelData.cards || []).filter(c => field.movingInstances.indexOf(c.instance)<0)
                         readonly property var topCard: restingCards.length ? restingCards[restingCards.length - 1] : ({empty: true})
