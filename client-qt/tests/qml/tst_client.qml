@@ -685,8 +685,8 @@ Item {
                 tryCompare(card, "artworkReady", true)
             }
         }
-        function test_fiveColumnRowsAndOverflow() {
-            const panel=createTemporaryObject(zoneComponent,ui.contentItem,{width:264,columns:5,visibleRows:3,cardHeight:66})
+        function test_sideColumnsGrowWithAvailableWidth() {
+            const panel=createTemporaryObject(zoneComponent,ui.contentItem,{width:264,visibleRows:3,cardHeight:66})
             panel.height=panel.implicitHeight
             panel.cards=Array.from({length:20},(_,i)=>Object.assign({},client.cardInfo(89631139),{instance:9100+i,known:true}))
             const grid=findChild(panel,"zoneCardsView")
@@ -694,13 +694,20 @@ Item {
             const first=findChild(panel,"card-9119"),fifth=findChild(panel,"card-9115"),sixth=findChild(panel,"card-9114")
             verify(first!==null && fifth!==null && sixth!==null)
             compare(first.y,fifth.y);verify(sixth.y>first.y)
-            for(const width of [264,360]) {
-                panel.width=width;waitForRendering(panel)
+            for(const size of [{width:264,columns:5},{width:360,columns:7}]) {
+                panel.width=size.width;waitForRendering(panel)
+                compare(panel.columns,size.columns,"区域变宽后每行应容纳更多卡片")
                 const a=first.mapToItem(panel,0,0),b=fifth.mapToItem(panel,0,0)
                 verify(Math.abs((b.x-a.x)/4-first.width-2)<0.75,"侧栏变宽不能拉大卡片之间的横向空隙")
                 compare(first.height,66,"侧栏宽度变化不应单独改变卡图尺寸")
-                compare(first.y,fifth.y);verify(sixth.y>first.y)
+                compare(first.y,fifth.y)
+                if(size.columns===5)verify(sixth.y>first.y)
+                else compare(sixth.y,first.y,"第六张应该进入第一行")
+                const lastInRow=findChild(panel,"card-"+(9120-size.columns))
+                const nextRow=findChild(panel,"card-"+(9119-size.columns))
+                compare(lastInRow.y,first.y);verify(nextRow.y>first.y)
             }
+            panel.width=264;waitForRendering(panel)
             const lastVisible=findChild(panel,"card-9105")
             verify(lastVisible!==null)
             const point=lastVisible.mapToItem(grid,0,0)
@@ -1391,9 +1398,9 @@ Item {
             verify(comparisons.every(c=>c.ratio<=1),"侧栏卡图不应大于场上我方墓地卡面")
             for(const [panel,rows] of [[leftTop,3],[leftBottom,2],[ownExtra,3],[opponentExtra,1],[rightTop,2],[rightBottom,3]]) {
                 compare(panel.cardHeight,rightBottom.cardHeight)
-                compare(panel.columns,5);compare(panel.visibleRows,rows)
+                verify(panel.columns>=5);compare(panel.visibleRows,rows)
                 const grid=findChild(panel,"zoneCardsView")
-                compare(Math.floor(grid.width/grid.cellWidth),5,"每行必须可容纳五张卡")
+                compare(Math.floor(grid.width/grid.cellWidth),panel.columns,"每行按可用宽度自动排布")
                 verify(grid.cellWidth>=panel.cardHeight*177/254,"卡图不能横向重叠")
                 verify(grid.height+1>=rows*grid.cellHeight-panel.cardGap,"完整显示约定行数")
                 verify(grid.height<rows*grid.cellHeight+4,"区域不留额外大块空白")

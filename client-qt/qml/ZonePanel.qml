@@ -9,12 +9,12 @@ Rectangle {
     property string title: ""
     property var cards: []
     property real cardHeight: 100
-    property int columns: 0
+    readonly property int columns: Math.max(1, Math.floor(cardsView.width / cardsView.cellWidth))
     property int visibleRows: 0
     property bool dimFaceDown: false
-    readonly property real cardGap: columns > 0 ? 2 : 8
-    readonly property real horizontalPadding: columns > 0 ? 7 : 12
-    readonly property real verticalPadding: columns > 0 ? 5 : 12
+    readonly property real cardGap: 2
+    readonly property real horizontalPadding: 7
+    readonly property real verticalPadding: 5
     implicitHeight: visibleRows > 0 ? 46 + visibleRows * (cardHeight + cardGap) : 200
     property var interaction: null
     property var movingInstances: []
@@ -30,7 +30,7 @@ Rectangle {
         anchors.fill: parent
         anchors.leftMargin: panel.horizontalPadding; anchors.rightMargin: panel.horizontalPadding
         anchors.topMargin: panel.verticalPadding; anchors.bottomMargin: panel.verticalPadding
-        spacing: panel.columns > 0 ? 4 : 10
+        spacing: 4
         RowLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: 32
@@ -46,13 +46,10 @@ Rectangle {
         GridView {
             id: cardsView
             objectName: "zoneCardsView"
-            Layout.fillWidth: panel.columns <= 0
-            Layout.preferredWidth: panel.columns > 0 ? Math.ceil(panel.columns * cellWidth) : -1
-            Layout.maximumWidth: panel.width - 2 * panel.horizontalPadding
-            Layout.alignment: Qt.AlignHCenter
+            Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            // 按卡图加固定间距排列；侧栏的余量留在两边，不摊入每个格子。
+            // 卡图尺寸和间距不随横向余量拉伸，区域变宽时自然增加每行张数。
             cellWidth: panel.cardHeight * 177 / 254 + panel.cardGap
             cellHeight: panel.cardHeight + panel.cardGap
             model: panel.locked ? [] : panel.cards.slice().reverse()

@@ -43,7 +43,7 @@ ApplicationWindow {
     }
     Timer {interval: 500;repeat: true;running: window.session.inDuel && window.session.info.waiting===true;onTriggered: window.waitTick=(window.waitTick+1)%3}
     readonly property real informationHeight: 184 + Math.min(24, Math.max(0, (height - 760) * 0.04))
-    // 五列卡图共用尺寸；高度上限为左侧八行卡片和操作区预留空间。
+    // 侧栏共用卡图尺寸，至少容纳五张；高度为八行卡片和操作区预留空间。
     readonly property real sideCardHeight: Math.max(36, Math.min(
         (Math.max(210, width * 276 / 1440) - 29) / 5 * 254 / 177,
         (duelBody.height - 354) / 8))
@@ -53,7 +53,7 @@ ApplicationWindow {
     component SideZone: ZonePanel {
         Layout.fillWidth: true
         Layout.preferredHeight: implicitHeight; Layout.minimumHeight: implicitHeight; Layout.maximumHeight: implicitHeight
-        cardHeight: window.sideCardHeight; columns: 5
+        cardHeight: window.sideCardHeight
         movingInstances: duelAnimations.movingInstances
         interaction: duelInteraction
         onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
