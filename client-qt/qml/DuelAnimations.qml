@@ -20,6 +20,10 @@ Item {
         if(!raw || !raw.code || raw.known === false || (raw.location===1 || raw.location===64) && raw.faceDown) return {code: 0, kind: "hidden", known: false, empty: false}
         return Object.assign({}, client.cardInfo(raw.code), raw)
     }
+    function smooth(value) {
+        const t=Math.max(0,Math.min(1,value))
+        return t*t*(3-2*t)
+    }
     function finish(flight) {
         flights = flights.filter(f => f !== flight)
         flight.destroy()
@@ -73,10 +77,14 @@ Item {
             from: from, to: to, instance: instance,
             initialCard: displayCard(event.fromCard), finalCard: displayCard(event.card),
             duration: event.duration || 320, delay: event.delay || 0, motion: event.kind,
+            opponentSource: event.from.player===1 && event.from.location===2,
+            opponentTarget: event.to.player===1 && event.to.location===2,
+            handLanding: event.kind==="move" && event.from.player===1 && event.from.location===2 && [4,8].indexOf(event.to.location)>=0,
             knownSet: !!event.card.code && event.card.known !== false && !!event.card.faceDown && [4,8].indexOf(event.to.location)>=0,
             flip: !(event.card.code && event.card.faceDown && [4,8].indexOf(event.to.location)>=0)
                 && (event.kind === "position" && !!event.fromCard.faceDown !== !!event.card.faceDown
-                || event.from.location === 1 && event.to.location === 2)
+                || event.from.location === 1 && event.to.location === 2 && event.card.known !== false && !!event.card.code
+                || event.from.player===1 && event.from.location===2 && [4,8].indexOf(event.to.location)>=0 && event.card.known !== false && !!event.card.code)
         })
         if(flight) flights = flights.concat([flight])
     }
@@ -87,16 +95,38 @@ Item {
             property var from
             property var to
             property int instance: 0
+            readonly property alias presentedCard: flyingCard
             property var initialCard
             property var finalCard
             property bool flip: false
             property bool knownSet: false
+            property bool opponentSource: false
+            property bool opponentTarget: false
+            property bool handLanding: false
+            // 所有状态由同一个进度驱动，避免换面与位移使用两个计时器产生跳帧。
+            readonly property real travelProgress: animationSurface.smooth(handLanding ? (progress-0.35)/0.65 : progress)
+            readonly property real flipProgress: animationSurface.smooth(handLanding ? progress/0.35 : progress)
+            readonly property real revealProgress: progress<0.25 ? animationSurface.smooth(progress/0.25)
+                : progress>0.75 ? 1-animationSurface.smooth((progress-0.75)/0.25) : 1
+            readonly property real faceTurn: motion==="reveal" ? revealProgress : flip ? flipProgress : 1
+            readonly property bool showingFinal: motion==="reveal" || flip ? faceTurn>=0.5 : true
+            readonly property real faceAngle: motion==="reveal" || flip ? (faceTurn<0.5 ? 180*faceTurn : 180*faceTurn-180) : 0
+            readonly property real sourceOpacity: initialCard.kind!=="hidden"
+                && (opponentSource || initialCard.faceDown && [4,8].indexOf(initialCard.location)>=0) ? 0.32 : 1
+            readonly property real targetOpacity: finalCard.kind!=="hidden" && opponentTarget ? 0.32 : 1
+            readonly property real shownOpacity: {
+                if(motion==="reveal")return showingFinal ? 1 : opponentSource && progress>0.75 ? targetOpacity : sourceOpacity
+                if(knownSet)return initialCard.faceDown || opponentSource ? 0.32 : 1-0.68*travelProgress
+                if(flip)return showingFinal ? targetOpacity : sourceOpacity
+                if(motion==="shuffleHand" && progress<0.8)return initialCard.kind==="hidden" ? 1 : sourceOpacity
+                return sourceOpacity+(targetOpacity-sourceOpacity)*travelProgress
+            }
             property string motion: "move"
             property int duration: 320
             property int delay: 0
             property real progress: 0
             readonly property var pose: {
-                const value=Geometry.interpolate(from,to,progress)
+                const value=Geometry.interpolate(from,to,travelProgress)
                 let dx=0
                 if(motion==="peek" || motion==="reveal")dx=Math.sin(progress*Math.PI)*25
                 else if(motion==="shuffle")dx=Math.sin(progress*Math.PI*10)*(12+(instance%7))*Math.sin(progress*Math.PI)
@@ -110,24 +140,18 @@ Item {
             CardTile {
                 id: flyingCard
                 anchors.fill: parent; compact: true
-                faceOpacity: flight.knownSet ? (flight.initialCard.faceDown ? 0.32 : 1-0.68*flight.progress) : 1
-                cardData: flight.motion==="reveal" ? (flight.progress<0.12 || flight.progress>0.88 ? flight.initialCard : flight.finalCard)
-                    : (flight.motion==="shuffleHand" || flight.motion==="shuffleSet") && flight.progress<0.8 ? flight.initialCard : flight.flip ? flight.initialCard : flight.finalCard
+                faceOpacity: flight.shownOpacity
+                cardData: flight.knownSet ? flight.finalCard
+                    : (flight.motion==="shuffleHand" || flight.motion==="shuffleSet") && flight.progress<0.8 ? flight.initialCard
+                    : flight.showingFinal || flight.motion==="reveal" && flight.opponentSource && flight.progress>0.75 ? flight.finalCard : flight.initialCard
                 effectActive: flight.motion==="highlight" || flight.motion==="target" || flight.motion==="reveal"
-                transform: Rotation { id: faceRotation; origin.x: flyingCard.width / 2; origin.y: flyingCard.height / 2; axis.y: 1; axis.x: 0; axis.z: 0 }
+                transform: Rotation { id: faceRotation; origin.x: flyingCard.width / 2; origin.y: flyingCard.height / 2; axis.y: 1; axis.x: 0; axis.z: 0; angle: flight.faceAngle }
             }
             SequentialAnimation {
                 id: travel
                 objectName: "cardFlightTravel"
                 PauseAnimation {duration: flight.delay}
-                ParallelAnimation {
                 NumberAnimation { target: flight; property: "progress"; from: 0; to: 1; duration: flight.duration; easing.type: Easing.Linear }
-                SequentialAnimation {
-                    NumberAnimation { target: faceRotation; property: "angle"; from: 0; to: flight.flip ? 90 : 0; duration: flight.duration/2 }
-                    ScriptAction { script: { if(flight.flip)flyingCard.cardData = flight.finalCard; faceRotation.angle = flight.flip ? -90 : 0 } }
-                    NumberAnimation { target: faceRotation; property: "angle"; to: 0; duration: flight.duration/2 }
-                }
-                }
                 onFinished: animationSurface.finish(flight)
             }
             Component.onCompleted: if(motion!=="overlayHold")travel.start()
@@ -172,7 +196,7 @@ Item {
             y: animationSurface.presentationCenter.y-height/2
             CardTile {
                 anchors.fill: parent;cardData: show.card;compact: true
-                transform: Rotation {origin.x: show.width/2;origin.y: show.height/2;axis.x: 1;axis.y: 0;axis.z: 0;angle: show.style==="summon" ? 90*(1-show.progress) : 0}
+                transform: Rotation {origin.x: show.width/2;origin.y: show.height/2;axis.x: 1;axis.y: 0;axis.z: 0;angle: show.style==="summon" ? 90*(1-animationSurface.smooth(show.progress)) : 0}
             }
             Text {
                 anchors.centerIn: parent;visible: show.style==="negate" || show.style==="turnCounter"

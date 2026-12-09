@@ -1,7 +1,24 @@
 #include "mycard_service.h"
 #include <QJsonDocument>
 #include <cmath>
+#include <QDebug>
 namespace ygo::quick {
+namespace {
+QString transportError(QNetworkReply::NetworkError error) {
+    switch(error) {
+    case QNetworkReply::HostNotFoundError:return QStringLiteral("找不到 MyCard 服务器，请检查网络或 DNS");
+    case QNetworkReply::SslHandshakeFailedError:return QStringLiteral("无法验证 MyCard 的安全连接，请检查系统时间或网络代理");
+    case QNetworkReply::TimeoutError:case QNetworkReply::OperationCanceledError:return QStringLiteral("连接 MyCard 超时，请重试");
+    case QNetworkReply::ConnectionRefusedError:return QStringLiteral("MyCard 服务器拒绝连接，请稍后重试");
+    case QNetworkReply::RemoteHostClosedError:return QStringLiteral("MyCard 连接中断，请重试");
+    case QNetworkReply::ProxyConnectionRefusedError:case QNetworkReply::ProxyConnectionClosedError:
+    case QNetworkReply::ProxyNotFoundError:case QNetworkReply::ProxyTimeoutError:case QNetworkReply::ProxyAuthenticationRequiredError:
+        return QStringLiteral("无法通过代理连接 MyCard，请检查代理设置");
+    default:return QStringLiteral("无法连接 MyCard，请检查网络后重试");
+    }
+}
+}
+
 MyCardService::MyCardService(DuelSession& session,QObject* parent,const QUrl& endpoint):QObject(parent),session_(session),endpoint_(endpoint) {
     connect(&session_,&DuelSession::changed,this,[this]{
         if(!joining_)return;
@@ -27,10 +44,12 @@ void MyCardService::request(const QString& path,const QByteArray& body,const QBy
         reply->deleteLater();if(ticket!=generation_)return;reply_=nullptr;
         const int code=reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if(code!=200 || reply->error()!=QNetworkReply::NoError) {
+            // 仅记录端点路径和错误编号，不记录请求体、认证头或服务器返回的账号数据。
+            qWarning()<<"MyCard request failed"<<reply->url().path()<<"http"<<code<<"network"<<int(reply->error());
             if(code==401 || code==403){token_.clear();username_.clear();secret_.clear();}
             fail(code==409?QStringLiteral("账号已在其他客户端匹配，请先退出那边的匹配"):
                  code==401 || code==403?QStringLiteral("登录失效或账号密码不正确，请重新登录"):
-                 QStringLiteral("MyCard 请求失败（%1），请稍后重试").arg(code?QString::number(code):QStringLiteral("网络不可用")));return;
+                 code?QStringLiteral("MyCard 请求失败（%1），请稍后重试").arg(code):transportError(reply->error()));return;
         }
         const auto document=QJsonDocument::fromJson(reply->readAll());
         if(!document.isObject()){fail(QStringLiteral("MyCard 返回的数据格式不正确"));return;}

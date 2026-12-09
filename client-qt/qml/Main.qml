@@ -302,7 +302,7 @@ ApplicationWindow {
                             // 对齐逻辑平面 y=10 的场地外边缘，仅移动手牌，不改变场地布局。
                             y: (duelField.projectedHeight * 10 / 720 * duelField.depthScale(10) - 10) * duelStage.sceneScale
                             cards: window.scene.opponentHand || []
-                            reverseCards: true
+                            opponentHand: true
                             leftInset: fieldStatus.playerWidth + 18
                             rightInset: fieldStatus.playerWidth + 18
                             movingInstances: duelAnimations.movingInstances

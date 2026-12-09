@@ -436,7 +436,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             if(l==2) source.insert("count",before.scene().value(p==state_.perspectivePlayer?"ownHand":"opponentHand").toList().size());
             const bool samePile=p==np && l==nl && (l&0x71);
             QVariantMap event{{"kind",!l?"appear":!nl?"disappear":samePile?"peek":"move"},{"from",source},{"to",nl?location(np,nl,ns,npos):source},
-                {"duration",!l||!nl?333:167},{"card",nl?cardAt(state_,np,nl,ns,npos):cardAt(before,p,l,s,pos)},
+                {"duration",!l||!nl?333:l==2 && p!=state_.perspectivePlayer && (nl==4 || nl==8)?420:220},{"card",nl?cardAt(state_,np,nl,ns,npos):cardAt(before,p,l,s,pos)},
                 {"fromCard",l?cardAt(before,p,l,s,pos):cardAt(state_,np,nl,ns,npos)}};
             const int instance=event.value("card").toMap().value("instance").toInt();
             if((nl&128) && (nl&127)!=4) {
@@ -473,11 +473,11 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
     } else if(msg==90) {
         int p=r.u8(),count=r.u8();const bool own=p==state_.perspectivePlayer;
         const int first=before.scene().value(own?"ownHand":"opponentHand").toList().size();
-        for(int i=0;i<count;++i) events.append(QVariantMap{{"kind","move"},{"duration",167},{"delay",i*83},{"from",location(p,1,0,8)},{"to",location(p,2,first+i,1)},
+        for(int i=0;i<count;++i) events.append(QVariantMap{{"kind","move"},{"duration",240},{"delay",i*83},{"from",location(p,1,0,8)},{"to",location(p,2,first+i,1)},
             {"card",cardAt(state_,p,2,first+i,0)},{"fromCard",QVariantMap{{"code",0},{"known",false}}}});
     } else if(msg==53) {
         r.u32();int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8(),npos=r.u8();
-        events.append(QVariantMap{{"kind","position"},{"duration",167},{"from",location(p,l,s,pos)},{"to",location(p,l,s,npos)},
+        events.append(QVariantMap{{"kind","position"},{"duration",260},{"from",location(p,l,s,pos)},{"to",location(p,l,s,npos)},
             {"card",cardAt(state_,p,l,s,npos)},{"fromCard",cardAt(before,p,l,s,pos)}});
     } else if(msg==41 || msg==40) {
         const auto info=state_.info();
@@ -532,7 +532,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         const auto code=r.u32();const int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();
         const auto card=cardAt(state_,p,l,s,pos);
         if(code)events.append(QVariantMap{{"kind","showCard"},{"style",msg==62?"special":msg==70?"activate":"summon"},{"duration",500},{"card",card}});
-        if(msg==64) events.append(QVariantMap{{"kind","position"},{"duration",167},{"from",before.locationOf(card.value("instance").toInt())},
+        if(msg==64) events.append(QVariantMap{{"kind","position"},{"duration",260},{"from",before.locationOf(card.value("instance").toInt())},
             {"to",state_.locationOf(card.value("instance").toInt())},{"fromCard",before.card(card.value("instance").toInt())},{"card",card}});
     } else if(msg==75 || msg==76) {
         const int number=r.u8();

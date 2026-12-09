@@ -3,10 +3,33 @@
 #include <QTcpServer>
 #include <QSignalSpy>
 #include <QJsonDocument>
+#include <QSslSocket>
 using namespace ygo::quick;
 class MyCardTest : public QObject {
     Q_OBJECT
 private slots:
+    void liveAuthenticationTransport() {
+        if(!qEnvironmentVariableIsSet("YGO_TEST_LIVE_NETWORK"))QSKIP("仅显式启用时检查公开认证端点，不发送账号密码");
+        qInfo()<<"TLS backend"<<QSslSocket::activeBackend()<<"available"<<QSslSocket::availableBackends();
+        QNetworkAccessManager network;QNetworkRequest request(QUrl("https://sapi.moecube.com:444/accounts/authUser"));request.setTransferTimeout(15000);
+        auto* reply=network.get(request);QSignalSpy finished(reply,&QNetworkReply::finished);
+        connect(reply,&QNetworkReply::sslErrors,this,[](const QList<QSslError>& errors){for(const auto& error:errors)qInfo()<<"TLS validation"<<error.error()<<error.errorString();});
+        QVERIFY(finished.wait(20000));
+        const int status=reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        qInfo()<<"Authentication transport"<<status<<reply->error()<<reply->errorString();
+        QVERIFY2(status==401 || status==403,qPrintable(reply->errorString()));reply->deleteLater();
+        QNetworkRequest signin(QUrl("https://sapi.moecube.com:444/accounts/signin"));signin.setHeader(QNetworkRequest::ContentTypeHeader,"application/json");signin.setTransferTimeout(15000);
+        auto* signinReply=network.post(signin,"{}");QSignalSpy signinFinished(signinReply,&QNetworkReply::finished);
+        QVERIFY(signinFinished.wait(20000));const int signinStatus=signinReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        qInfo()<<"Signin transport"<<signinStatus<<signinReply->error()<<signinReply->errorString();
+        QVERIFY2(signinStatus>=400 && signinStatus<500,qPrintable(signinReply->errorString()));signinReply->deleteLater();
+    }
+    void connectionRefusalIsNotReportedAsOffline() {
+        QTcpServer port;QVERIFY(port.listen(QHostAddress::LocalHost));const auto unused=port.serverPort();port.close();
+        DuelSession session;MyCardService account(session,nullptr,QUrl(QString("http://127.0.0.1:%1/").arg(unused)));
+        account.login("fixture","fixture-password");QTRY_VERIFY(!account.busy());
+        QCOMPARE(account.error(),QStringLiteral("MyCard 服务器拒绝连接，请稍后重试"));QVERIFY(!account.loggedIn());
+    }
     void loginCancelAndJoin() {
         QTcpServer http,game;QVERIFY(http.listen(QHostAddress::LocalHost));QVERIFY(game.listen(QHostAddress::LocalHost));
         bool hold=true;int authCalls=0,matchCalls=0;QPointer<QTcpSocket> held;

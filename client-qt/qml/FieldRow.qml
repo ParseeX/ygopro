@@ -7,7 +7,7 @@ Item {
     property var selectedInstances: []
     property bool selectionActive: false
     property real maximumCardHeight: Infinity
-    property bool reverseCards: false
+    property bool opponentHand: false
     property real leftInset: 0
     property real rightInset: 0
     property var interaction: null
@@ -23,7 +23,7 @@ Item {
         count = count || cards.length || 1
         const h=heightFor(count), w=h*177/254
         const step=stepFor(count), x=firstX(count)+Math.min(sequence,count-1)*step, y=(height-h)/2
-        const pose=Geometry.rectangle(x,y,w,h,reverseCards?180:0)
+        const pose=Geometry.rectangle(x,y,w,h,0)
         return Geometry.pose(pose.corners.map(p => row.mapToItem(target,p.x,p.y)),pose.rotation)
     }
     signal cardActivated(int instance,var anchor)
@@ -40,7 +40,8 @@ Item {
                 height: row.heightFor(row.cards.length); width: height*177/254
                 x: row.firstX(row.cards.length)+index*row.stepFor(row.cards.length)
                 y: (row.height-height)/2
-                rotation: row.reverseCards ? 180 : 0
+                rotation: 0
+                faceOpacity: row.opponentHand && !concealed ? 0.32 : 1
                 compact: true; cardData: modelData
                 opacity: row.movingInstances.indexOf(modelData.instance)>=0 ? 0 : 1
                 chosen: row.selectedInstances.indexOf(modelData.instance)>=0 || (!!row.interaction && row.interaction.chosen(modelData.instance))

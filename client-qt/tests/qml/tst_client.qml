@@ -407,6 +407,62 @@ Item {
             remote.imageSource=""
             tryCompare(fallback,"visible",true)
         }
+        function test_opponentHandFacesViewerWithoutExposingUnknownCards() {
+            const hand=createTemporaryObject(handComponent,ui.contentItem,{opponentHand:true,cards:[
+                Object.assign({},client.cardInfo(89631139),{instance:901,known:true,location:2,faceDown:false}),
+                {instance:902,kind:"hidden",known:false,location:2}]})
+            const known=findChild(hand,"card-901"),hidden=findChild(hand,"card-902")
+            compare(known.rotation,0);compare(hidden.rotation,0)
+            compare(known.faceOpacity,0.32);compare(hidden.faceOpacity,1);verify(hidden.concealed)
+            compare(hand.pointFor(0,hand).rotation,0)
+            hand.opponentHand=false;compare(known.faceOpacity,1)
+        }
+        function test_opponentTurnsBeforeLandingAndKeepsKnownSets() {
+            const from=Geometry.rectangle(350,30,90,130,0),to=Geometry.rectangle(480,300,90,130,180)
+            const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:l=>l.location===2?from:to})
+            for(const knownSet of [false,true]) {
+                animation.play({kind:"move",duration:420,from:{player:1,location:2},to:{player:1,location:4},
+                    fromCard:{code:89631139,known:true,location:2},
+                    card:{code:89631139,known:true,faceDown:knownSet,location:4,instance:909}})
+                const flight=animation.flights[0],card=flight.presentedCard
+                findChild(flight,"cardFlightTravel").pause()
+                verify(flight.handLanding);compare(flight.flip,!knownSet)
+                flight.progress=0
+                compare(card.faceOpacity,0.32)
+                flight.progress=0.175
+                compare(flight.pose.center.x,from.center.x);compare(flight.pose.center.y,from.center.y)
+                if(!knownSet)verify(Math.abs(Math.abs(flight.faceAngle)-90)<0.01)
+                flight.progress=0.35;compare(flight.pose.center.x,from.center.x)
+                flight.progress=0.7;verify(flight.pose.center.y>from.center.y && flight.pose.center.y<to.center.y)
+                flight.progress=1
+                compare(card.faceOpacity,knownSet?0.32:1)
+                for(let i=0;i<4;++i)verify(Math.hypot(flight.pose.corners[i].x-to.corners[i].x,flight.pose.corners[i].y-to.corners[i].y)<0.01)
+                verify(!card.concealed)
+                animation.clear()
+            }
+        }
+        function test_revealFlipsAtEdgeAndReturnsToKnownHand() {
+            const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:l=>Geometry.rectangle(200,80,90,130,0)})
+            animation.play({kind:"reveal",duration:917,from:{player:1,location:2},to:{player:1,location:2},
+                fromCard:{code:0,known:false},card:{code:89631139,known:true,location:2,instance:909}})
+            const flight=animation.flights[0],card=flight.presentedCard
+            findChild(flight,"cardFlightTravel").pause()
+            flight.progress=0;verify(card.concealed)
+            flight.progress=0.125;verify(Math.abs(Math.abs(flight.faceAngle)-90)<0.01)
+            flight.progress=0.5;verify(!card.concealed);compare(card.faceOpacity,1);compare(flight.faceAngle,0)
+            flight.progress=1;verify(!card.concealed);compare(card.faceOpacity,0.32);compare(flight.pose.rotation,0)
+            animation.clear()
+        }
+        function test_knownFacedownFlipStartsDimmed() {
+            const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:l=>Geometry.rectangle(200,80,90,130,0)})
+            animation.play({kind:"position",duration:260,from:{player:0,location:4},to:{player:0,location:4},
+                fromCard:{code:89631139,known:true,location:4,faceDown:true},card:{code:89631139,known:true,location:4,faceDown:false,instance:909}})
+            const flight=animation.flights[0]
+            findChild(flight,"cardFlightTravel").pause()
+            flight.progress=0;compare(flight.presentedCard.faceOpacity,0.32)
+            flight.progress=1;compare(flight.presentedCard.faceOpacity,1)
+            animation.clear()
+        }
         function test_knownSetTransitionsWithoutFlip() {
             const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:location=>({x:200,y:180,width:80,rotation:0})})
             animation.play({kind:"position",duration:1000,from:{location:4},to:{location:4},
@@ -1703,14 +1759,14 @@ Item {
             verify(ip.x+info.width<cp.x,"聊天区应在效果栏右侧")
             const opponent=item("opponentHandRow"), plane=item("duelPlane")
             const handCard=findChild(opponent,"card-"+opponent.cards[0].instance)
-            // 对方手牌旋转 180°，本地顶边对应屏幕上的下边缘。
+            // 对方手牌正立，上边缘和落场终点分别使用各自的坐标。
             const handLeft=handCard.mapToItem(ui.contentItem,0,0)
             const handRight=handCard.mapToItem(ui.contentItem,handCard.width,0)
-            const handInStage=handCard.mapToItem(stage,handCard.width,handCard.height)
+            const handInStage=handCard.mapToItem(stage,0,0)
             verify(handInStage.y>=24,"对手手牌上方至少留 24 像素："+handInStage.y)
             verify(handInStage.x>=ownHud.mapToItem(stage,ownHud.width,0).x,"对手手牌不能被我方状态面板遮挡")
             const lastHandCard=findChild(opponent,"card-"+opponent.cards[opponent.cards.length-1].instance)
-            const handEnd=lastHandCard.mapToItem(stage,0,lastHandCard.height)
+            const handEnd=lastHandCard.mapToItem(stage,lastHandCard.width,0)
             verify(handEnd.x<=opponentHud.mapToItem(stage,0,0).x,"对手手牌不能被对方状态面板遮挡")
             const cardWidth=116*177/254
             const edgeLeft=plane.mapToItem(ui.contentItem,500-cardWidth/2,10)
