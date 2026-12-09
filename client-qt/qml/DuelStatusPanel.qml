@@ -10,9 +10,11 @@ Item {
     property int opponentHandCount: 0
     property bool avatarLookupEnabled: true
     property real maximumPlayerWidth: Infinity
+    property real targetPlayerHeight: 0
     // 信息栏始终占场地区域同一比例，避免大窗口被固定像素上限压小。
-    readonly property real playerWidth: Math.min(width * 0.28, maximumPlayerWidth)
-    readonly property real hudScale: playerWidth / 280
+    readonly property real playerWidth: 280 * hudScale
+    readonly property real hudScale: targetPlayerHeight > 0 ? targetPlayerHeight / 87
+        : Math.min(width * 0.28, maximumPlayerWidth) / 280
     implicitHeight: 87 * hudScale
     height: implicitHeight
     FontLoader { id: numberFont; source: "art/Oxanium.ttf" }
@@ -74,6 +76,21 @@ Item {
         }
         objectName: "playerFrame-" + relativePlayer
         width: status.playerWidth; height: status.height
+        AccountRating {
+            id: rating
+            objectName: "playerRating-" + player.relativePlayer
+            accountName: player.accountName
+            lookupEnabled: player.avatarLookup
+        }
+        Text {
+            objectName: "playerRatingLabel-" + player.relativePlayer
+            y: player.height + 4 * player.unit
+            width: parent.width
+            visible: rating.available
+            text: rating.available ? "MC  " + Math.round(rating.points) + " PT" : ""
+            color: player.accent; font.family: numberFont.name; font.pixelSize: 12 * player.unit
+            horizontalAlignment: player.opponent ? Text.AlignRight : Text.AlignLeft
+        }
         Item {
             id: portrait
             objectName: "playerPortrait-" + player.relativePlayer

@@ -267,8 +267,8 @@ ApplicationWindow {
                         ownHandCount: (window.scene.ownHand || []).length
                         opponentHandCount: (window.scene.opponentHand || []).length
                         avatarLookupEnabled: window.avatarLookupEnabled
-                        // 极宽矮窗口以实际场地缩放限制高度，避免信息栏压住抬高的卡堆。
-                        maximumPlayerWidth: 400 * duelStage.sceneScale
+                        // 与对手手牌采用同一实际高度，窗口缩放时保持一致。
+                        targetPlayerHeight: opponentHand.heightFor(opponentHand.cards.length)
                     }
                     Item {
                         width: parent.width - 12; height: duelStage.sceneHeight * duelStage.sceneScale

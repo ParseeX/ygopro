@@ -40,6 +40,7 @@ public slots:
     bool liveAvatarProbeEnabled() const { return qEnvironmentVariableIsSet("YGO_TEST_LIVE_AVATAR"); }
     void resetAvatarRequests() { avatarRequests_.clear(); }
     int avatarRequestCount(const QString& name) const { return avatarRequests_.value(name); }
+    QString ratingFixtureEndpoint() { return avatarFixtureEndpoint()+"rating/"; }
     QString avatarFixtureEndpoint() {
         if(!avatarServer_.isListening()) {
             if(!avatarServer_.listen(QHostAddress::LocalHost,0)) return {};
@@ -49,6 +50,20 @@ public slots:
                 connect(peer,&QTcpSocket::readyRead,peer,[this,peer] {
                     const auto request=peer->readAll();
                     const auto name=QUrl::fromPercentEncoding(request.split(' ').value(1));
+                    if(name.startsWith("/rating/")) {
+                        const auto user=name.mid(8);
+                        const QByteArray body=user=="missing"?R"({"pt":1000,"arena_rank":0})"
+                            :user=="invalid"?R"({"pt":null,"arena_rank":5})"
+                            :user=="broken"?"bad json"
+                            :user=="zero"?R"({"pt":0,"arena_rank":999})"
+                            :user=="slow"?R"({"pt":1500,"arena_rank":100})":R"({"pt":1186,"arena_rank":552})";
+                        QTimer::singleShot(user=="slow"?150:0,peer,[peer,body,user]{
+                            peer->write(QByteArray("HTTP/1.1 ")+(user=="offline"?"503 Service Unavailable":"200 OK")
+                                +"\r\nContent-Length: "+QByteArray::number(body.size())+"\r\nConnection: close\r\n\r\n"+body);
+                            peer->disconnectFromHost();
+                        });
+                        return;
+                    }
                     const auto account=name.mid(1).chopped(7);
                     const int attempt=++avatarRequests_[account];
                     const bool missing=name.contains("missing");

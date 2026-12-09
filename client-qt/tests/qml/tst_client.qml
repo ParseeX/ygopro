@@ -12,6 +12,7 @@ Item {
     Component { id: playerHudComponent; App.DuelStatusPanel { width: 760; avatarLookupEnabled: false } }
     Component { id: responseComponent; App.ResponseDialog {} }
     Component { id: avatarComponent; App.AccountAvatar { width: 58; height: 58 } }
+    Component { id: ratingComponent; App.AccountRating {} }
     Component { id: timingComponent; App.TimingControls { session: testSession } }
     Component { id: promptComponent; App.FieldPrompt { maximumWidth: 164; uiScale: 0.85; horizontalAlignment: Text.AlignLeft } }
     Component { id: chatMessageComponent; App.ChatMessage {} }
@@ -174,6 +175,25 @@ Item {
             const before=activity.waveSpread
             wait(160)
             verify(activity.waveSpread!==before,"可发动光波必须向外扩散，不能仅改变透明度")
+        }
+        function test_accountRatingHidesMissingAndIgnoresOldReply() {
+            const rating=createTemporaryObject(ratingComponent,ui.contentItem,{endpoint:testDriver.ratingFixtureEndpoint(),accountName:"known"})
+            tryCompare(rating,"points",1186)
+            verify(rating.available)
+            for(const name of ["missing","invalid","broken","offline"]) {
+                rating.accountName=name
+                tryCompare(rating,"points",-1)
+                wait(100);verify(!rating.available)
+            }
+            rating.accountName="slow";wait(25)
+            rating.accountName="zero";tryCompare(rating,"points",0)
+            wait(200);compare(rating.points,0);verify(rating.available)
+            rating.lookupEnabled=false;tryCompare(rating,"available",false)
+        }
+        function test_liveAccountRating() {
+            if(!testDriver.liveAvatarProbeEnabled()) { skip("仅显式启用时访问 MyCard 分数接口"); return }
+            const rating=createTemporaryObject(ratingComponent,ui.contentItem,{accountName:"水橋パルスィ"})
+            tryCompare(rating,"available",true,15000)
         }
         function test_accountAvatarUsesAccountLookupAndIgnoresOldReply() {
             const avatar=createTemporaryObject(avatarComponent,ui.contentItem,{endpoint:testDriver.avatarFixtureEndpoint(),accountName:"水橋パルスィ"})
@@ -882,6 +902,9 @@ Item {
             for(const size of [[1100,760],[1440,940],[2560,1360],[1920,800],[2560,800]]) {
                 ui.width=size[0];ui.height=size[1];waitForRendering(ui.contentItem)
                 const start=prompt.mapToItem(stage,0,0),end=prompt.mapToItem(stage,prompt.width,prompt.height)
+                const opponentHand=item("opponentHandRow")
+                verify(Math.abs(hud.height-opponentHand.heightFor(opponentHand.cards.length))<0.01,
+                    "玩家信息卡与对手手牌等高："+size)
                 const hand=item("ownHandRow"),controls=item("handTimingControls")
                 const controlStart=controls.mapToItem(stage,0,0),controlEnd=controls.mapToItem(stage,controls.width,controls.height)
                 verify(Math.abs(start.x-10)<0.01,"文字固定左边距")
