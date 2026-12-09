@@ -11,6 +11,14 @@ Item {
         : entry.side === "opponent" ? Theme.opponent : Theme.link
     height: systemMessage ? systemText.implicitHeight + 10 : bubble.height + 21
 
+    // 独立测量未换行的正文，避免气泡宽度与正文换行相互影响。
+    Text {
+        id: naturalBody
+        visible: false
+        text: row.entry.text; textFormat: Text.PlainText
+        font: body.font
+    }
+
     Text {
         id: systemText
         objectName: "chatSystemText"
@@ -24,7 +32,8 @@ Item {
     }
     Item {
         visible: !row.systemMessage
-        x: bubble.x; width: bubble.width; height: 17
+        width: parent.width * 0.90; height: 17
+        x: row.selfMessage ? parent.width - width : 0
         Text {
             id: role
             objectName: "chatSenderRole"
@@ -49,7 +58,7 @@ Item {
         objectName: "chatBubble"
         visible: !row.systemMessage
         y: 21
-        width: parent.width * 0.90
+        width: Math.min(parent.width * 0.90, Math.ceil(naturalBody.implicitWidth) + 20)
         x: row.selfMessage ? parent.width - width : 0
         height: body.implicitHeight + 16
         radius: 7

@@ -810,11 +810,17 @@ Item {
             compare(findChild(row,"chatSenderRole").text,"我方")
             compare(findChild(row,"chatSenderName").text,"同名玩家：测试")
             compare(body.textFormat,Text.PlainText)
+            row.entry={author:"同名玩家：测试",text:"好",side:"own",role:"我方",self:true}
+            waitForRendering(row)
+            verify(bubble.width<row.width/2,"短消息气泡应随文字收短")
+            compare(bubble.x+bubble.width,row.width)
+            verify(findChild(row,"chatSenderName").width>bubble.width,"短消息不应挤掉昵称")
             const ownColor=bubble.color.toString()
             row.entry={author:"同名玩家：测试",text:"这是一条很长的消息。".repeat(12),side:"opponent",role:"对方",self:false}
             waitForRendering(row)
             compare(bubble.x,0);verify(bubble.color.toString()!==ownColor)
             verify(body.lineCount>1)
+            verify(Math.abs(bubble.width-row.width*0.9)<1,"长消息达到宽度上限后换行")
             verify(body.y+body.implicitHeight<=bubble.height)
             compare(findChild(row,"chatSenderRole").text,"对方")
             row.entry={author:"系统",text:"欢迎来到房间",side:"system",role:"系统",self:false}
