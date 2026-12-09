@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtTest
 import "../../qml" as App
 import "../../qml/CardGeometry.js" as Geometry
+import "../../qml/Theme.js" as Theme
 
 Item {
     width: 1
@@ -649,8 +650,8 @@ Item {
             const status = createTemporaryObject(statusComponent, ui.contentItem,
                 {cardData: {code: 1, instance: 91, type: 0x800001, attack: 3300, defense: 2000, baseAttack: 3000, baseDefense: 2500, rank: 4, counterText: "魔力指示物：3", changesText: "属性：光 → 暗"}})
             compare(findChild(status, "fieldAttack-91").text, "3300")
-            compare(findChild(status, "fieldAttack-91").color, "#86efac")
-            compare(findChild(status, "fieldDefense-91").color, "#ff8e9e")
+            compare(findChild(status, "fieldAttack-91").color, Theme.increased)
+            compare(findChild(status, "fieldDefense-91").color, Theme.decreased)
             compare(findChild(status, "fieldLevel-91").text, "R4")
             compare(findChild(status, "fieldCounters-91").text, "魔力指示物：3")
             compare(findChild(status, "fieldChanges-91").text, "属性：光 → 暗")
@@ -890,7 +891,7 @@ Item {
             waitForRendering(board)
             compare(testSession.answeredSerial,-1)
             const selected=findChild(board,"card-11")
-            verify(selected.chosen);compare(selected.background.border.width,4)
+            verify(selected.chosen);compare(selected.background.border.width,3.2*selected.markerScale)
             mouseClick(selected)
             compare(testSession.answeredChoices,[0],"点击已选素材应发回撤选，而非忽略")
             testSession.request={serial:102,message:26,min:1,max:1,finishable:true,cancelable:true,options:[
@@ -1054,13 +1055,13 @@ Item {
                 const outline=slot.children.find(c=>c.phase!==undefined && c.accent!==undefined)
                 verify(outline!==undefined && outline.visible)
                 compare(slot.border.width,0,"未选格子不能叠加另一层实线")
-                compare(outline.accent,"#ffed80","可用区域使用统一黄色")
+                compare(outline.accent,Theme.available,"可用区域使用统一黄色")
                 compare(outline.lineWidth,2.5)
             }
             board.control.activatePlace(0,4,0)
             const chosen=slots[0],outline=chosen.children.find(c=>c.phase!==undefined && c.accent!==undefined)
             verify(chosen.picked);verify(!outline.visible)
-            compare(chosen.border.color,"#ffed80");compare(chosen.border.width,2.5)
+            compare(chosen.border.color,Theme.available);compare(chosen.border.width,2.5)
         }
         function test_boardMaterialSelectionAndRequestReplacement() {
             const board = createTemporaryObject(boardFixture, ui.contentItem)
@@ -1439,6 +1440,7 @@ Item {
             }
             testDriver.showSumSelection()
             tryVerify(() => client.session.request.message===23)
+            waitForRendering(ui.contentItem)
             const control=item("duelInteraction")
             tryVerify(() => control.selected.length===0)
             verify(control.handlesRequest)

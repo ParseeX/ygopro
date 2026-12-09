@@ -1,8 +1,25 @@
+import "Theme.js" as Theme
 import QtQuick
 import QtQuick.Controls
 
 Dialog {
     id: dialog
+    padding: 16
+    topPadding: 12
+    background: Rectangle { color: Theme.panelRaised; radius: 12; border.color: Theme.border; border.width: 1 }
+    header: Rectangle {
+        implicitHeight: heading.implicitHeight + 26
+        color: Theme.header
+        radius: 12
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 12; color: Theme.header }
+        Rectangle { x: 16; y: 15; width: 3; height: 17; radius: 1.5; color: Theme.own }
+        Text {
+            id: heading
+            x: 29; y: 12; width: parent.width - 45
+            text: dialog.title; color: Theme.text; font.pixelSize: 15; font.weight: Font.DemiBold
+            wrapMode: Text.Wrap
+        }
+    }
     property bool rightClickEnabled: false
     signal rightClicked()
     // 覆盖完整弹框，包括标题和内边距；只接收右键，左键仍交给原控件。

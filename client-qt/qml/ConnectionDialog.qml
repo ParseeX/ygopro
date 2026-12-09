@@ -1,3 +1,4 @@
+import "Theme.js" as Theme
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -61,7 +62,8 @@ AnimatedDialog {
         }
         RowLayout {
             Layout.fillWidth:true
-            Button {
+            UiButton {
+                primary: true
                 objectName:"joinRoomButton";text:tabs.currentIndex===0?"加入房间":"创建房间"
                 visible:!dialog.session.joined;enabled:!dialog.session.active && !client.engine.busy
                 onClicked:{
@@ -74,9 +76,9 @@ AnimatedDialog {
                     }
                 }
             }
-            Button {text:dialog.session.joined?"离开房间":"取消连接";visible:dialog.session.active;onClicked:dialog.session.leave()}
-            Label {text:dialog.session.status;color:"#83d8c1";Layout.fillWidth:true;wrapMode:Text.Wrap}
-            Label {visible:dialog.session.joined;text:"观战 "+(dialog.session.info.watchers || 0);color:"#9cafc2"}
+            UiButton {text:dialog.session.joined?"离开房间":"取消连接";visible:dialog.session.active;onClicked:dialog.session.leave()}
+            Label {text:dialog.session.status;color:Theme.own;Layout.fillWidth:true;wrapMode:Text.Wrap}
+            Label {visible:dialog.session.joined;text:"观战 "+(dialog.session.info.watchers || 0);color:Theme.muted}
         }
         RowLayout {
             visible:dialog.session.joined;Layout.fillWidth:true;spacing:12
@@ -84,13 +86,13 @@ AnimatedDialog {
                 model:dialog.session.joined?dialog.session.players:[]
                 delegate:Rectangle {
                     required property var modelData
-                    Layout.fillWidth:true;Layout.preferredHeight:94;radius:7;color:modelData.ready?"#193d3d":"#1b293a";border.color:modelData.self?"#71dfc7":"#415367"
+                    Layout.fillWidth:true;Layout.preferredHeight:94;radius:7;color:modelData.ready?"#3b5750":Theme.input;border.color:modelData.self?Theme.own:Theme.borderSoft
                     ColumnLayout {
                         anchors.fill:parent;anchors.margins:10
                         Label {text:(modelData.name || "等待玩家加入")+(modelData.self?"（我）":"");font.bold:true;Layout.fillWidth:true;elide:Text.ElideRight}
                         RowLayout {
-                            Label {text:modelData.ready?"已准备":"未准备";color:modelData.ready?"#a0ffe7":"#9cafc2";Layout.fillWidth:true}
-                            Button {text:"移出";visible:dialog.session.host && !modelData.self && !!modelData.name;onClicked:{dialog.kickSeat=modelData.seat;kickConfirm.open()}}
+                            Label {text:modelData.ready?"已准备":"未准备";color:modelData.ready?Theme.selected:Theme.muted;Layout.fillWidth:true}
+                            UiButton {text:"移出";visible:dialog.session.host && !modelData.self && !!modelData.name;onClicked:{dialog.kickSeat=modelData.seat;kickConfirm.open()}}
                         }
                     }
                 }
@@ -99,27 +101,27 @@ AnimatedDialog {
         RowLayout {
             visible:dialog.session.joined;Layout.fillWidth:true
             ComboBox {id:deck;objectName:"roomDeckList";Layout.fillWidth:true;model:dialog.decks;textRole:"name";enabled:!dialog.session.observer && !dialog.session.ready;onActivated:dialog.session.submitDeck(dialog.decks[currentIndex].file)}
-            Button {text:"使用卡组";enabled:deck.currentIndex>=0 && !dialog.session.observer && !dialog.session.ready;onClicked:dialog.session.submitDeck(dialog.decks[deck.currentIndex].file)}
-            Button {text:"浏览…";enabled:!dialog.session.observer && !dialog.session.ready;onClicked:deckFile.open()}
-            Button {text:"编辑卡组";enabled:!dialog.session.ready;onClicked:dialog.editDeckRequested()}
+            UiButton {text:"使用卡组";enabled:deck.currentIndex>=0 && !dialog.session.observer && !dialog.session.ready;onClicked:dialog.session.submitDeck(dialog.decks[deck.currentIndex].file)}
+            UiButton {text:"浏览…";enabled:!dialog.session.observer && !dialog.session.ready;onClicked:deckFile.open()}
+            UiButton {text:"编辑卡组";enabled:!dialog.session.ready;onClicked:dialog.editDeckRequested()}
         }
         RowLayout {
             visible:dialog.session.joined;Layout.fillWidth:true
-            Button {text:dialog.session.observer?"成为决斗者":"转为观战";onClicked:dialog.session.setObserver(!dialog.session.observer)}
-            Button {text:dialog.session.ready?"取消准备":"准备";enabled:!dialog.session.observer;onClicked:dialog.session.setReady(!dialog.session.ready)}
-            Button {text:"开始对战";visible:dialog.session.host;enabled:dialog.session.players.length>=2 && dialog.session.players.every(p=>p.ready);onClicked:dialog.session.startDuel()}
+            UiButton {text:dialog.session.observer?"成为决斗者":"转为观战";onClicked:dialog.session.setObserver(!dialog.session.observer)}
+            UiButton {text:dialog.session.ready?"取消准备":"准备";enabled:!dialog.session.observer;onClicked:dialog.session.setReady(!dialog.session.ready)}
+            UiButton {text:"开始对战";visible:dialog.session.host;enabled:dialog.session.players.length>=2 && dialog.session.players.every(p=>p.ready);onClicked:dialog.session.startDuel()}
         }
-        Label {visible:!!dialog.session.error;text:dialog.session.error;color:"#ffbba5";wrapMode:Text.Wrap;Layout.fillWidth:true}
-        Label {visible:client.engine.busy || client.engine.hosting || !!client.engine.error;text:client.engine.error || client.engine.status;color:client.engine.error?"#ffbba5":"#83d8c1";wrapMode:Text.Wrap;Layout.fillWidth:true}
+        Label {visible:!!dialog.session.error;text:dialog.session.error;color:Theme.error;wrapMode:Text.Wrap;Layout.fillWidth:true}
+        Label {visible:client.engine.busy || client.engine.hosting || !!client.engine.error;text:client.engine.error || client.engine.status;color:client.engine.error?Theme.error:Theme.own;wrapMode:Text.Wrap;Layout.fillWidth:true}
         ScrollView {
             Layout.fillWidth:true;Layout.fillHeight:true;clip:true
-            TextArea {text:dialog.session.messages.join("\n");readOnly:true;activeFocusOnPress:false;cursorVisible:false;cursorDelegate:Item{} wrapMode:TextEdit.Wrap;color:"#b7c8d9";font.pixelSize:12;background:null}
+            TextArea {text:dialog.session.messages.join("\n");readOnly:true;activeFocusOnPress:false;cursorVisible:false;cursorDelegate:Item{} wrapMode:TextEdit.Wrap;color:Theme.secondary;font.pixelSize:12;background:null}
         }
-        Button {text:"返回场地";onClicked:dialog.close()}
+        UiButton {text:"返回场地";onClicked:dialog.close()}
     }
     FileDialog {id:deckFile;title:"选择本局卡组";nameFilters:["YGOPro 卡组 (*.ydk)"];onAccepted:dialog.session.submitDeck(selectedFile)}
     AnimatedDialog {
         id:kickConfirm;anchors.centerIn:parent;width:320;modal:true;title:"移出这位玩家？"
-        RowLayout {Button{text:"取消";onClicked:kickConfirm.close()} Button{text:"移出房间";onClicked:{dialog.session.kickPlayer(dialog.kickSeat);kickConfirm.close()}}}
+        RowLayout {UiButton {text:"取消";onClicked:kickConfirm.close()} UiButton {text:"移出房间";onClicked:{dialog.session.kickPlayer(dialog.kickSeat);kickConfirm.close()}}}
     }
 }

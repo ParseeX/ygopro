@@ -1,3 +1,4 @@
+import "Theme.js" as Theme
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -11,17 +12,23 @@ ApplicationWindow {
     minimumHeight: 760
     visible: true
     title: "YGOPro · Qt Quick 开发版"
-    color: "#101722"
+    color: Theme.canvas
     font.family: "Microsoft YaHei UI"
     font.pixelSize: 13
-    palette.window: "#18212e"
-    palette.windowText: "#e5ecf4"
-    palette.base: "#111a26"
-    palette.text: "#e5ecf4"
-    palette.button: "#27364a"
-    palette.buttonText: "#e5ecf4"
-    palette.highlight: "#71dfc7"
-    palette.highlightedText: "#10251f"
+    palette.mid: Theme.borderSoft
+    palette.dark: Theme.input
+    palette.light: Theme.header
+    palette.alternateBase: Theme.panel
+    palette.placeholderText: Theme.muted
+    palette.accent: Theme.own
+    palette.window: Theme.panelRaised
+    palette.windowText: Theme.text
+    palette.base: Theme.input
+    palette.text: Theme.text
+    palette.button: Theme.button
+    palette.buttonText: Theme.text
+    palette.highlight: Theme.own
+    palette.highlightedText: Theme.primaryInk
     readonly property var scene: client.scene
     readonly property var session: client.session
     property int waitTick: 0
@@ -31,7 +38,7 @@ ApplicationWindow {
     // 五列卡图共用尺寸；高度上限为左侧八行卡片和操作区预留空间。
     readonly property real sideCardHeight: Math.max(36, Math.min(
         (Math.max(210, width * 276 / 1440) - 29) / 5 * 254 / 177,
-        (duelBody.height - 306) / 8))
+        (duelBody.height - 354) / 8))
     readonly property real sidePanelWidth: Math.max(Math.max(210, width * 276 / 1440),
         5 * (Math.ceil(sideCardHeight * 177 / 254) + 3) + 14)
 
@@ -44,27 +51,8 @@ ApplicationWindow {
         onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
     }
 
-    component ActionButton: Button {
-        id: action
-        property bool primary: false
-        implicitHeight: 32
-        leftPadding: 14
-        rightPadding: 14
-        hoverEnabled: true
+    component ActionButton: UiButton {
         onPressed: client.playUiSound("button")
-        background: Rectangle {
-            radius: 6
-            color: !action.enabled ? "#202b39" : action.primary ? (action.down ? "#54b99f" : "#71dfc7")
-                 : action.hovered ? "#34465c" : "#263448"
-            border.color: action.activeFocus ? "#b5f3e6" : "transparent"
-        }
-        contentItem: Text {
-            text: action.text
-            color: !action.enabled ? "#758499" : action.primary ? "#10251f" : "#e5ecf4"
-            font: action.font
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
     }
 
     component OperationButton: ActionButton { leftPadding: 8; rightPadding: 8 }
@@ -78,9 +66,13 @@ ApplicationWindow {
         RowLayout {
             Layout.fillWidth: true
             spacing: 10
-            Label { text: "YGOPro"; font.pixelSize: 20; font.weight: Font.DemiBold; color: "#edf5fc" }
+            Rectangle {
+                Layout.preferredWidth: 25; Layout.preferredHeight: 25; radius: 6; color: Theme.own
+                Text { anchors.centerIn: parent; text: "◇"; color: Theme.primaryInk; font.pixelSize: 22 }
+            }
+            Label { text: "YGOPro"; font.pixelSize: 20; font.weight: Font.DemiBold; color: Theme.text }
             Item { Layout.fillWidth: true }
-            Label { text: "●  " + window.session.status; color: "#9aafc5"; font.pixelSize: 12 }
+            Label { text: "●  " + window.session.status; color: Theme.muted; font.pixelSize: 12 }
             ActionButton { objectName: "connectButton"; text: "联机"; onClicked: connectionDialog.open() }
             ActionButton { objectName: "deckEditorButton"; text: window.session.siding ? "换备" : "卡组编辑"; enabled: !window.session.inDuel; onClicked: deckEditorDialog.open() }
             ActionButton { text: "保存录像"; enabled: window.session.replays.length>0; onClicked: replayDialog.open() }
@@ -128,7 +120,7 @@ ApplicationWindow {
                 Rectangle {
                     objectName: "operationPanel"
                     Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 160
-                    color: "#1a2533"; radius: 8; border.color: "#314054"
+                    color: Theme.panelRaised; radius: 8; border.color: Theme.border
                     ColumnLayout {
                         objectName: "duelInformationPanel"
                         anchors.fill: parent; anchors.margins: 8
@@ -136,30 +128,30 @@ ApplicationWindow {
                         TimingControls { Layout.fillWidth: true; compact: true; visible: client.liveMode && !window.session.replayMode; enabled: window.session.inDuel && !window.session.observer }
                         ColumnLayout {
                             visible:window.session.replayMode;Layout.fillWidth:true;spacing:4
-                            Label {text:"录像回放";color:"#71dfc7";font.bold:true}
+                            Label {text:"录像回放";color:Theme.own;font.bold:true}
                             RowLayout {
                                 Layout.fillWidth:true;spacing:4
-                                Button {objectName:"replayPlay";Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.preferredHeight:32;font.pixelSize:12;text:window.session.replayPlaying?"暂停":"播放";onClicked:window.session.playReplay(!window.session.replayPlaying)}
-                                Button {objectName:"replayPrevious";Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.preferredHeight:32;font.pixelSize:12;text:"上一步";enabled:window.session.replayPosition>1;onClicked:window.session.seekReplay(window.session.replayPosition-1)}
-                                Button {objectName:"replayNext";Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.preferredHeight:32;font.pixelSize:12;text:"下一步";enabled:window.session.replayPosition<window.session.replayLength;onClicked:{window.session.playReplay(false);window.session.stepReplay()}}
+                                UiButton {objectName:"replayPlay";Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.preferredHeight:32;font.pixelSize:12;text:window.session.replayPlaying?"暂停":"播放";onClicked:window.session.playReplay(!window.session.replayPlaying)}
+                                UiButton {objectName:"replayPrevious";Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.preferredHeight:32;font.pixelSize:12;text:"上一步";enabled:window.session.replayPosition>1;onClicked:window.session.seekReplay(window.session.replayPosition-1)}
+                                UiButton {objectName:"replayNext";Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.preferredHeight:32;font.pixelSize:12;text:"下一步";enabled:window.session.replayPosition<window.session.replayLength;onClicked:{window.session.playReplay(false);window.session.stepReplay()}}
                             }
                             Slider {Layout.fillWidth:true;Layout.preferredHeight:22;from:1;to:Math.max(1,window.session.replayLength);stepSize:1;value:window.session.replayPosition;onMoved:window.session.seekReplay(Math.round(value))}
                             RowLayout {
                                 Layout.fillWidth:true;spacing:4
                                 ComboBox {Layout.preferredWidth:66;Layout.preferredHeight:32;font.pixelSize:12;model:["0.5×","1×","2×","4×"];currentIndex:1;onActivated:window.session.replaySpeed=[0.5,1,2,4][currentIndex]}
-                                Button {objectName:"replaySwap";Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.preferredHeight:32;font.pixelSize:12;text:"切换视角";onClicked:window.session.swapReplayView()}
-                                Button {objectName:"replayExit";Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.preferredHeight:32;font.pixelSize:12;text:"退出录像";onClicked:window.session.leave()}
+                                UiButton {objectName:"replaySwap";Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.preferredHeight:32;font.pixelSize:12;text:"切换视角";onClicked:window.session.swapReplayView()}
+                                UiButton {objectName:"replayExit";Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.preferredHeight:32;font.pixelSize:12;text:"退出录像";onClicked:window.session.leave()}
                             }
                         }
-                        Label {visible:client.engine.busy || !!client.engine.error;Layout.fillWidth:true;wrapMode:Text.Wrap;text:client.engine.error || client.engine.status;color:client.engine.error?"#ffbba5":"#83d8c1"}
-                        Button {visible:client.engine.busy;text:"取消加载";onClicked:client.engine.cancel()}
-                        Label { visible: !client.liveMode; text: client.liveMode ? window.session.status : client.selecting ? "选择手牌  ·  " + client.selectedCount + " / 2" : "选卡交互"; color: "#71dfc7"; font.weight: Font.DemiBold }
+                        Label {visible:client.engine.busy || !!client.engine.error;Layout.fillWidth:true;wrapMode:Text.Wrap;text:client.engine.error || client.engine.status;color:client.engine.error?Theme.error:Theme.own}
+                        UiButton {visible:client.engine.busy;text:"取消加载";onClicked:client.engine.cancel()}
+                        Label { visible: !client.liveMode; text: client.liveMode ? window.session.status : client.selecting ? "选择手牌  ·  " + client.selectedCount + " / 2" : "选卡交互"; color: Theme.own; font.weight: Font.DemiBold }
                         Label {
                             Layout.fillWidth: true
                             text: window.session.replayMode ? (window.session.error || "第 "+window.session.replayPosition+" / "+window.session.replayLength+" 步") : client.liveMode ? (window.session.error || window.session.request.title || (window.session.info.waiting ? "等待对方"+"·".repeat(window.waitTick+1) : window.session.eventText) || "等待服务器消息") : client.feedback
                             maximumLineCount: 1; elide: Text.ElideRight
                             wrapMode: Text.Wrap
-                            color: "#b7c8d9"
+                            color: Theme.secondary
                             font.pixelSize: 12
                         }
                         Item { Layout.fillHeight: true }
@@ -182,11 +174,11 @@ ApplicationWindow {
                             visible: client.liveMode && (duelInteraction.cardRequest || duelInteraction.placeRequest)
                             OperationButton {
                                 text: "确认"; enabled: duelInteraction.canConfirm; onClicked: duelInteraction.confirm()
-                                SelectionOutline {anchors.fill: parent;visible: duelInteraction.canConfirm;accent: "#ffe16d"}
+                                SelectionOutline {anchors.fill: parent;visible: duelInteraction.canConfirm;accent: Theme.available}
                             }
                             OperationButton {
                                 text: window.session.request.cancelLabel || "取消";visible: window.session.request.cancelable===true;onClicked: window.session.cancelRequest(window.session.request.serial)
-                                SelectionOutline {anchors.fill: parent;visible: window.session.request.finishable===true;accent: "#ffe16d"}
+                                SelectionOutline {anchors.fill: parent;visible: window.session.request.finishable===true;accent: Theme.available}
                             }
                             OperationButton { text: "卡图选卡"; visible: duelInteraction.cardRequest; onClicked: duelInteraction.showChoices() }
                         }
@@ -247,14 +239,14 @@ ApplicationWindow {
                         + 116 / (1 + 2 * 0.07 / 0.93 * (1 - 10 / 720)) - 45)
                     readonly property real sceneScale: Math.min((width - 12) / 1000, (height - 12 - handTopSpace) / scaleHeight)
                     // 以低对比的石墨色托住卡图，避免风景图片干扰场面阅读。
-                    color: "#181d23"
+                    color: Theme.stageMiddle
                     gradient: Gradient {
-                        GradientStop { position: 0; color: "#20262d" }
-                        GradientStop { position: 0.55; color: "#181d23" }
-                        GradientStop { position: 1; color: "#11161c" }
+                        GradientStop { position: 0; color: Theme.stageTop }
+                        GradientStop { position: 0.55; color: Theme.stageMiddle }
+                        GradientStop { position: 1; color: Theme.stageBottom }
                     }
                     radius: 8
-                    border.color: "#2e4153"
+                    border.color: Theme.border
                     clip: true
                     DuelStatusPanel {
                         id: fieldStatus; objectName: "fieldStatusPanel"
@@ -317,7 +309,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.preferredHeight: window.informationHeight
                     Layout.minimumHeight: window.informationHeight; Layout.maximumHeight: window.informationHeight
-                    color: "#1a2533"; radius: 8; border.color: "#314054"
+                    color: Theme.panelRaised; radius: 8; border.color: Theme.border
                     RowLayout {
                         anchors.fill: parent; anchors.margins: 8; spacing: 12
                         CardTile {
@@ -332,14 +324,14 @@ ApplicationWindow {
                             Label {
                                 objectName: "detailName"
                                 Layout.fillWidth: true
-                                text: client.detail.name || "选择一张卡片"
-                                color: "#eef5fb"; font.pixelSize: 20; font.weight: Font.DemiBold
+                                text: client.detail.name || "卡片详情"
+                                color: Theme.text; font.pixelSize: 20; font.weight: Font.DemiBold
                                 elide: Text.ElideRight
                             }
                             Label {
                                 Layout.fillWidth: true
                                 text: [client.detail.typeLabel, client.detail.attribute, client.detail.race, client.detail.stats].filter(x => !!x).join("  ·  ")
-                                color: "#a9bdd0"; font.pixelSize: 12; elide: Text.ElideRight
+                                color: Theme.muted; font.pixelSize: 12; elide: Text.ElideRight
                             }
                             ScrollView {
                                 Layout.fillWidth: true; Layout.fillHeight: true
@@ -356,7 +348,7 @@ ApplicationWindow {
                                     text: client.detail.text || ""
                                     textFormat: TextEdit.PlainText
                                     wrapMode: TextEdit.Wrap
-                                    color: "#d4e0ec"
+                                    color: Theme.secondary
                                     font.pixelSize: 14
                                     padding: 0
                                     background: null
@@ -389,14 +381,14 @@ ApplicationWindow {
                     objectName: "chatPanel"
                     Layout.fillWidth: true; Layout.minimumHeight: 130
                     Layout.fillHeight: true
-                    color: "#121c29"; radius: 8; border.color: "#263747"
+                    color: Theme.panel; radius: 8; border.color: Theme.border
                     ColumnLayout {
                         anchors.fill: parent; anchors.margins: 8; spacing: 6
                         RowLayout {
                             Layout.fillWidth: true
-                            Label { text: "聊天"; font.pixelSize: 14; font.weight: Font.DemiBold; color: "#e5ecf4" }
+                            Label { text: "聊天"; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.text }
                             Item { Layout.fillWidth: true }
-                            Button {
+                            UiButton {
                                 objectName: "sendTipButton"; text: "发送tip"; implicitWidth: 84; implicitHeight: 26
                                 enabled: window.session.active && window.session.joined
                                 onClicked: window.session.sendChat("/tip")
@@ -413,7 +405,7 @@ ApplicationWindow {
                                 required property string modelData
                                 width: ListView.view.width
                                 text: modelData; textFormat: Text.PlainText
-                                wrapMode: Text.Wrap; color: "#c4d1df"; font.pixelSize: 12
+                                wrapMode: Text.Wrap; color: Theme.secondary; font.pixelSize: 12
                             }
                         }
                         RowLayout {
@@ -426,7 +418,7 @@ ApplicationWindow {
                                 function sendMessage() { if(window.session.sendChat(text)) clear() }
                                 onAccepted: sendMessage()
                             }
-                            Button {
+                            UiButton {
                                 objectName: "sendChatButton"; text: "发送"; implicitWidth: 64; implicitHeight: 30
                                 enabled: chatInput.enabled && chatInput.text.trim().length > 0
                                 onClicked: chatInput.sendMessage()
@@ -470,8 +462,8 @@ ApplicationWindow {
                     onClicked:{replayDialog.selectedReplay=modelData.index;replaySaveFile.open()}
                 }
             }
-            Label {text:window.session.error;visible:!!text;Layout.fillWidth:true;wrapMode:Text.Wrap;color:"#ffbba5"}
-            Button {text:"关闭";onClicked:replayDialog.close()}
+            Label {text:window.session.error;visible:!!text;Layout.fillWidth:true;wrapMode:Text.Wrap;color:Theme.error}
+            UiButton {text:"关闭";onClicked:replayDialog.close()}
         }
     }
     FileDialog {
@@ -483,10 +475,10 @@ ApplicationWindow {
         modal: true; closePolicy: Popup.NoAutoClose; rightClickEnabled: true; onRightClicked: close()
         ColumnLayout {
             width: parent.width
-            Label { text: "投降将结束本局对战。"; color: "#e5edf5" }
+            Label { text: "投降将结束本局对战。"; color: Theme.text }
             RowLayout {
-                Button { text: "继续对战"; onClicked: surrenderDialog.close() }
-                Button { text: "投降"; onClicked: { window.session.surrender(); surrenderDialog.close() } }
+                UiButton { text: "继续对战"; onClicked: surrenderDialog.close() }
+                UiButton { text: "投降"; onClicked: { window.session.surrender(); surrenderDialog.close() } }
             }
         }
     }

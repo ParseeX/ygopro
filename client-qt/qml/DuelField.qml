@@ -1,9 +1,11 @@
+import "Theme.js" as Theme
 import QtQuick
 import QtQuick.Controls
 import "CardGeometry.js" as Geometry
 
 Item {
     id: field
+    FontLoader { id: numberFont; source: "art/Oxanium.ttf" }
     property var scene: ({})
     property var interaction: null
     property int phase: 0
@@ -98,9 +100,10 @@ Item {
                 }
                 Rectangle {
                     x: 7; y: 10; width: 986; height: 700
-                    radius: 10; color: "#81101c2a"; border.color: "#456078"; border.width: 2
+                    radius: 10; color: Theme.field; border.color: Theme.fieldBorder; border.width: 2
                 }
                 Item {
+                    id: fieldArtwork
                     x: 7;y: 10;width: 986;height: 700;clip: true
                     visible: client.assets.drawFieldSpell !== false
                     readonly property var own: (field.scene.ownSpecialSpells || [])[0] || ({})
@@ -111,7 +114,7 @@ Item {
                     Image {width: parent.width;height: parent.split?parent.height/2:parent.height;source: parent.split?parent.opponentImage:(parent.ownImage || parent.opponentImage);fillMode: Image.Stretch;opacity: 0.65}
                     Image {visible: parent.split;y: parent.height/2;width: parent.width;height: parent.height/2;source: parent.ownImage;fillMode: Image.Stretch;opacity: 0.65}
                 }
-                FieldGrid { anchors.fill: parent }
+                FieldGrid { anchors.fill: parent; cellOpacity: fieldArtwork.visible && (fieldArtwork.ownImage.length>0 || fieldArtwork.opponentImage.length>0) ? 0.32 : 1 }
                 Repeater {
                     model: [
                         {cards: field.scene.opponentSpells || [], y: 40, opponent: true, location: 8},
@@ -142,12 +145,12 @@ Item {
                                 x: 180 + (zoneRow.modelData.extra ? index * 2 + 1 : zoneRow.modelData.opponent ? 4 - index : index) * 128
                                 width: 128; height: 128
                                 color: picked ? "#9663bca9" : linked===2 ? "#665ce5a6" : linked===1 ? "#665aaaf4" : pick >= 0 ? "#305cbaa4" : "transparent"
-                                border.color: "#ffed80"
+                                border.color: Theme.available
                                 border.width: picked ? 2.5 : 0
                                 antialiasing: true
                                 SelectionOutline {
                                     anchors.fill: parent; visible: !parent.picked && (parent.hinted || parent.pick>=0)
-                                    accent: parent.pick>=0 ? "#ffed80" : "#5faaff"; lineWidth: 2.5
+                                    accent: parent.pick>=0 ? Theme.available : "#5faaff"; lineWidth: 2.5
                                 }
                                 HoverHandler { id: cellHover }
                                 Rectangle {
@@ -228,25 +231,25 @@ Item {
                     width: 100; height: 68; topPadding: 24
                     text: field.phaseLabel(field.phase); font.pixelSize: 22
                     horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                    color: "#a6c5c4"
-                    background: Rectangle { color: "#d020303d"; border.color: "#526a7b"; radius: 2 }
+                    color: Theme.number; font.family: numberFont.name
+                    background: Rectangle { color: Theme.badge; border.color: Theme.badgeBorder; radius: 5 }
                     Accessible.name: "第 "+field.gameNumber+" 局，第 "+field.turn+" 回合，当前阶段 " + text
                     Text {
                         objectName: "currentGameTurn"
                         anchors.top: parent.top; anchors.topMargin: 8; anchors.horizontalCenter: parent.horizontalCenter
                         text: "G"+field.gameNumber+" · T"+field.turn
-                        font.pixelSize: 14;color: "#bdd3de"
+                        font.pixelSize: 14; font.family: numberFont.name; color: Theme.muted
                     }
                 }
                 Repeater {
                     model: field.interaction ? field.interaction.phaseOptions : []
-                    delegate: Button {
+                    delegate: UiButton {
                         required property var modelData
                         objectName: "phaseAction-" + modelData.index
                         // EP 始终占右格，BP/M2 占中格；可选项数量和顺序不改变按钮位置。
                         x: (modelData.phase === 512 ? 692 : 436) + (128 - width) / 2
                         y: 296 + (128 - height) / 2; width: 100; height: 43
-                        text: field.phaseLabel(modelData.phase); font.pixelSize: 22
+                        text: field.phaseLabel(modelData.phase); font.pixelSize: 22; font.family: numberFont.name
                         ToolTip.visible: hovered; ToolTip.text: modelData.label
                         onClicked: field.interaction.send(modelData.index, field.interaction.request.serial)
                     }
@@ -271,7 +274,7 @@ Item {
                         readonly property var restingCards: (modelData.cards || []).filter(c => field.movingInstances.indexOf(c.instance)<0)
                         readonly property var topCard: restingCards.length ? restingCards[restingCards.length - 1] : ({empty: true})
                         readonly property bool actionable: !!field.interaction && field.interaction.zoneSelectable(modelData.player, modelData.location)
-                        color: "transparent"; border.color: "#8ee4cd"; border.width: actionable ? 2.5 : 0
+                        color: "transparent"; border.color: Theme.own; border.width: actionable ? 2.5 : 0
                         antialiasing: true
                         HoverHandler {id: pileHover}
                         Rectangle {
@@ -302,7 +305,7 @@ Item {
                                 else if(instance) field.cardActivated(instance,anchor)
                             }
                         }
-                        Rectangle {
+                        MetricBadge {
                             objectName: "pileCountBadge-" + modelData.player + "-" + modelData.location
                             readonly property int total: (modelData.cards || []).length
                             readonly property int faceUp: (modelData.cards || []).filter(c => c.faceDown === false).length
@@ -310,15 +313,9 @@ Item {
                             // 数量贴在顶牌中心，随实体厚度抬升；不跟随对手牌面倒转。
                             x: zonePile.x + zonePile.width / 2 + zonePile.topLift.x - width / 2
                             y: zonePile.y + zonePile.height / 2 + zonePile.topLift.y - height / 2
-                            width: countText.implicitWidth + 14; height: countText.implicitHeight + 8
-                            radius: 9; color: "#d90c1420"; border.color: "#64708090"; border.width: 0.6
-                            Text {
-                                id: countText
-                                objectName: "pileCount-" + modelData.player + "-" + modelData.location
-                                anchors.centerIn: parent
-                                text: String(parent.total) + (modelData.location === 64 ? " (" + parent.faceUp + ")" : "")
-                                color: "#fff184"; font.pixelSize: 22
-                            }
+                            textObjectName: "pileCount-" + modelData.player + "-" + modelData.location
+                            text: String(total) + (modelData.location === 64 ? " (" + faceUp + ")" : "")
+                            ink: Theme.gold; textSize: 22
                         }
                     }
                 }
@@ -335,11 +332,11 @@ Item {
                         readonly property bool picked: !!field.interaction && field.interaction.placeChosen(player, 8, 5)
                         readonly property var slotCard: modelData.cards.length ? modelData.cards[0] : ({empty: true})
                         objectName: "fieldSlot-" + player + "-8-5"
-                        color: picked ? "#9663bca9" : pick >= 0 ? "#505cbaa4" : "transparent"; border.color: "#ffed80"
+                        color: picked ? "#9663bca9" : pick >= 0 ? "#505cbaa4" : "transparent"; border.color: Theme.available
                         border.width: picked ? 2.5 : 0; antialiasing: true
                         SelectionOutline {
                             anchors.fill: parent; visible: !parent.picked && (parent.pick>=0 || (field.hintedZones & (1 << (parent.player*16+13)))!==0)
-                            accent: parent.pick>=0 ? "#ffed80" : "#5faaff"; lineWidth: 2.5
+                            accent: parent.pick>=0 ? Theme.available : "#5faaff"; lineWidth: 2.5
                         }
                         Text {anchors.centerIn: parent;visible: parent.slotCard.zoneDisabled===true;text: "╳";color: "#9ba8b2";font.pixelSize: 100}
                         Text { anchors.centerIn: parent; text: "场地"; color: "#8b9eaf"; font.pixelSize: 14 }

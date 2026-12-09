@@ -1,3 +1,4 @@
+import "Theme.js" as Theme
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -200,14 +201,14 @@ Item {
     }
     onRequestChanged: Qt.callLater(syncRequest)
     Component.onCompleted: Qt.callLater(syncRequest)
-    Button {
+    UiButton {
         objectName: "operationEffectsButton"
         anchors.right: parent.right;anchors.top: parent.top;anchors.rightMargin: 24;anchors.topMargin: 78
         visible: interaction.operationOptions.length>0
         enabled: interaction.actionRequest
         text: "适用效果 · " + interaction.operationOptions.length
         onClicked: {interaction.galleryOptions=interaction.operationOptions;interaction.gallerySerial=interaction.request.serial;cardGallery.open()}
-        SelectionOutline {anchors.fill: parent;accent: "#e7bd63"}
+        SelectionOutline {anchors.fill: parent;accent: Theme.available}
     }
 
     AnimatedDialog {
@@ -226,8 +227,8 @@ Item {
             width: parent.width
             Label { objectName: "chainQuestionText"; Layout.fillWidth: true; text: chainQuestion.questionText; wrapMode: Text.Wrap }
             RowLayout {
-                Button { objectName: "chainYes"; text: "是"; onClicked: interaction.acceptChain() }
-                Button {
+                UiButton { objectName: "chainYes"; primary: true; text: "是"; onClicked: interaction.acceptChain() }
+                UiButton {
                     objectName: "chainNo"; text: "否"
                     onClicked: if(chainQuestion.requestSerial === interaction.request.serial) interaction.declineChain()
                 }
@@ -242,6 +243,7 @@ Item {
         parent: interaction
         width: 240
         padding: 5
+        background: Rectangle { radius: 8; color: Theme.panelRaised; border.color: Theme.border }
         x: Math.max(8, Math.min(interaction.width-width-8, interaction.menuOrigin.x-width/2))
         y: Math.max(8, Math.min(interaction.height-implicitHeight-8, interaction.menuOrigin.y-implicitHeight))
         closePolicy: Popup.CloseOnPressOutside
@@ -257,14 +259,16 @@ Item {
             Repeater {
                 model: interaction.menuOptions
                 delegate: ItemDelegate {
+                    id: menuOption
                     required property var modelData
+                    background: Rectangle { radius: 5; color: menuOption.down ? Theme.buttonDown : menuOption.hovered ? Theme.buttonHover : "transparent" }
                     objectName: "cardAction-" + modelData.index
                     width: cardMenu.availableWidth
                     height: Math.max(36, menuLabel.implicitHeight + 16)
                     contentItem: Text {
                         id: menuLabel
                         text: (modelData.action || modelData.label) + (modelData.description ? " · " + modelData.description : "")
-                        color: "#e5ecf4"; wrapMode: Text.Wrap; font.pixelSize: 14
+                        color: Theme.text; wrapMode: Text.Wrap; font.pixelSize: 14
                     }
                     onClicked: {
                         client.playUiSound("button")
@@ -289,12 +293,12 @@ Item {
         closePolicy: Popup.NoAutoClose
         ColumnLayout {
             anchors.fill: parent
-            Label { visible: !interaction.actionRequest; text: "已选 " + interaction.selected.length + " / " + (interaction.request.max || 0); color: "#8ee4cd" }
+            Label { visible: !interaction.actionRequest; text: "已选 " + interaction.selected.length + " / " + (interaction.request.max || 0); color: Theme.own }
             Label {
                 Layout.fillWidth: true; wrapMode: Text.Wrap
                 visible: (interaction.request.requiredCards || []).length > 0
                 text: "必选：" + (interaction.request.requiredCards || []).map(c => c.label).join("、")
-                color: "#b7c8d9"
+                color: Theme.secondary
             }
             GridView {
                 id: galleryGrid
@@ -331,12 +335,12 @@ Item {
                     }
                 }
             }
-            Label { Layout.fillWidth: true; text: interaction.session.error || ""; visible: text.length > 0; color: "#f4b6a7"; wrapMode: Text.Wrap }
+            Label { Layout.fillWidth: true; text: interaction.session.error || ""; visible: text.length > 0; color: Theme.error; wrapMode: Text.Wrap }
             RowLayout {
-                Button { text: "确认选择"; visible: !interaction.actionRequest; enabled: interaction.canConfirm; onClicked: interaction.confirm() }
-                Button { text: interaction.request.cancelLabel || "取消"; visible: interaction.request.cancelable === true; onClicked: interaction.session.cancelRequest(interaction.request.serial) }
+                UiButton { primary: true; text: "确认选择"; visible: !interaction.actionRequest; enabled: interaction.canConfirm; onClicked: interaction.confirm() }
+                UiButton { text: interaction.request.cancelLabel || "取消"; visible: interaction.request.cancelable === true; onClicked: interaction.session.cancelRequest(interaction.request.serial) }
                 Item { Layout.fillWidth: true }
-                Button { text: "返回场地"; onClicked: cardGallery.close() }
+                UiButton { text: "返回场地"; onClicked: cardGallery.close() }
             }
         }
         rightClickEnabled: true

@@ -1,3 +1,4 @@
+import "Theme.js" as Theme
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -33,16 +34,16 @@ AnimatedDialog {
         RowLayout {
             visible: !dialog.editor.siding; Layout.fillWidth: true
             ComboBox { id: deckList; objectName: "editorDeckList"; Layout.fillWidth: true; model: dialog.files; textRole: "name" }
-            Button { text: "载入"; enabled: deckList.currentIndex>=0; onClicked: dialog.withSavedDraft(()=>dialog.editor.open(dialog.files[deckList.currentIndex].file)) }
-            Button { text: "打开…"; onClicked: dialog.withSavedDraft(()=>openFile.open()) }
-            Button { text: "新建"; onClicked: dialog.withSavedDraft(()=>dialog.editor.clear()) }
-            Button { objectName: "saveDeckButton"; text: "保存"; onClicked: {if(String(dialog.editor.file).length)dialog.editor.save(dialog.editor.file);else saveFile.open()} }
-            Button { text: "另存为…"; onClicked: saveFile.open() }
+            UiButton { text: "载入"; enabled: deckList.currentIndex>=0; onClicked: dialog.withSavedDraft(()=>dialog.editor.open(dialog.files[deckList.currentIndex].file)) }
+            UiButton { text: "打开…"; onClicked: dialog.withSavedDraft(()=>openFile.open()) }
+            UiButton { text: "新建"; onClicked: dialog.withSavedDraft(()=>dialog.editor.clear()) }
+            UiButton { objectName: "saveDeckButton"; text: "保存"; onClicked: {if(String(dialog.editor.file).length)dialog.editor.save(dialog.editor.file);else saveFile.open()} }
+            UiButton { text: "另存为…"; onClicked: saveFile.open() }
         }
         Label {
             Layout.fillWidth: true; visible: dialog.editor.siding && (dialog.session.sideSubmitted || !!dialog.editor.sideHint)
             text: dialog.session.sideSubmitted ? dialog.session.status : dialog.editor.sideHint
-            color: dialog.editor.sideValid ? "#a0ffe7" : "#f4c48c"; wrapMode: Text.Wrap
+            color: dialog.editor.sideValid ? Theme.selected : Theme.error; wrapMode: Text.Wrap
         }
         RowLayout {
             Layout.fillWidth: true; Layout.fillHeight: true; spacing: 12
@@ -50,7 +51,7 @@ AnimatedDialog {
                 Layout.preferredWidth: Math.max(180,dialog.width*0.19); Layout.maximumWidth: Layout.preferredWidth; Layout.fillHeight: true
                 Image { Layout.fillWidth: true; Layout.preferredHeight: dialog.height*0.36; source: dialog.preview.image || ""; fillMode: Image.PreserveAspectFit; asynchronous: true }
                 Label { Layout.fillWidth: true; text: dialog.preview.name || "卡片详情"; font.bold: true; wrapMode: Text.Wrap }
-                Label { Layout.fillWidth: true; text: (dialog.preview.typeLabel || "")+"  "+(dialog.preview.stats || ""); color: "#9fc9e8"; wrapMode: Text.Wrap }
+                Label { Layout.fillWidth: true; text: (dialog.preview.typeLabel || "")+"  "+(dialog.preview.stats || ""); color: Theme.link; wrapMode: Text.Wrap }
                 ScrollView {
                     Layout.fillWidth: true; Layout.fillHeight: true; clip: true
                     TextArea { text: dialog.preview.text || ""; readOnly: true; wrapMode: TextEdit.Wrap; background: null; activeFocusOnPress: false }
@@ -70,8 +71,14 @@ AnimatedDialog {
                         Layout.fillWidth: true; Layout.fillHeight: index===0
                         Layout.preferredHeight: index===0 ? 320 : tileWidth*254/177+46
                         Layout.minimumHeight: 90
-                        color: drop.containsDrag ? "#203e4b" : "#111c29"; radius: 6; border.color: "#35485c"
-                        Label { x: 8; y: 6; text: section.modelData.name+"  "+section.modelData.cards.length; color: "#c4dbeb"; font.bold: true }
+                        color: drop.containsDrag ? "#3b5750" : Theme.panel; radius: 6; border.color: Theme.border
+                        Rectangle { x: 1; y: 1; width: parent.width-2; height: 27; radius: 5; color: Theme.header }
+                        Label { x: 8; y: 6; text: section.modelData.name; color: Theme.text; font.bold: true }
+                        MetricBadge {
+                            anchors.right: parent.right; anchors.rightMargin: 8; y: 4
+                            text: String(section.modelData.cards.length); textSize: 13; verticalPadding: 1
+                            ink: section.zoneIndex===1 ? Theme.gold : Theme.own
+                        }
                         GridView {
                             id: cards; objectName: "editorZone-"+section.zoneIndex
                             anchors.fill: parent; anchors.margins: 8; anchors.topMargin: 32
@@ -148,7 +155,7 @@ AnimatedDialog {
                     ScrollBar.vertical: ScrollBar {}
                     delegate: Rectangle {
                         id: result;required property var modelData
-                        width:ListView.view.width;height:86;color:"#1d2b3c";radius:5
+                        width:ListView.view.width;height:86;color:Theme.panelRaised;radius:5
                         Item {
                             id: searchProxy; width:54;height:78;x:4;y:4
                             z: 1000
@@ -160,7 +167,7 @@ AnimatedDialog {
                             states: State { when: searchMouse.drag.active; ParentChange { target: searchProxy; parent: dialog.contentItem } }
                             Image {anchors.fill:parent;source:result.modelData.image;fillMode:Image.PreserveAspectFit;asynchronous:true}
                         }
-                        Text {x:66;y:8;width:parent.width-74;text:result.modelData.name+"\n"+result.modelData.typeLabel+"\n"+result.modelData.stats;color:"#e5edf5";font.pixelSize:12;wrapMode:Text.Wrap}
+                        Text {x:66;y:8;width:parent.width-74;text:result.modelData.name+"\n"+result.modelData.typeLabel+"\n"+result.modelData.stats;color:Theme.text;font.pixelSize:12;wrapMode:Text.Wrap}
                         MouseArea {
                             id:searchMouse;anchors.fill:parent;hoverEnabled:true;acceptedButtons:Qt.LeftButton|Qt.RightButton;drag.target:searchProxy
                             onEntered:dialog.preview=result.modelData
@@ -169,17 +176,17 @@ AnimatedDialog {
                         }
                     }
                 }
-                Label {text:dialog.matches.length+" 个结果（最多显示 200 个）";color:"#9cafc2";font.pixelSize:12}
+                Label {text:dialog.matches.length+" 个结果（最多显示 200 个）";color:Theme.muted;font.pixelSize:12}
             }
         }
-        Label {visible:!!dialog.editor.error || !!dialog.session.error;text:dialog.editor.error || dialog.session.error;Layout.fillWidth:true;wrapMode:Text.Wrap;color:"#ffbba5"}
+        Label {visible:!!dialog.editor.error || !!dialog.session.error;text:dialog.editor.error || dialog.session.error;Layout.fillWidth:true;wrapMode:Text.Wrap;color:Theme.error}
         RowLayout {
-            Button {text:"排序";enabled:!dialog.session.sideSubmitted;onClicked:dialog.editor.sort()}
-            Button {text:"恢复换备前";visible:dialog.editor.siding;enabled:!dialog.session.sideSubmitted;onClicked:dialog.editor.resetSide()}
+            UiButton {text:"排序";enabled:!dialog.session.sideSubmitted;onClicked:dialog.editor.sort()}
+            UiButton {text:"恢复换备前";visible:dialog.editor.siding;enabled:!dialog.session.sideSubmitted;onClicked:dialog.editor.resetSide()}
             Item {Layout.fillWidth:true}
-            Button {objectName:"submitSideButton";text:dialog.session.sideSubmitted?"等待确认…":"换备完成";visible:dialog.editor.siding;enabled:dialog.editor.sideValid && !dialog.session.sideSubmitted;onClicked:dialog.session.submitDeckData(dialog.editor.data)}
-            Button {text:"使用此卡组";visible:!dialog.editor.siding && dialog.session.joined && !dialog.session.inDuel && !dialog.session.observer;enabled:!dialog.session.ready;onClicked:if(dialog.session.submitDeckData(dialog.editor.data))dialog.close()}
-            Button {text:dialog.editor.siding?"查看场地":"关闭";onClicked:dialog.close()}
+            UiButton {primary:true;objectName:"submitSideButton";text:dialog.session.sideSubmitted?"等待确认…":"换备完成";visible:dialog.editor.siding;enabled:dialog.editor.sideValid && !dialog.session.sideSubmitted;onClicked:dialog.session.submitDeckData(dialog.editor.data)}
+            UiButton {text:"使用此卡组";visible:!dialog.editor.siding && dialog.session.joined && !dialog.session.inDuel && !dialog.session.observer;enabled:!dialog.session.ready;onClicked:if(dialog.session.submitDeckData(dialog.editor.data))dialog.close()}
+            UiButton {text:dialog.editor.siding?"查看场地":"关闭";onClicked:dialog.close()}
         }
     }
     Timer {id:searchDelay;interval:180;onTriggered:dialog.refreshSearch()}
@@ -190,8 +197,8 @@ AnimatedDialog {
         ColumnLayout {
             Label {text:"继续会放弃当前编辑内容。"}
             RowLayout {
-                Button {text:"返回编辑";onClicked:discardDialog.close()}
-                Button {text:"放弃并继续";onClicked:{discardDialog.close();if(dialog.pendingAction)dialog.pendingAction()}}
+                UiButton {text:"返回编辑";onClicked:discardDialog.close()}
+                UiButton {text:"放弃并继续";onClicked:{discardDialog.close();if(dialog.pendingAction)dialog.pendingAction()}}
             }
         }
     }

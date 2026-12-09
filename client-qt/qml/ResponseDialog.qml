@@ -1,3 +1,4 @@
+import "Theme.js" as Theme
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -59,7 +60,7 @@ AnimatedDialog {
             visible: dialog.turnOrderChoice; Layout.fillWidth: true; Layout.fillHeight: true; spacing: 12
             Repeater {
                 model: dialog.turnOrderChoice ? (dialog.request.options || []) : []
-                delegate: Button {
+                delegate: UiButton {
                     id: turnChoice
                     required property var modelData
                     required property int index
@@ -67,15 +68,15 @@ AnimatedDialog {
                     Layout.fillWidth: true; Layout.fillHeight: true
                     focusPolicy: Qt.NoFocus; Accessible.name: modelData.label
                     background: Rectangle {
-                        radius: 8; color: turnChoice.down ? "#325469" : turnChoice.hovered ? "#2b4154" : "#223243"
+                        radius: 8; color: turnChoice.down ? Theme.buttonDown : turnChoice.hovered ? Theme.buttonHover : Theme.button
                         border.width: turnChoice.hovered ? 2 : 1
-                        border.color: turnChoice.hovered ? "#83d8c1" : "#415467"
-                        Rectangle {anchors.top: parent.top; anchors.horizontalCenter: parent.horizontalCenter; anchors.topMargin: 18; width: 28; height: 3; radius: 1.5; color: "#83d8c1"}
+                        border.color: turnChoice.hovered ? Theme.own : Theme.borderSoft
+                        Rectangle {anchors.top: parent.top; anchors.horizontalCenter: parent.horizontalCenter; anchors.topMargin: 18; width: 28; height: 3; radius: 1.5; color: Theme.own}
                     }
                     contentItem: Column {
                         topPadding: 40; spacing: 12
-                        Text {width: parent.width; text: turnChoice.modelData.label; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 26; color: "#edf5fb"}
-                        Text {width: parent.width; text: turnChoice.index===0 ? "我方先开始" : "对方先开始"; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 12; color: "#a9bdd0"}
+                        Text {width: parent.width; text: turnChoice.modelData.label; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 26; color: Theme.text}
+                        Text {width: parent.width; text: turnChoice.index===0 ? "我方先开始" : "对方先开始"; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 12; color: Theme.muted}
                     }
                     onClicked: if(dialog.requestSerial===dialog.request.serial)dialog.session.answer(dialog.requestSerial,[index])
                 }
@@ -88,7 +89,7 @@ AnimatedDialog {
             spacing: 10
             Repeater {
                 model: dialog.imageChoice ? (dialog.request.options || []) : []
-                delegate: Button {
+                delegate: UiButton {
                     id: imageOption
                     required property var modelData
                     required property int index
@@ -99,8 +100,8 @@ AnimatedDialog {
                     focusPolicy: Qt.NoFocus
                     background: Rectangle {
                         radius: 5
-                        color: imageOption.down ? "#325469" : imageOption.hovered ? "#2b4154" : "#223243"
-                        border.color: imageOption.hovered ? "#83d8c1" : "#415467"
+                        color: imageOption.down ? Theme.buttonDown : imageOption.hovered ? Theme.buttonHover : Theme.button
+                        border.color: imageOption.hovered ? Theme.own : Theme.borderSoft
                     }
                     contentItem: Column {
                         spacing: 8
@@ -125,7 +126,7 @@ AnimatedDialog {
                         }
                         Text {
                             width: parent.width; text: imageOption.modelData.label
-                            color: "#e5edf5"; font.pixelSize: 14; horizontalAlignment: Text.AlignHCenter
+                            color: Theme.text; font.pixelSize: 14; horizontalAlignment: Text.AlignHCenter
                         }
                     }
                     onClicked: if(dialog.requestSerial === dialog.request.serial)
@@ -148,27 +149,28 @@ AnimatedDialog {
         Label {
             id: effectText
             visible: dialog.effectQuestion; Layout.fillWidth: true
-            text: dialog.request.title || ""; wrapMode: Text.Wrap; color: "#e5edf5"
+            text: dialog.request.title || ""; wrapMode: Text.Wrap; color: Theme.text
         }
         RowLayout {
             visible: dialog.effectQuestion
             Repeater {
                 model: dialog.effectQuestion ? (dialog.request.options || []) : []
-                delegate: Button {
+                delegate: UiButton {
                     required property var modelData
                     required property int index
+                    primary: index===0
                     objectName: "effectAnswer-" + index
                     text: modelData.label
                     onClicked: dialog.session.answer(dialog.requestSerial, [index])
                 }
             }
         }
-        Label { visible: !dialog.effectQuestion && !dialog.immediateChoice && !dialog.declarationChoice; text: "已选 " + (dialog.counterChoice ? dialog.counterTotal : dialog.selected.length) + " / " + (dialog.counterChoice ? dialog.request.counterRequired : (dialog.request.max || 1)); color: "#83d8c1" }
+        Label { visible: !dialog.effectQuestion && !dialog.immediateChoice && !dialog.declarationChoice; text: "已选 " + (dialog.counterChoice ? dialog.counterTotal : dialog.selected.length) + " / " + (dialog.counterChoice ? dialog.request.counterRequired : (dialog.request.max || 1)); color: Theme.own }
         GridLayout {
             visible: dialog.maskChoice; Layout.fillWidth: true; columns: 4; rowSpacing: 6; columnSpacing: 6
             Repeater {
                 model: dialog.maskChoice ? dialog.request.options : []
-                delegate: Button {
+                delegate: UiButton {
                     required property var modelData
                     required property int index
                     objectName: "maskChoice-" + index
@@ -195,12 +197,12 @@ AnimatedDialog {
                 required property int index
                 width: 125; spacing: 4
                 CardTile { width: 100; height: width * 254 / 177; anchors.horizontalCenter: parent.horizontalCenter; compact: true; cardData: client.cardInfo(modelData.code) }
-                Text { width: parent.width; text: modelData.label; color: "#e5edf5"; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter }
+                Text { width: parent.width; text: modelData.label; color: Theme.text; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter }
                 Row {
                     spacing: 4
-                    Button { width: 36; height: 32; text: "−"; enabled: (dialog.counterAmounts[index] || 0) > 0; onClicked: dialog.adjustCounter(index, -1) }
-                    Text { width: 43; height: 32; verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter; color: "#a0ffe7"; text: (dialog.counterAmounts[index] || 0) + "/" + modelData.available }
-                    Button { objectName: "counterPlus-"+index; width: 36; height: 32; text: "+"; enabled: (dialog.counterAmounts[index] || 0) < modelData.available; onClicked: dialog.adjustCounter(index, 1) }
+                    UiButton { width: 36; height: 32; text: "−"; enabled: (dialog.counterAmounts[index] || 0) > 0; onClicked: dialog.adjustCounter(index, -1) }
+                    Text { width: 43; height: 32; verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter; color: Theme.selected; text: (dialog.counterAmounts[index] || 0) + "/" + modelData.available }
+                    UiButton { objectName: "counterPlus-"+index; width: 36; height: 32; text: "+"; enabled: (dialog.counterAmounts[index] || 0) < modelData.available; onClicked: dialog.adjustCounter(index, 1) }
                 }
             }
         }
@@ -220,10 +222,16 @@ AnimatedDialog {
                 width: ListView.view.width
                 height: Math.max(58, label.implicitHeight + 20)
                 highlighted: dialog.selected.indexOf(index) >= 0
+                background: Rectangle {
+                    radius: 6
+                    color: choice.down ? Theme.buttonDown : choice.hovered ? Theme.buttonHover : Theme.input
+                    border.color: choice.highlighted ? Theme.selected : Theme.borderSoft
+                    border.width: choice.highlighted ? 2 : 1
+                }
                 contentItem: Text {
                     id: label
                     text: (choice.highlighted ? (dialog.request.mode === "sort" ? (dialog.selected.indexOf(choice.index) + 1) + ".  " : "✓  ") : "") + choice.modelData.label + (choice.modelData.description ? "\n" + choice.modelData.description : "")
-                    color: choice.highlighted ? "#8ee4cd" : "#e5edf5"
+                    color: choice.highlighted ? Theme.own : Theme.text
                     wrapMode: Text.Wrap; font.pixelSize: 14
                 }
                 onClicked: {
@@ -249,7 +257,7 @@ AnimatedDialog {
             onTextChanged: if(dialog.declarationChoice) dialog.declarationMatches=client.declarationSearch(text)
         }
         Label {
-            visible: dialog.declarationChoice && dialog.declarationMatches.length === 0; Layout.fillWidth: true; color: "#a9bdd0"
+            visible: dialog.declarationChoice && dialog.declarationMatches.length === 0; Layout.fillWidth: true; color: Theme.muted
             text: "没有符合条件的卡片"
         }
         ListView {
@@ -264,17 +272,17 @@ AnimatedDialog {
                 onClicked: dialog.session.declareCard(dialog.requestSerial,modelData.code)
             }
         }
-        Label { text: dialog.session.error; visible: text.length > 0; color: "#f4b6a7"; wrapMode: Text.Wrap; Layout.fillWidth: true }
+        Label { text: dialog.session.error; visible: text.length > 0; color: Theme.error; wrapMode: Text.Wrap; Layout.fillWidth: true }
         RowLayout {
             visible: !dialog.effectQuestion && !dialog.maskChoice && !dialog.counterChoice && !dialog.declarationChoice && (!dialog.immediateChoice || dialog.request.cancelable === true)
-            Button {
+            UiButton {
                 objectName: "sendResponseButton"
                 visible: !dialog.immediateChoice
                 text: "确认"
                 enabled: dialog.selected.length >= (dialog.request.min || 0) && dialog.selected.length <= (dialog.request.max || 1)
                 onClicked: dialog.session.answer(dialog.requestSerial, dialog.selected)
             }
-            Button { text: dialog.request.cancelLabel || "取消选择"; visible: dialog.request.cancelable || false; onClicked: dialog.session.cancelRequest(dialog.requestSerial) }
+            UiButton { text: dialog.request.cancelLabel || "取消选择"; visible: dialog.request.cancelable || false; onClicked: dialog.session.cancelRequest(dialog.requestSerial) }
             Item { Layout.fillWidth: true }
         }
     }

@@ -1,4 +1,5 @@
 import QtQuick
+import "Theme.js" as Theme
 import QtQuick.Controls
 import "CardGeometry.js" as Geometry
 
@@ -143,7 +144,7 @@ Item {
             y: point ? Geometry.normalized(point).center.y-height/2-overlap*18 : 0
             width: 34; height: 34; visible: !!point && !modelData.solved
             Rectangle {
-                anchors.fill: parent; color: "#603b5966"; radius: 8; border.width: 3; border.color: "#9be4f1"
+                anchors.fill: parent; color: "#603b5966"; radius: 8; border.width: 3; border.color: Theme.active
                 NumberAnimation on rotation {from: 0;to: 360;duration: 2200;loops: Animation.Infinite;running: chain.visible}
             }
             Text {anchors.centerIn: parent;text: chain.modelData.number;color: "white";font.pixelSize: 22;style: Text.Outline;styleColor: "#142738"}
@@ -193,12 +194,12 @@ Item {
             property real progress: 0
             readonly property string outcome: own===opponent ? "平局 · 再来一次" : (own-opponent+3)%3===1 ? "猜拳胜利" : "对方猜拳胜利"
             Rectangle {
-                width: 380;height: 252;radius: 12;color: "#f0182735";border.color: "#4f7184"
+                width: 380;height: 252;radius: 12;color: Theme.panelRaised;border.color: Theme.border
                 x: animationSurface.presentationCenter.x-width/2
                 y: animationSurface.presentationCenter.y-height/2
                 opacity: Math.min(1,result.progress*10)
                 scale: 0.96+0.04*Math.min(1,result.progress*10)
-                Text {anchors.horizontalCenter: parent.horizontalCenter;y: 18;text: result.outcome;color: "#ebf4fa";font.pixelSize: 24;font.bold: true}
+                Text {anchors.horizontalCenter: parent.horizontalCenter;y: 18;text: result.outcome;color: Theme.text;font.pixelSize: 24;font.bold: true}
                 Repeater {
                     model: [result.own,result.opponent]
                     delegate: Item {
@@ -206,11 +207,11 @@ Item {
                         required property int index
                         width: 110;height: 140;x: index===0 ? 40 : 230;y: 58
                         HandGesture {id: hand;anchors.fill: parent;gesture: parent.modelData}
-                        Text {visible: hand.status!==Image.Ready;anchors.centerIn: parent;text: ["?","剪刀","石头","布"][parent.modelData] || "?";color: "#e7eff6";font.pixelSize: 30}
-                        Text {anchors.horizontalCenter: parent.horizontalCenter;y: 150;text: index===0 ? "我方" : "对方";color: "#a7bdce";font.pixelSize: 15}
+                        Text {visible: hand.status!==Image.Ready;anchors.centerIn: parent;text: ["?","剪刀","石头","布"][parent.modelData] || "?";color: Theme.text;font.pixelSize: 30}
+                        Text {anchors.horizontalCenter: parent.horizontalCenter;y: 150;text: index===0 ? "我方" : "对方";color: Theme.muted;font.pixelSize: 15}
                     }
                 }
-                Text {anchors.centerIn: parent;text: "VS";color: "#7291a4";font.pixelSize: 20}
+                Text {anchors.centerIn: parent;text: "VS";color: Theme.gold;font.pixelSize: 20}
             }
             NumberAnimation on progress {from: 0;to: 1;duration: result.duration;onFinished: animationSurface.finish(result)}
         }
@@ -244,12 +245,12 @@ Item {
             width: Math.hypot(to.center.x - x, to.center.y - y); height: 6
             rotation: Math.atan2(to.center.y - y, to.center.x - x) * 180 / Math.PI
             transformOrigin: Item.Left
-            Rectangle { anchors.fill: parent; color: "#ffb85b"; radius: 3 }
-            Text { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: "▶"; font.pixelSize: 24; color: "#ffe0a0" }
+            Rectangle { anchors.fill: parent; color: Theme.gold; radius: 3 }
+            Text { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: "▶"; font.pixelSize: 24; color: Theme.available }
             NumberAnimation on flow {from: 0;to: 1;duration: 300;loops: Animation.Infinite}
             Repeater {
                 model: 3
-                Text {required property int index;x: ((arrow.flow+index/3)%1)*Math.max(0,arrow.width-18);anchors.verticalCenter: parent.verticalCenter;text: "›";font.pixelSize: 22;color: "#fff1c9"}
+                Text {required property int index;x: ((arrow.flow+index/3)%1)*Math.max(0,arrow.width-18);anchors.verticalCenter: parent.verticalCenter;text: "›";font.pixelSize: 22;color: Theme.number}
             }
             SequentialAnimation on opacity {
                 NumberAnimation { from: 0; to: 1; duration: 90 }
@@ -267,8 +268,8 @@ Item {
         anchors.horizontalCenterOffset: slide
         y: parent.height * 0.36
         opacity: 0; padding: 12
-        font.pixelSize: 26; color: "#edf5fc"
-        background: Rectangle { color: "#d0192b3b"; radius: 6; border.color: "#7bbbaa" }
+        font.pixelSize: 26; color: Theme.text
+        background: Rectangle { color: Theme.badge; radius: 6; border.color: Theme.own }
     }
     SequentialAnimation {
         id: bannerAnimation

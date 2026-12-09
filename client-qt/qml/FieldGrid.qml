@@ -1,9 +1,11 @@
+import "Theme.js" as Theme
 import QtQuick
 
-// 共用边合并后一次描边，避免各格子分别绘制边框造成接缝、双线和粗细变化。
+// 保留原格子坐标，绘制带间隔的面板与阵营角标；共边数据供几何校验使用。
 Canvas {
     id: grid
     objectName: "fieldGrid"
+    property real cellOpacity: 1
     antialiasing: true
     smooth: true
     readonly property var geometry: buildGeometry()
@@ -36,21 +38,19 @@ Canvas {
         }
         return {cells:cells,segments:segments}
     }
+    onCellOpacityChanged: requestPaint()
     onPaint: {
         const ctx=getContext("2d")
         ctx.clearRect(0,0,width,height)
         for(const cell of geometry.cells) {
-            ctx.fillStyle=cell.side ? Qt.rgba(20/255,34/255,48/255,101/255) : Qt.rgba(26/255,43/255,58/255,50/255)
-            ctx.fillRect(cell.x,cell.y,128,128)
+            const x=cell.x+3,y=cell.y+3,w=122,h=122;
+            ctx.globalAlpha=grid.cellOpacity
+            ctx.fillStyle=cell.side?Theme.fieldSide:Theme.fieldCell;ctx.fillRect(x,y,w,h);
+            ctx.globalAlpha=1
+            ctx.strokeStyle=Theme.fieldLine;ctx.lineWidth=1;ctx.strokeRect(x,y,w,h);
+            ctx.strokeStyle=cell.y<296?Theme.fieldOpponentCorner:Theme.fieldOwnCorner;ctx.lineWidth=2;
+            ctx.beginPath();ctx.moveTo(x,y+12);ctx.lineTo(x,y);ctx.lineTo(x+12,y);
+            ctx.moveTo(x+w-12,y+h);ctx.lineTo(x+w,y+h);ctx.lineTo(x+w,y+h-12);ctx.stroke();
         }
-        ctx.beginPath()
-        for(const line of geometry.segments) {
-            ctx.moveTo(line[0],line[1]);ctx.lineTo(line[2],line[3])
-        }
-        ctx.strokeStyle="#677f92"
-        ctx.lineWidth=1.5
-        ctx.lineCap="butt"
-        ctx.lineJoin="miter"
-        ctx.stroke()
     }
 }

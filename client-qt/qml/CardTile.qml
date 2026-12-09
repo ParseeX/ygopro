@@ -1,3 +1,4 @@
+import "Theme.js" as Theme
 import QtQuick
 import QtQuick.Controls
 
@@ -22,7 +23,7 @@ AbstractButton {
     property bool effectActive: cardData.effectActive === true && client.session.active
     property color edgeColor: "#354254"
     readonly property real markerScale: Math.min(width/80, height/(80*254/177))
-    readonly property color operableColor: "#e6ffed80"
+    readonly property color operableColor: Theme.operable
     readonly property bool artworkReady: artwork.status === Image.Ready
     readonly property bool emptySlot: cardData.empty === true
     readonly property bool concealed: cardData.kind === "hidden"
@@ -64,8 +65,8 @@ AbstractButton {
         delay: 450
         text: tile.ToolTip.text
         width: Math.min(320,implicitWidth,parent ? parent.width-16 : 320)
-        contentItem: Text {text: cardTip.text;wrapMode: Text.Wrap;color: "#e5edf5";font.pixelSize: 13}
-        background: Rectangle {color: "#182836";border.color: "#536c80";radius: 4}
+        contentItem: Text {text: cardTip.text;wrapMode: Text.Wrap;color: Theme.text;font.pixelSize: 13}
+        background: Rectangle {color: Theme.panelRaised;border.color: Theme.borderSoft;radius: 4}
         onAboutToShow: {
             if(!parent)return
             // 在弹层坐标中取四角包围盒，避开 180° 旋转和场地矩阵对默认提示定位的影响。
@@ -78,8 +79,8 @@ AbstractButton {
     background: Rectangle {
         radius: 2
         color: tile.emptySlot ? "#151e29" : (tile.concealed ? "#202c3a" : "#283240")
-        border.width: tile.chosen ? 4 : 1
-        border.color: tile.chosen ? "#a0ffe7"
+        border.width: tile.chosen ? 3.2*tile.markerScale : 1
+        border.color: tile.chosen ? Theme.selected
                     : tile.selectable && !tile.activatable ? tile.operableColor : tile.hovered ? "#8b9db1" : tile.edgeColor
     }
     contentItem: Item {
@@ -120,7 +121,7 @@ AbstractButton {
                 visible: !tile.concealed && tile.showName
                 width: parent.width
                 text: tile.cardData.name || ""
-                color: "#edf2f7"
+                color: Theme.text
                 font.pixelSize: tile.compact ? 11 : 12
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
@@ -140,15 +141,15 @@ AbstractButton {
         objectName: "cardSelectionOutline"
         anchors.fill: parent; color: "transparent"; radius: 2
         visible: tile.chosen || (tile.selectable && !tile.activatable && !tile.selectingCandidate)
-        border.width: tile.chosen ? 4 : 1.8*tile.markerScale
-        border.color: tile.chosen ? "#a0ffe7" : tile.operableColor
+        border.width: tile.chosen ? 3.2*tile.markerScale : 1.6*tile.markerScale
+        border.color: tile.chosen ? Theme.selected : tile.operableColor
     }
-    SelectionOutline { anchors.fill: parent; visible: tile.selectingCandidate; accent: "#ffed80"; lineWidth: 2.8*tile.markerScale }
+    SelectionOutline { anchors.fill: parent; visible: tile.selectingCandidate; accent: Theme.available; lineWidth: 2.8*tile.markerScale }
     Rectangle {
         objectName: "cardRelationOutline"
         anchors.fill: parent; color: "transparent"; radius: 2
         visible: tile.related || tile.effectQuestion
-        border.color: "#77edfa"; border.width: 3.5*tile.markerScale
+        border.color: Theme.active; border.width: 3.5*tile.markerScale
     }
     Loader {
         objectName: "cardActivityLoader"

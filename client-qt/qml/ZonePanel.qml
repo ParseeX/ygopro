@@ -1,9 +1,11 @@
+import "Theme.js" as Theme
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
 Rectangle {
     id: panel
+    FontLoader {id:zoneDigits;source:"art/Oxanium.ttf"}
     property string title: ""
     property var cards: []
     property real cardHeight: 100
@@ -13,14 +15,17 @@ Rectangle {
     readonly property real cardGap: columns > 0 ? 3 : 8
     readonly property real horizontalPadding: columns > 0 ? 7 : 12
     readonly property real verticalPadding: columns > 0 ? 5 : 12
-    implicitHeight: visibleRows > 0 ? 32 + visibleRows * (cardHeight + cardGap) : 200
+    implicitHeight: visibleRows > 0 ? 46 + visibleRows * (cardHeight + cardGap) : 200
     property var interaction: null
     property var movingInstances: []
     readonly property bool locked: cards.some(c=>c.viewLocked)
     signal cardActivated(int instance, var anchor)
-    color: "#121c29"
-    radius: 8
-    border.color: "#263747"
+    color: Theme.panel
+    radius: 10
+    border.color: Theme.border; border.width: 1
+    readonly property color zoneAccent: title.indexOf("对方")===0 ? Theme.opponent : title.indexOf("额外")>=0 ? Theme.gold : Theme.own
+    Rectangle { x: 1; y: 1; width: parent.width-2; height: 40; radius: 9; color: Theme.header }
+    Rectangle { x: 1; y: 31; width: parent.width-2; height: 10; color: Theme.header }
     ColumnLayout {
         anchors.fill: parent
         anchors.leftMargin: panel.horizontalPadding; anchors.rightMargin: panel.horizontalPadding
@@ -28,10 +33,15 @@ Rectangle {
         spacing: panel.columns > 0 ? 4 : 10
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 18
-            Label { text: panel.title; font.pixelSize: 13; font.weight: Font.DemiBold; color: "#e5ecf4" }
+            Layout.preferredHeight: 32
+            Rectangle { Layout.preferredWidth: 25; Layout.preferredHeight: 25; radius: 6; color: Theme.button
+                Text { anchors.centerIn: parent; text: panel.title.indexOf("额外")>=0?"◇":panel.title.indexOf("除外")>=0?"↗":"≋"; color: panel.zoneAccent; font.pixelSize: 20 }
+            }
+            Label { Layout.fillWidth: true; text: panel.title; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.text; elide: Text.ElideRight }
             Item { Layout.fillWidth: true }
-            Label { text: panel.cards.length; font.pixelSize: 13; color: "#93a8bf" }
+            Rectangle { Layout.preferredWidth: 34; Layout.preferredHeight: 23; radius: 5; color: Theme.panel
+                Text { anchors.centerIn: parent; text: panel.cards.length; color: panel.zoneAccent; font.pixelSize: 14; font.family: zoneDigits.name; font.weight: Font.Medium }
+            }
         }
         GridView {
             id: cardsView
@@ -57,6 +67,6 @@ Rectangle {
                 onClicked: panel.cardActivated(modelData.instance, this)
             }
         }
-        Label {visible: panel.locked;text: "当前不能查看墓地";color: "#a9b7c8";Layout.alignment: Qt.AlignHCenter}
+        Label {visible: panel.locked;text: "当前不能查看墓地";color: Theme.muted;Layout.alignment: Qt.AlignHCenter}
     }
 }

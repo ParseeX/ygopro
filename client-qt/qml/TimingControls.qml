@@ -8,7 +8,7 @@ Row {
     spacing: 5
     Repeater {
         model: [{mode: 1, label: "忽略时点"}, {mode: 2, label: "显示时点"}, {mode: 3, label: "可用时点"}]
-        delegate: Button {
+        delegate: UiButton {
             required property var modelData
             objectName: "timingMode-" + modelData.mode
             text: modelData.label

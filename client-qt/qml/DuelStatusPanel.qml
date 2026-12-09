@@ -1,3 +1,4 @@
+import "Theme.js" as Theme
 import QtQuick
 import QtQuick.Controls
 
@@ -18,7 +19,7 @@ Item {
         id: metric
         property bool timer: false
         property string value: ""
-        property color ink: "#dbe7f2"
+        property color ink: Theme.secondary
         implicitWidth: (timer ? 71 : 43) * status.hudScale
         implicitHeight: 22 * status.hudScale
         Canvas {
@@ -55,9 +56,9 @@ Item {
         readonly property real life: Number((opponent ? status.info.opponentLP : status.info.ownLP) || 0)
         readonly property int handCount: opponent ? status.opponentHandCount : status.ownHandCount
         readonly property int timeLeft: Math.max(0, (opponent ? status.info.opponentTime : status.info.ownTime) || 0)
-        readonly property bool current: status.live && status.info.started && status.info.turn > 0 && status.info.turnPlayer === relativePlayer
-        readonly property bool first: status.live && (status.info.started || status.info.finished) && status.info.firstPlayer === relativePlayer
-        readonly property color accent: opponent ? "#f1798c" : "#58bdff"
+        readonly property bool current: status.live && status.info.started === true && status.info.turn > 0 && status.info.turnPlayer === relativePlayer
+        readonly property bool first: status.live && (status.info.started === true || status.info.finished === true) && status.info.firstPlayer === relativePlayer
+        readonly property color accent: opponent ? Theme.opponent : Theme.own
         readonly property real unit: status.hudScale
         readonly property string accountName: (opponent ? status.info.opponentName : status.info.ownName) || ""
         readonly property bool avatarLookup: status.live && status.avatarLookupEnabled
@@ -85,12 +86,12 @@ Item {
             }
             Rectangle {
                 anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-                height: 26 * player.unit; color: "#172735"
+                height: 26 * player.unit; color: player.accent
                 Text {
                     objectName: "firstBadge-" + player.relativePlayer
                     anchors.centerIn: parent
-                    visible: status.live && (status.info.started || status.info.finished)
-                    text: player.first ? "先攻" : "后攻"; color: player.accent
+                    visible: status.live && (status.info.started === true || status.info.finished === true)
+                    text: player.first ? "先攻" : "后攻"; color: Theme.primaryInk
                     font.pixelSize: 12 * player.unit; font.letterSpacing: 3 * player.unit
                 }
             }
@@ -99,13 +100,13 @@ Item {
             id: score
             objectName: "playerScore-" + player.relativePlayer
             x: player.opponent ? 0 : 66 * player.unit
-            width: player.width - 66 * player.unit; height: parent.height; color: "#101720"
+            width: player.width - 66 * player.unit; height: parent.height; color: Theme.hud; radius: 6; border.color: Theme.hudBorder
             Rectangle { width: parent.width; height: 3 * player.unit; color: player.accent }
             Rectangle {
-                y: 3 * player.unit; width: parent.width; height: 22 * player.unit; color: "#070c13"
+                y: 3 * player.unit; width: parent.width; height: 22 * player.unit; color: Theme.buttonDown
                 Text {
                     anchors.fill: parent; anchors.leftMargin: 9 * player.unit; anchors.rightMargin: 19 * player.unit
-                    text: player.playerName; color: "#f2f6fb"; elide: Text.ElideRight
+                    text: player.playerName; color: Theme.number; elide: Text.ElideRight
                     font.pixelSize: 15 * player.unit; font.weight: Font.Bold
                     horizontalAlignment: player.opponent ? Text.AlignRight : Text.AlignLeft; verticalAlignment: Text.AlignVCenter
                 }
@@ -121,7 +122,7 @@ Item {
                 width: parent.width - 18 * player.unit; height: 40 * player.unit
                 Text {
                     id: lifeLabel
-                    text: "LP"; color: "#dbe7f2"; font.family: numberFont.name
+                    text: "LP"; color: Theme.secondary; font.family: numberFont.name
                     font.pixelSize: 14 * player.unit; font.weight: Font.Medium
                     anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
                 }
@@ -130,7 +131,7 @@ Item {
                     anchors.left: lifeLabel.right; anchors.leftMargin: 8 * player.unit
                     anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                     text: status.live ? String(Math.round(player.displayedLife)) : "—"
-                    color: "#f2f6fb"; font.family: numberFont.name; font.weight: Font.DemiBold
+                    color: Theme.number; font.family: numberFont.name; font.weight: Font.DemiBold
                     font.pixelSize: (text.length >= 6 ? 30 : 34) * player.unit
                     // 高 LP 仍完整显示；极长数值缩字号，不截断或简写。
                     fontSizeMode: Text.Fit; minimumPixelSize: 10
@@ -138,7 +139,7 @@ Item {
                 }
             }
             Rectangle {
-                y: 65 * player.unit; width: parent.width; height: 22 * player.unit; color: "#0c121a"
+                y: 65 * player.unit; width: parent.width; height: 22 * player.unit; color: Theme.hud
                 Row {
                     anchors.verticalCenter: parent.verticalCenter
                     x: player.opponent ? parent.width - width - 9 * player.unit : 9 * player.unit; spacing: 9 * player.unit
@@ -147,7 +148,7 @@ Item {
                         objectName: "playerTime-" + player.relativePlayer
                         timer: true; value: status.live && status.info.timeLimit > 0 ? player.timeLeft + "s" : "—"
                         ink: status.live && status.info.timeLimit > 0 && player.timeLeft <= 30 ? "#ffb67c"
-                            : status.info.timePlayer === player.relativePlayer ? player.accent : "#dbe7f2"
+                            : status.info.timePlayer === player.relativePlayer ? player.accent : Theme.secondary
                     }
                 }
             }
