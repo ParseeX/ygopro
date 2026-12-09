@@ -6,6 +6,10 @@ Item {
     id: status
     property var info: ({})
     property bool live: false
+    property bool homeProfile: false
+    property bool accountLoggedIn: false
+    property string accountUsername: ""
+    signal accountClicked()
     property int ownHandCount: 0
     property int opponentHandCount: 0
     property bool avatarLookupEnabled: true
@@ -56,16 +60,17 @@ Item {
         id: player
         property int relativePlayer: 0
         readonly property bool opponent: relativePlayer === 1
-        readonly property string playerName: (opponent ? status.info.opponentName : status.info.ownName) || (opponent ? "对方" : "我方")
-        readonly property real life: Number((opponent ? status.info.opponentLP : status.info.ownLP) || 0)
+        readonly property string playerName: status.homeProfile ? (status.accountLoggedIn ? status.accountUsername : "点击登录 MyCard")
+            : (opponent ? status.info.opponentName : status.info.ownName) || (opponent ? "对方" : "我方")
+        readonly property real life: status.homeProfile ? 8000 : Number((opponent ? status.info.opponentLP : status.info.ownLP) || 0)
         readonly property int handCount: opponent ? status.opponentHandCount : status.ownHandCount
         readonly property int timeLeft: Math.max(0, (opponent ? status.info.opponentTime : status.info.ownTime) || 0)
         readonly property bool current: status.live && status.info.started === true && status.info.turn > 0 && status.info.turnPlayer === relativePlayer
         readonly property bool first: status.live && (status.info.started === true || status.info.finished === true) && status.info.firstPlayer === relativePlayer
         readonly property color accent: opponent ? Theme.opponent : Theme.own
         readonly property real unit: status.hudScale
-        readonly property string accountName: (opponent ? status.info.opponentName : status.info.ownName) || ""
-        readonly property bool avatarLookup: status.live && status.avatarLookupEnabled
+        readonly property string accountName: status.homeProfile ? (status.accountLoggedIn ? status.accountUsername : "") : (opponent ? status.info.opponentName : status.info.ownName) || ""
+        readonly property bool avatarLookup: (status.homeProfile ? status.accountLoggedIn : status.live) && status.avatarLookupEnabled
         property real displayedLife: life
         Behavior on displayedLife {
             enabled: status.info.lifeChangeMessage > 0 && status.info.lifeChangePlayer === player.relativePlayer
@@ -100,8 +105,8 @@ Item {
                 Text {
                     objectName: "firstBadge-" + player.relativePlayer
                     anchors.centerIn: parent
-                    visible: status.live && (status.info.started === true || status.info.finished === true)
-                    text: player.first ? "先攻" : "后攻"; color: Theme.primaryInk
+                    visible: status.homeProfile || status.live && (status.info.started === true || status.info.finished === true)
+                    text: status.homeProfile ? (status.accountLoggedIn ? "MyCard" : "未登录") : player.first ? "先攻" : "后攻"; color: Theme.primaryInk
                     font.pixelSize: 12 * player.unit; font.letterSpacing: 3 * player.unit
                 }
             }
@@ -140,7 +145,7 @@ Item {
                     objectName: "playerLife-" + player.relativePlayer
                     anchors.left: lifeLabel.right; anchors.leftMargin: 8 * player.unit
                     anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    text: status.live ? String(Math.round(player.displayedLife)) : "—"
+                    text: status.homeProfile ? "8000" : status.live ? String(Math.round(player.displayedLife)) : "—"
                     color: Theme.number; font.family: numberFont.name; font.weight: Font.DemiBold
                     font.pixelSize: (text.length >= 6 ? 30 : 34) * player.unit
                     // 高 LP 仍完整显示；极长数值缩字号，不截断或简写。
@@ -151,6 +156,7 @@ Item {
             Rectangle {
                 y: 65 * player.unit; width: parent.width; height: 22 * player.unit; color: Theme.hud
                 Row {
+                    visible: !status.homeProfile
                     anchors.verticalCenter: parent.verticalCenter
                     width: rating.available ? parent.width - 18 * player.unit : implicitWidth
                     x: player.opponent ? parent.width - width - 9 * player.unit : 9 * player.unit
@@ -179,16 +185,39 @@ Item {
                         verticalAlignment: Text.AlignVCenter
                     }
                 }
+                Row {
+                    visible:status.homeProfile
+                    x:9*player.unit;width:parent.width-18*player.unit;height:parent.height
+                    Repeater {
+                        model:["排名 "+(rating.rank>0?rating.rank:"—"),"胜率 "+(rating.winRate>=0?rating.winRate.toFixed(1)+"%":"—"),rating.available?Math.round(rating.points)+" PT":"分数 —"]
+                        delegate:Text {
+                            required property string modelData
+                            required property int index
+                            objectName:"homeAccountMetric-"+index
+                            width:parent.width/3;height:parent.height
+                            text:modelData;color:index===2?player.accent:Theme.secondary
+                            font.family:numberFont.name;font.pixelSize:11*player.unit
+                            fontSizeMode:Text.HorizontalFit;minimumPixelSize:6
+                            verticalAlignment:Text.AlignVCenter
+                        }
+                    }
+                }
             }
         }
         HoverHandler { id: playerHover }
+        MouseArea {
+            objectName:"homeAccountLogin"
+            anchors.fill:parent;enabled:status.homeProfile && !player.opponent
+            cursorShape:enabled?Qt.PointingHandCursor:Qt.ArrowCursor
+            onClicked:status.accountClicked()
+        }
         ToolTip.visible: playerHover.hovered
-        ToolTip.text: (opponent ? "对方 · " : "我方 · ") + playerName
+        ToolTip.text: status.homeProfile ? (status.accountLoggedIn ? "MyCard 账号 · "+playerName : "登录 MyCard") : (opponent ? "对方 · " : "我方 · ") + playerName
             + (status.info.started || status.info.finished ? (first ? " · 先攻" : " · 后攻") : "")
             + (current ? " · 当前回合" : "") + " · 手牌 " + handCount + " 张"
-        Accessible.name: playerName + (first ? "，先攻" : "，后攻") + "，LP " + Math.round(displayedLife)
+        Accessible.name: status.homeProfile ? playerName+"，LP 8000" : playerName + (first ? "，先攻" : "，后攻") + "，LP " + Math.round(displayedLife)
             + "，手牌 " + handCount + " 张" + (status.info.timeLimit > 0 ? "，剩余 " + timeLeft + " 秒" : "")
     }
     PlayerPanel { relativePlayer: 0; anchors.left: parent.left }
-    PlayerPanel { relativePlayer: 1; anchors.right: parent.right }
+    PlayerPanel { relativePlayer: 1; anchors.right: parent.right; visible:!status.homeProfile }
 }

@@ -18,11 +18,21 @@ Item {
             const prep=item("practicePreparation"),random=item("practiceRandomStart"),custom=item("practiceCustomStart")
             verify(prep.visible);compare(random.text,"随机起手练习");compare(custom.text,"自定义起手练习")
             verify(random.mapToItem(prep,0,0).x<custom.mapToItem(prep,0,0).x)
+            const connect=item("homeConnect"),match=item("homeMatch"),box=item("practiceChangeDeck")
+            compare(connect.text,"自定义联机");compare(match.text,"MyCard竞技匹配")
+            compare(box.deckName,client.deckEditor.title)
             for(const size of [[1100,760],[1920,1080]]) {
                 ui.width=size[0];ui.height=size[1];wait(100)
                 const stage=item("duelStage"),point=prep.mapToItem(stage,0,0)
                 verify(point.x>=0 && point.x+prep.width<=stage.width)
                 verify(point.y+prep.height<=stage.height && point.y>stage.height*0.65)
+                const buttons=[random,custom,connect,match]
+                for(let i=0;i<buttons.length;++i) {
+                    const p=buttons[i].mapToItem(prep,0,0)
+                    verify(buttons[i].mapToItem(stage,0,0).y>=box.mapToItem(stage,0,box.height).y)
+                    verify(p.x>=0 && p.x+buttons[i].width<=prep.width+1)
+                    if(i)verify(p.x>buttons[i-1].mapToItem(prep,0,0).x)
+                }
             }
             mouseClick(custom);const dialog=item("practiceOpeningDialog");tryCompare(dialog,"opened",true)
             const confirm=findChild(dialog.contentItem,"practiceOpeningConfirm");verify(!confirm.enabled)
@@ -40,6 +50,9 @@ Item {
             const up=undo.mapToItem(stage,0,0),tp=timing.mapToItem(stage,0,0)
             verify(up.y+undo.height<tp.y,JSON.stringify({up:up,undoH:undo.height,tp:tp}))
             verify(Math.abs(up.x+undo.width-tp.x-timing.width)<1,JSON.stringify({up:up,undoW:undo.width,tp:tp,timingW:timing.width}))
+            const save=item("practiceSaveReplay"),sp=save.mapToItem(stage,0,0)
+            verify(save.visible);tryCompare(save,"enabled",true);compare(save.text,"保存录像")
+            verify(sp.x+save.width<up.x);verify(Math.abs(sp.y-up.y)<1)
             mouseClick(item("homeRestart"));tryVerify(()=>!client.session.active && prep.visible)
             compare((client.scene.ownHand || []).length,0)
             mouseClick(random);tryVerify(()=>client.session.practiceMode && !client.engine.busy && client.session.info.phase===4,15000)
@@ -48,7 +61,11 @@ Item {
             ui.editHomeDeck();const editor=item("deckEditorDialog");editor.close();wait(100)
             verify(!client.session.active);verify(prep.visible)
             mouseClick(item("practiceChangeDeck"));const picker=item("practiceDeckPicker");tryCompare(picker,"opened",true)
-            verify(picker.files.length>0);picker.close()
+            verify(picker.files.length>0);picker.close();tryCompare(picker,"visible",false)
+            mouseClick(item("homeAccountLogin"));tryCompare(item("mycardDialog"),"opened",true)
+            item("mycardDialog").close();tryCompare(item("mycardDialog"),"visible",false)
+            mouseClick(match);tryCompare(item("mycardDialog"),"opened",true)
+            item("mycardDialog").close()
             client.engine.stopPractice()
         }
     }

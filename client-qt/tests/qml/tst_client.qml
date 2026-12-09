@@ -194,10 +194,12 @@ Item {
             const rating=createTemporaryObject(ratingComponent,ui.contentItem,{endpoint:testDriver.ratingFixtureEndpoint(),accountName:"known"})
             tryCompare(rating,"points",1186)
             verify(rating.available)
+            compare(rating.rank,552);compare(rating.winRate,60)
             for(const name of ["missing","invalid","broken","offline"]) {
                 rating.accountName=name
                 tryCompare(rating,"points",-1)
                 wait(100);verify(!rating.available)
+                compare(rating.rank,-1);compare(rating.winRate,-1)
             }
             rating.accountName="slow";wait(25)
             rating.accountName="zero";tryCompare(rating,"points",0)
@@ -352,6 +354,22 @@ Item {
                     rating.points=-1;verify(!label.visible);compare(label.text,"")
                 }
             }
+        }
+        function test_homeAccountUsesProfileMetrics() {
+            const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{width:1000,homeProfile:true})
+            compare(findChild(hud,"playerLife-0").text,"8000")
+            compare(findChild(hud,"playerFrame-0").playerName,"点击登录 MyCard")
+            verify(!findChild(hud,"playerFrame-1").visible)
+            verify(!findChild(hud,"playerHandCount-0").visible)
+            verify(!findChild(hud,"playerTime-0").visible)
+            hud.accountLoggedIn=true;hud.accountUsername="测试玩家"
+            compare(findChild(hud,"playerFrame-0").playerName,"测试玩家")
+            const rating=findChild(hud,"playerRating-0")
+            wait(10)
+            rating.points=1186;rating.rank=552;rating.winRate=68.5
+            compare(findChild(hud,"homeAccountMetric-0").text,"排名 552")
+            compare(findChild(hud,"homeAccountMetric-1").text,"胜率 68.5%")
+            compare(findChild(hud,"homeAccountMetric-2").text,"1186 PT")
         }
         function test_playerHudKeepsProportionAcrossWindowSizes() {
             const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true,info:{ownLP:8000,opponentLP:8000}})

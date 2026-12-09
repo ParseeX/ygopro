@@ -58,7 +58,7 @@ public slots:
                             :user=="invalid"?R"({"pt":null,"arena_rank":5})"
                             :user=="broken"?"bad json"
                             :user=="zero"?R"({"pt":0,"arena_rank":999})"
-                            :user=="slow"?R"({"pt":1500,"arena_rank":100})":R"({"pt":1186,"arena_rank":552})";
+                            :user=="slow"?R"({"pt":1500,"arena_rank":100})":R"({"pt":1186,"arena_rank":552,"athletic_win":6,"athletic_lose":3,"athletic_draw":1})";
                         QTimer::singleShot(user=="slow"?150:0,peer,[peer,body,user]{
                             peer->write(QByteArray("HTTP/1.1 ")+(user=="offline"?"503 Service Unavailable":"200 OK")
                                 +"\r\nContent-Length: "+QByteArray::number(body.size())+"\r\nConnection: close\r\n\r\n"+body);

@@ -10,6 +10,48 @@ using namespace ygo::quick;
 class EngineTest:public QObject {
     Q_OBJECT
 private slots:
+    void practiceReplayKeepsOnlyCurrentBranch() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));auto* service=qobject_cast<EngineService*>(client.engine());auto& session=client.duelSession();
+        DeckList deck;for(int i=0;i<40;++i)deck.zones[0].append(55144522);
+        QVERIFY(service->startCustomPractice(deck.data(),{55144522,55144522,55144522}));
+        QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty(),15000);
+        QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));const auto initial=session.state().scene();
+        QTemporaryDir temp;const auto start=QUrl::fromLocalFile(temp.filePath("start.yqr")),resolved=QUrl::fromLocalFile(temp.filePath("resolved.yqr")),undone=QUrl::fromLocalFile(temp.filePath("undone.yqr")),branch=QUrl::fromLocalFile(temp.filePath("branch.yqr"));
+        QVERIFY(service->savePracticeReplay(start));
+        auto activate=[&] {
+            const auto request=session.request();const auto options=request["options"].toList();
+            for(int i=0;i<options.size();++i)if(options[i].toMap()["action"]==QStringLiteral("发动效果"))return session.answer(request["serial"].toInt(),{i});
+            return false;
+        };
+        for(int step=0;step<12 && session.state().scene()["ownGrave"].toList().isEmpty();++step) {
+            QTRY_VERIFY(!service->busy() && !session.request().isEmpty());
+            if(!activate()){const auto r=session.request();QVERIFY(session.answer(r["serial"].toInt(),{0}));}
+            QTest::qWait(20);QTRY_VERIFY(!service->busy() && !session.request().isEmpty());
+        }
+        const auto final=session.state().scene();QCOMPARE(final["ownGrave"].toList().size(),1);QVERIFY(service->savePracticeReplay(resolved));
+        int count=0;while(service->canUndo() && count++<15){QVERIFY(service->undoPractice());QTest::qWait(20);QTRY_VERIFY(!service->busy() && !session.request().isEmpty());}
+        QVERIFY(count<15);QCOMPARE(session.state().scene(),initial);QVERIFY(service->savePracticeReplay(undone));
+        QFile startFile(start.toLocalFile()),undoneFile(undone.toLocalFile());QVERIFY(startFile.open(QIODevice::ReadOnly));QVERIFY(undoneFile.open(QIODevice::ReadOnly));
+        QCOMPARE(startFile.readAll(),undoneFile.readAll());
+        // 撤销后选择另一条分支：盖放一张卡，录像不能混入此前发动并送墓的路径。
+        const auto request=session.request();const auto options=request["options"].toList();int set=-1;
+        for(int i=0;i<options.size();++i)if(options[i].toMap()["label"].toString().contains(QStringLiteral("盖放"))){set=i;break;}
+        QVERIFY(set>=0);QVERIFY(session.answer(request["serial"].toInt(),{set}));QTest::qWait(20);QTRY_VERIFY(!service->busy() && !session.request().isEmpty());
+        auto hasSet=[&]{for(const auto& card:session.state().scene()["ownSpells"].toList())if(card.toMap()["code"].toUInt()==55144522)return true;return false;};
+        for(int step=0;step<4 && !hasSet();++step) {
+            const auto request=session.request();QVERIFY(session.answer(request["serial"].toInt(),{0}));
+            QTest::qWait(20);QTRY_VERIFY(!service->busy() && !session.request().isEmpty());
+        }
+        QVERIFY(hasSet());QVERIFY(session.state().scene()["ownGrave"].toList().isEmpty());
+        QVERIFY(!service->savePracticeReplay(QUrl::fromLocalFile(temp.filePath("missing/fail.yqr"))));
+        const auto branched=session.state().scene();QVERIFY(service->savePracticeReplay(branch));
+        service->stopPractice();QVERIFY(!service->canSavePractice());
+        for(const auto& pair:QList<QPair<QUrl,QVariantMap>>{{start,initial},{resolved,final},{undone,initial},{branch,branched}}) {
+            QVERIFY2(service->openReplay(pair.first),qPrintable(service->error()));QVERIFY(session.replayMode());session.seekReplay(session.replayLength());
+            QCOMPARE(session.state().scene(),pair.second);session.leave();
+        }
+    }
     void homePreparesDeckWithoutDealing() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
         ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));client.enableHome();

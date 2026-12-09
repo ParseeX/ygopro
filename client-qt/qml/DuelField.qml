@@ -13,6 +13,7 @@ Item {
     property int turn: 0
     property bool live: false
     property bool homeMode: false
+    property alias tableSurface: plane
     property var movingInstances: []
     property double hintedZones: 0
     function presentationCenterFor(target) {
@@ -341,7 +342,6 @@ Item {
                             accent: parent.pick>=0 ? Theme.available : "#5faaff"; lineWidth: 2.5
                         }
                         Text {anchors.centerIn: parent;visible: parent.slotCard.zoneDisabled===true;text: "╳";color: "#9ba8b2";font.pixelSize: 100}
-                        Text { anchors.centerIn: parent; text: "场地"; color: "#8b9eaf"; font.pixelSize: 14 }
                         CardTile {
                             anchors.centerIn: parent; height: 116; width: height * 177 / 254
                             cardData: modelData.cards.length ? modelData.cards[0] : ({empty: true})

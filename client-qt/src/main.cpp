@@ -43,6 +43,7 @@ int main(int argc, char* argv[]) {
                        {"protocol-version", QStringLiteral("服务器协议版本，支持 0x 前缀"), "version", "0x1362"},
                        {"connection-check", QStringLiteral("验证入房后退出，仅供测试房间使用")},
                        {"smoke-test", QStringLiteral("载入窗口并执行本地交互检查后退出")},
+                       {"home-smoke-test", QStringLiteral("验证启动首帧为空桌准备界面后退出")},
                        {"software", QStringLiteral("使用软件渲染兼容模式")},
                        {"capture", QStringLiteral("保存窗口截图，仅供本地验证"), "path"},
                        {"window-size", QStringLiteral("初始窗口大小，如 1280x800"), "size"}});
@@ -71,6 +72,8 @@ int main(int argc, char* argv[]) {
     ygo::quick::ClientController controller;
     controller.duelSession().setPresentationEnabled(true);
     controller.loadData(QUrl::fromLocalFile(root));
+    // 在 QML 窗口创建前准备首页，首帧不再短暂显示示例对局。
+    if(!parser.isSet("smoke-test"))controller.enableHome();
     std::unique_ptr<ygo::quick::DuelAudio> audio;
     // 后台自动验证不打开音频设备，也不打扰用户正在使用的电脑。
     if(QGuiApplication::platformName()!="offscreen" && !parser.isSet("smoke-test") && !parser.isSet("connection-check")) {
@@ -97,7 +100,6 @@ int main(int argc, char* argv[]) {
     if(engine.rootObjects().isEmpty()) return 1;
     auto window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
     if(!window) return 1;
-    if(!parser.isSet("join") && !parser.isSet("smoke-test"))QTimer::singleShot(0,&controller,&ygo::quick::ClientController::enableHome);
     if(parser.isSet("window-size")) {
         const auto dimensions = parser.value("window-size").split('x');
         if(dimensions.size() == 2) window->resize(dimensions[0].toInt(), dimensions[1].toInt());
@@ -164,6 +166,19 @@ int main(int argc, char* argv[]) {
                 app.exit(ok && !qmlWarning && captureOk ? 0 : 2);
             });
         });
+    }
+    if(parser.isSet("home-smoke-test")) {
+        auto checked=std::make_shared<bool>(false);
+        QObject::connect(window,&QQuickWindow::frameSwapped,&app,[&,checked]{
+            if(*checked)return;*checked=true;
+            const auto scene=controller.scene();
+            bool ok=controller.homeMode() && !controller.duelSession().active() && !qmlWarning
+                && scene.value("ownHand").toList().isEmpty() && scene.value("ownMonsters").toList().isEmpty()
+                && scene.value("opponentHand").toList().isEmpty();
+            if(parser.isSet("capture"))ok=window->grabWindow().save(parser.value("capture")) && ok;
+            qInfo("Home first frame: %s",ok?"PASS":"FAIL");app.exit(ok?0:2);
+        });
+        QTimer::singleShot(10000,&app,[&]{qWarning("Home first frame: TIMEOUT");app.exit(2);});
     }
     return app.exec();
 }
