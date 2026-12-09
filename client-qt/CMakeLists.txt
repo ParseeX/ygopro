@@ -11,6 +11,7 @@ endif()
 
 qt_add_library(quick_client_model STATIC
     src/card_catalog.cpp src/card_catalog.h
+    src/deck_document.cpp src/deck_document.h
     src/client_controller.cpp src/client_controller.h
     src/selection_session.h src/duel_protocol.h
     src/duel_session.cpp src/duel_session.h src/duel_state.cpp src/duel_state.h)
@@ -26,7 +27,7 @@ qt_add_qml_module(YGOProQuick
     VERSION 1.0
     QML_FILES qml/Main.qml qml/CardTile.qml qml/ZonePanel.qml qml/FieldRow.qml qml/DuelField.qml
     qml/ConnectionDialog.qml qml/ResponseDialog.qml qml/DuelInteraction.qml qml/CardStatus.qml qml/TimingControls.qml qml/DuelStatusPanel.qml qml/DuelAnimations.qml
-    qml/CardGeometry.js qml/CardPile.qml qml/AnimatedDialog.qml qml/FieldGrid.qml qml/CardActivity.qml qml/SelectionOutline.qml qml/HandGesture.qml qml/AccountAvatar.qml
+    qml/CardGeometry.js qml/CardPile.qml qml/AnimatedDialog.qml qml/FieldGrid.qml qml/CardActivity.qml qml/SelectionOutline.qml qml/HandGesture.qml qml/AccountAvatar.qml qml/DeckEditorDialog.qml
     RESOURCES qml/art/rps-scissors.svg qml/art/rps-rock.svg qml/art/rps-paper.svg
     qml/art/default-avatar.jpg qml/art/Oxanium.ttf qml/art/Oxanium-LICENSE.txt)
 set_target_properties(YGOProQuick PROPERTIES WIN32_EXECUTABLE TRUE)
@@ -45,5 +46,5 @@ if(BUILD_TESTING)
     target_link_libraries(quick_client_ui_tests PRIVATE quick_client_model Qt6::QuickTest Qt6::QuickControls2)
     target_compile_definitions(quick_client_ui_tests PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/qml")
     add_test(NAME quick_client_ui COMMAND quick_client_ui_tests -o -,txt -o "${CMAKE_CURRENT_BINARY_DIR}/ui-test-results.txt,txt")
-    set_tests_properties(quick_client_ui PROPERTIES TIMEOUT 45 ENVIRONMENT "QML_DISABLE_DISK_CACHE=1")
+    set_tests_properties(quick_client_ui PROPERTIES TIMEOUT 90 ENVIRONMENT "QML_DISABLE_DISK_CACHE=1")
 endif()

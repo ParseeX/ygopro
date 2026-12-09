@@ -27,6 +27,7 @@ public:
     int size() const { return cards_.size(); }
     QVariantMap card(quint32 code) const;
     QVariantList search(const QString& text, int limit = 100) const;
+    QVariantList deckSearch(const QString& text,const QVariantMap& filters) const;
     bool declarable(quint32 code, const QVariantList& opcodes) const;
     QVariantList declarationSearch(const QString& text, const QVariantList& opcodes) const;
     QString texture(const QString& name) const;

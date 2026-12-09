@@ -3,6 +3,9 @@
 #include <QFileInfo>
 #include <QFile>
 #include <QTextStream>
+#include <QDirIterator>
+#include <QRegularExpression>
+#include <algorithm>
 
 namespace ygo::quick {
 QString ClientController::fieldTexture(quint32 code) const {
@@ -15,6 +18,9 @@ QString ClientController::fieldTexture(quint32 code) const {
 }
 
 ClientController::ClientController(QObject* parent):QObject(parent),session_(this) {
+    deckEditor_.cardInfo=[this](quint32 code){return catalog_.card(code);};
+    connect(&session_,&DuelSession::sideStarted,this,[this]{deckEditor_.beginSide(session_.deck());});
+    connect(&session_,&DuelSession::changed,this,[this]{if(!session_.siding())deckEditor_.endSide();});
     session_.cardName=[this](quint32 id){return catalog_.card(id).value("name").toString();};
     session_.description=[this](quint32 id){return catalog_.description(id);};
     session_.cardType=[this](quint32 id){return catalog_.card(id).value("type").toUInt();};
@@ -40,6 +46,35 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
     });
 }
 
+QVariantList ClientController::deckFiles() const {
+    QVariantList result;const QDir folder(QDir(root_).filePath("deck"));
+    QDirIterator files(folder.path(),{"*.ydk"},QDir::Files,QDirIterator::Subdirectories);
+    while(files.hasNext() && result.size()<2000) {const auto path=files.next();result.append(QVariantMap{{"name",folder.relativeFilePath(path).chopped(4)},{"file",QUrl::fromLocalFile(path)}});}
+    std::sort(result.begin(),result.end(),[](const QVariant& a,const QVariant& b){return a.toMap()["name"].toString().localeAwareCompare(b.toMap()["name"].toString())<0;});
+    return result;
+}
+QVariantList ClientController::banlists() const {
+    QVariantList result;
+    for(const auto& path:{"expansions/lflist.conf","lflist.conf"}) {
+        QFile file(QDir(root_).filePath(path));if(!file.open(QIODevice::ReadOnly|QIODevice::Text))continue;
+        QTextStream stream(&file);QString label;quint32 hash=0;
+        const auto flush=[&]{if(!label.isEmpty())result.append(QVariantMap{{"name",label},{"hash",hash}});};
+        while(!stream.atEnd()) {
+            const auto line=stream.readLine().trimmed();
+            if(line.startsWith('!')) {flush();label=line.mid(1).trimmed();hash=0x7dfcee6a;continue;}
+            const auto parts=line.split(QRegularExpression("\\s+"),Qt::SkipEmptyParts);if(label.isEmpty() || parts.size()<2)continue;
+            bool ok=false,valid=false;const auto code=parts[0].toUInt(&ok);const int count=parts[1].toInt(&valid);
+            if(ok && valid && count>=0 && count<=2)hash^=((code<<18)|(code>>14))^((code<<(27+count))|(code>>(5-count)));
+        }
+        flush();
+    }
+    result.append(QVariantMap{{"name",QStringLiteral("无限制")},{"hash",0u}});return result;
+}
+QVariantList ClientController::declarationFlags(bool race) const {
+    QVariantList result;result.append(QVariantMap{{"name",race?QStringLiteral("所有种族"):QStringLiteral("所有属性")},{"value",0u}});
+    for(int i=0;i<(race?26:7);++i){const quint32 flag=1u<<i;const auto name=race?catalog_.raceName(flag):catalog_.attributeName(flag);if(!name.isEmpty())result.append(QVariantMap{{"name",name},{"value",flag}});}
+    return result;
+}
 QVariantMap ClientController::enrich(QVariantMap raw) const {
     const auto code=raw.value("code").toUInt();
     QVariantMap result=present({raw.value("instance").toInt(),code,raw.value("known").toBool(),raw.value("faceDown").toBool()});

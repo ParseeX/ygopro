@@ -74,6 +74,43 @@ Item {
             ui.height = 760
             waitForRendering(ui.contentItem)
         }
+        function test_deckEditorSearchAndTransfer() {
+            client.deckEditor.clear()
+            const dialog=item("deckEditorDialog")
+            dialog.open();tryCompare(dialog,"opened",true)
+            const results=findChild(dialog.contentItem,"deckSearchResults")
+            tryVerify(()=>results.count>0)
+            mouseClick(results,80,40)
+            tryCompare(client.deckEditor,"dirty",true)
+            compare(client.deckEditor.data.main.length,1)
+            mouseClick(results,80,40,Qt.RightButton)
+            compare(client.deckEditor.data.side.length,1)
+            wait(50);waitForRendering(ui.contentItem)
+            const main=findChild(dialog.contentItem,"editorZone-0")
+            const side=findChild(dialog.contentItem,"editorZone-2")
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-initial.png")
+            verify(main.width>200,"主卡组宽度 "+main.width);verify(side.height>20,"副卡组高度 "+side.height)
+            testDriver.dragCard(findChild(dialog.contentItem,"editorCardMouse-0-0"),side)
+            tryCompare(client.deckEditor,"data",{main:[],extra:[],side:[10045474,10045474]})
+            compare(client.deckEditor.data.main.length,0)
+            ui.width=1440;ui.height=940;wait(100)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-editor.png")
+            dialog.close();tryCompare(dialog,"visible",false);client.deckEditor.clear()
+        }
+        function test_roomDialogFitsBothModes() {
+            const dialog=item("connectionDialog")
+            dialog.open();tryCompare(dialog,"opened",true)
+            verify(dialog.height<=ui.height-32)
+            const button=findChild(dialog.contentItem,"joinRoomButton")
+            verify(button.enabled)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/join-room.png")
+            const tabs=findChild(dialog.contentItem,"roomTabs");tabs.currentIndex=1;waitForRendering(ui.contentItem)
+            verify(dialog.height<=ui.height-32)
+            verify(button.mapToItem(dialog.contentItem,0,0).y+button.height<=dialog.contentItem.height)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/create-room.png")
+            tabs.currentIndex=0
+            dialog.close();tryCompare(dialog,"visible",false)
+        }
         function test_activityGeometryScalesWithCard() {
             const activity=createTemporaryObject(activityComponent,ui.contentItem)
             activity.waveProgress=0.5
@@ -612,8 +649,8 @@ Item {
             const status = createTemporaryObject(statusComponent, ui.contentItem,
                 {cardData: {code: 1, instance: 91, type: 0x800001, attack: 3300, defense: 2000, baseAttack: 3000, baseDefense: 2500, rank: 4, counterText: "魔力指示物：3", changesText: "属性：光 → 暗"}})
             compare(findChild(status, "fieldAttack-91").text, "3300")
-            compare(findChild(status, "fieldAttack-91").color, "#ffff00")
-            compare(findChild(status, "fieldDefense-91").color, "#ff2090")
+            compare(findChild(status, "fieldAttack-91").color, "#86efac")
+            compare(findChild(status, "fieldDefense-91").color, "#ff8e9e")
             compare(findChild(status, "fieldLevel-91").text, "R4")
             compare(findChild(status, "fieldCounters-91").text, "魔力指示物：3")
             compare(findChild(status, "fieldChanges-91").text, "属性：光 → 暗")
@@ -626,7 +663,7 @@ Item {
             status.opponent = false
             status.cardData = {code: 1, instance: 91, type: 0x4000001, attack: -1, link: 3}
             compare(findChild(status, "fieldAttack-91").text, "?")
-            compare(findChild(status, "fieldDefense-91").text, "L3")
+            compare(findChild(status, "fieldDefense-91").text, "Link3")
             status.cardData = {code: 0, instance: 91, known: false, type: 17, attack: 3000}
             verify(!findChild(status, "fieldAttack-91").visible)
         }
@@ -1154,7 +1191,7 @@ Item {
             const bl = plane.mapToItem(ui.contentItem, 0, plane.height)
             const br = plane.mapToItem(ui.contentItem, plane.width, plane.height)
             const farNearRatio = (tr.x - tl.x) / (br.x - bl.x)
-            verify(farNearRatio > 0.69 && farNearRatio < 0.70, "30° 与原版相机距离对应的远近宽度比约为 0.696")
+            verify(farNearRatio > 0.78 && farNearRatio < 0.79, "20° 与原版相机距离对应的远近宽度比约为 0.782")
             verify(tl.y < bl.y && tl.x > bl.x && tr.x < br.x)
             // 必须能点击投影后的卡面，不能只画出倾斜效果。
             mouseClick(item("card-33"))
@@ -1263,8 +1300,8 @@ Item {
                 const pose=field.pointFor({player:player,location:4,sequence:2,position:1},ui.contentItem)
                 const a=pose.corners[0], b=pose.corners[1]
                 const ratio=row.heightFor(16)*177/254/Math.hypot(b.x-a.x,b.y-a.y)
-                // 原版风格的近大远小：手牌位于近端，比怪兽区同尺寸卡片的投影宽约 17%。
-                if(player===0) verify(ratio>=1.15 && ratio<=1.19,"30° 下我方手牌与怪兽区的深度比例："+ratio)
+                // 原版风格的近大远小：手牌位于近端，20° 下比怪兽区同尺寸卡片的投影宽约 11%。
+                if(player===0) verify(ratio>=1.10 && ratio<=1.12,"20° 下我方手牌与怪兽区的深度比例："+ratio)
             }
             const chat=item("chatPanel"), cp=chat.mapToItem(ui.contentItem,0,0)
             compare(chat.width,rightBottom.width)
@@ -1313,6 +1350,25 @@ Item {
             }
         }
         // 最后运行真实消息驱动的布局检查，避免改变前面示例场面的测试条件。
+        function test_zzSideDeckingOpensAndRestoresDraft() {
+            testDriver.startSideLobby();tryCompare(client.session,"joined",true)
+            const deck={main:[89631139,89631139],extra:[],side:[14558127]}
+            verify(client.session.submitDeckData(deck))
+            client.deckEditor.clear();client.deckEditor.add(46986414)
+            const draft=client.deckEditor.data
+            testDriver.sideTransition(false)
+            tryCompare(client.session,"siding",true)
+            const dialog=item("deckEditorDialog");tryCompare(dialog,"opened",true)
+            verify(client.deckEditor.siding)
+            const submit=findChild(dialog.contentItem,"submitSideButton")
+            verify(client.deckEditor.move(0,0,2));verify(!submit.enabled)
+            verify(client.deckEditor.move(2,0,0));verify(submit.enabled)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/side-deck.png")
+            mouseClick(submit);tryCompare(client.session,"sideSubmitted",true);verify(!submit.enabled)
+            testDriver.sideTransition(true);tryCompare(client.session,"inDuel",true);tryCompare(dialog,"visible",false)
+            compare(client.deckEditor.data,draft);verify(client.deckEditor.dirty)
+            client.session.leave()
+        }
         function test_zLiveLayoutAndGraveRefresh() {
             testDriver.startLiveFixture()
             tryCompare(client.session, "inDuel", true)

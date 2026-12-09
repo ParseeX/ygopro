@@ -31,6 +31,38 @@ private:
         QSqlDatabase::removeDatabase(connection);
     }
 private slots:
+    void deckEditingPreservesFilesAndDraftAcrossSideDecking() {
+        QTemporaryDir dir;DeckDocument doc;
+        doc.cardInfo=[](quint32 code){return QVariantMap{{"name",QString::number(code)},{"type",code==2?0x2001:code==4?0x4001:17}};};
+        QVERIFY(doc.add(1));QVERIFY(doc.add(2));QVERIFY(doc.add(3,2));QVERIFY(!doc.add(4));
+        QVERIFY(!doc.move(1,0,0));
+        const auto file=QUrl::fromLocalFile(dir.filePath("deck.ydk"));QVERIFY(doc.save(file));QVERIFY(!doc.dirty());
+        DeckList original;QString error;QVERIFY(DeckList::read(file,original,error));
+        QCOMPARE(original.zones[0],QVector<quint32>{1});QCOMPARE(original.zones[1],QVector<quint32>{2});
+        QVERIFY(doc.add(5));const auto draft=doc.data();
+        doc.beginSide(original);QVERIFY(doc.sideValid());QVERIFY(!doc.add(6));QVERIFY(!doc.remove(0,0));QVERIFY(!doc.save(file));
+        QVERIFY(doc.move(0,0,2));QVERIFY(!doc.sideValid());QVERIFY(doc.move(2,0,0));QVERIFY(doc.sideValid());
+        QCOMPARE(doc.data()["main"].toList(),QVariantList{3u});doc.resetSide();QCOMPARE(doc.data(),original.data());
+        doc.endSide();QCOMPARE(doc.data(),draft);QVERIFY(doc.dirty());QCOMPARE(doc.file(),file);
+        QFile broken(dir.filePath("broken.ydk"));QVERIFY(broken.open(QIODevice::WriteOnly));broken.write("#main\n123\ninvalid\n");broken.close();
+        QVERIFY(!doc.open(QUrl::fromLocalFile(broken.fileName())));QCOMPARE(doc.data(),draft);
+        QVERIFY(doc.open(file));QCOMPARE(doc.data(),original.data());
+        // 未收录卡号也应无损保存；不会借编辑器静默删除用户卡组中的卡。
+        original.zones[2].append(4294967294u);QVERIFY(original.write(file,error));
+        QVERIFY(doc.open(file));QVERIFY(doc.save(file));DeckList reread;QVERIFY(DeckList::read(file,reread,error));QCOMPARE(reread.data(),original.data());
+        DeckList changed=original;changed.zones[2][0]=99;QVERIFY(!changed.validate(&original).isEmpty());
+    }
+    void deckSearchCombinesFilters() {
+        QTemporaryDir dir;makeDatabase(dir.filePath("cards.cdb"));CardCatalog c;QString error;QVERIFY(c.load(dir.path(),&error));
+        QCOMPARE(c.deckSearch("青眼",{{"type",1},{"race",8192},{"attribute",16},{"level",8}}).size(),1);
+        QVERIFY(c.deckSearch("青眼",{{"attribute",32}}).isEmpty());
+        QVERIFY(c.deckSearch("第二行",{}).isEmpty());QCOMPARE(c.deckSearch("第二行",{{"effects",true}}).size(),1);
+    }
+    void deckSortUsesLegacyTypeAndLevelOrder() {
+        DeckDocument doc;doc.cardInfo=[](quint32 code){return QVariantMap{{"name",QString::number(code)},{"type",code==1?2:code==2?4:17},{"level",code==3?4:8}};};
+        for(auto code:{1u,3u,2u,4u})QVERIFY(doc.add(code));doc.sort();
+        QCOMPARE(doc.data()["main"].toList(),(QVariantList{4u,3u,1u,2u}));
+    }
     void cardDeclarationFiltersTokensAliasesAndServerExpressions() {
         QTemporaryDir dir;const auto path=dir.filePath("cards.cdb");makeDatabase(path);
         {

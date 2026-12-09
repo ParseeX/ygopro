@@ -6,72 +6,114 @@ import QtQuick.Dialogs
 AnimatedDialog {
     id: dialog
     objectName: "connectionDialog"
-    closePolicy: Popup.CloseOnPressOutside
-    title: "服务器与房间"
-    modal: true
-    width: 620; height: 560
+    title: session.joined ? "房间" : "联机"
+    modal: true; closePolicy: Popup.NoAutoClose
+    width: 720; height: Math.min(!session.joined && tabs.currentIndex===0 ? 455 : 650,parent.height-32)
     property var session: client.session
-    Connections {
-        target: dialog.session
-        function onChanged() { if(dialog.session.inDuel) dialog.close() }
-    }
+    property var decks: []
+    property var lists: []
+    property int kickSeat: -1
+    signal editDeckRequested()
+    onOpened: {decks=client.deckFiles();lists=client.banlists()}
+    Connections {target:dialog.session;function onChanged(){if(dialog.session.inDuel || dialog.session.siding)dialog.close()}}
     ColumnLayout {
-        anchors.fill: parent
-        spacing: 10
-        Label {
-            Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#b7c8d9"; font.pixelSize: 12
-            text: "输入服务器与房间信息，连接后选择卡组并准备。"
+        anchors.fill: parent; spacing: 10
+        TabBar {
+            id: tabs; objectName: "roomTabs"; visible: !dialog.session.joined; Layout.fillWidth:true
+            TabButton {text:"加入房间"}
+            TabButton {text:"创建房间"}
         }
         GridLayout {
-            columns: 2; Layout.fillWidth: true
-            enabled: !dialog.session.active
-            Label { text: "服务器" }
-            TextField { id: address; objectName: "serverAddress"; Layout.fillWidth: true; text: "mygo.superpre.pro"; placeholderText: "服务器域名或 IP" }
-            Label { text: "端口" }
-            TextField { id: port; text: "888"; validator: IntValidator { bottom: 1; top: 65535 } }
-            Label { text: "昵称" }
-            TextField { id: nickname; objectName: "playerNickname"; Layout.fillWidth: true; maximumLength: 19; text: "Player" }
-            Label { text: "房间／入房参数" }
-            TextField { id: password; Layout.fillWidth: true; echoMode: TextInput.Normal; maximumLength: 19 }
-            Label { text: "连接方式" }
-            CheckBox { id: spectate; objectName: "spectateCheckBox"; text: "以观战方式加入"; checked: false }
+            visible: !dialog.session.joined; enabled: !dialog.session.active
+            columns: 4; Layout.fillWidth:true
+            Label {text:"服务器"}
+            TextField {id:address;objectName:"serverAddress";Layout.fillWidth:true;text:"mygo.superpre.pro"}
+            Label {text:"端口"}
+            TextField {id:port;Layout.preferredWidth:80;text:"888";validator:IntValidator{bottom:1;top:65535}}
+            Label {text:"昵称"}
+            TextField {id:nickname;objectName:"playerNickname";Layout.fillWidth:true;maximumLength:19;text:"Player"}
+            Label {text:"房间密码"}
+            TextField {id:password;Layout.fillWidth:true;echoMode:TextInput.Normal;maximumLength:19;placeholderText:tabs.currentIndex===0?"房间名或入房参数":"可留空"}
+        }
+        CheckBox {id:spectate;objectName:"spectateCheckBox";visible:!dialog.session.joined && tabs.currentIndex===0;text:"以观战方式加入";checked:false;enabled:!dialog.session.active}
+        GridLayout {
+            visible: !dialog.session.joined && tabs.currentIndex===1;enabled:!dialog.session.active;Layout.fillWidth:true;columns:4
+            Label {text:"房间名称"}
+            TextField {id:roomName;Layout.fillWidth:true;maximumLength:19;text:"我的房间"}
+            Label {text:"对战模式"}
+            ComboBox {id:mode;model:["单局","比赛（三局两胜）"];Layout.fillWidth:true}
+            Label {text:"禁限卡表"}
+            ComboBox {id:banlist;Layout.fillWidth:true;Layout.columnSpan:3;model:dialog.lists;textRole:"name"}
+            Label {text:"卡片范围"}
+            ComboBox {id:rule;model:["OCG","TCG","OCG / TCG","自定义"];currentIndex:2;Layout.fillWidth:true}
+            Label {text:"初始 LP"}
+            SpinBox {id:life;from:1;to:999999;value:8000;editable:true}
+            Label {text:"起始手牌"}
+            SpinBox {id:hand;from:0;to:60;value:5;editable:true}
+            Label {text:"每回合抽卡"}
+            SpinBox {id:draw;from:0;to:60;value:1;editable:true}
+            Label {text:"时限（秒）"}
+            SpinBox {id:time;from:0;to:9999;value:180;editable:true}
+            CheckBox {id:noCheck;text:"不检查卡组"}
+            CheckBox {id:noShuffle;text:"不洗切卡组"}
         }
         RowLayout {
-            Button { text: "连接"; enabled: !dialog.session.active; onClicked: { dialog.session.join(address.text, Number(port.text), nickname.text, password.text, spectate.checked); password.clear() } }
-            Button { text: "断开"; enabled: dialog.session.active; onClicked: dialog.session.leave() }
-            Label { text: dialog.session.status; color: "#83d8c1" }
+            Layout.fillWidth:true
+            Button {
+                objectName:"joinRoomButton";text:tabs.currentIndex===0?"加入房间":"创建房间"
+                visible:!dialog.session.joined;enabled:!dialog.session.active
+                onClicked:{
+                    if(tabs.currentIndex===0)dialog.session.join(address.text,Number(port.text),nickname.text,password.text,spectate.checked)
+                    else dialog.session.createRoom(address.text,Number(port.text),nickname.text,roomName.text,password.text,
+                        {mode:mode.currentIndex,rule:rule.currentIndex,lp:life.value,hand:hand.value,draw:draw.value,time:time.value,
+                         banlist:banlist.currentIndex>=0?dialog.lists[banlist.currentIndex].hash:0,noCheck:noCheck.checked,noShuffle:noShuffle.checked})
+                }
+            }
+            Button {text:dialog.session.joined?"离开房间":"取消连接";visible:dialog.session.active;onClicked:dialog.session.leave()}
+            Label {text:dialog.session.status;color:"#83d8c1";Layout.fillWidth:true;wrapMode:Text.Wrap}
+            Label {visible:dialog.session.joined;text:"观战 "+(dialog.session.info.watchers || 0);color:"#9cafc2"}
         }
-        Label { visible: dialog.session.error.length > 0; text: dialog.session.error; color: "#f4b6a7"; wrapMode: Text.Wrap; Layout.fillWidth: true }
         RowLayout {
-            visible: dialog.session.joined && !dialog.session.inDuel
-            Button { text: dialog.session.observer ? "成为决斗者" : "转为观战"; onClicked: dialog.session.setObserver(!dialog.session.observer) }
-            Button { text: "选择卡组"; enabled: !dialog.session.observer && !dialog.session.ready; onClicked: deckDialog.open() }
-            Button { text: dialog.session.ready ? "取消准备" : "准备"; enabled: !dialog.session.observer; onClicked: dialog.session.setReady(!dialog.session.ready) }
-            Button { text: "开始"; visible: dialog.session.host; onClicked: dialog.session.startDuel() }
-        }
-        Repeater {
-            model: dialog.session.joined ? dialog.session.players : []
-            delegate: Label {
-                required property var modelData
-                text: (modelData.name || "空位") + (modelData.self ? "（我）" : "") + (modelData.ready ? " · 已准备" : " · 未准备")
-                color: modelData.ready ? "#83d8c1" : "#c4d1df"
+            visible:dialog.session.joined;Layout.fillWidth:true;spacing:12
+            Repeater {
+                model:dialog.session.joined?dialog.session.players:[]
+                delegate:Rectangle {
+                    required property var modelData
+                    Layout.fillWidth:true;Layout.preferredHeight:94;radius:7;color:modelData.ready?"#193d3d":"#1b293a";border.color:modelData.self?"#71dfc7":"#415367"
+                    ColumnLayout {
+                        anchors.fill:parent;anchors.margins:10
+                        Label {text:(modelData.name || "等待玩家加入")+(modelData.self?"（我）":"");font.bold:true;Layout.fillWidth:true;elide:Text.ElideRight}
+                        RowLayout {
+                            Label {text:modelData.ready?"已准备":"未准备";color:modelData.ready?"#a0ffe7":"#9cafc2";Layout.fillWidth:true}
+                            Button {text:"移出";visible:dialog.session.host && !modelData.self && !!modelData.name;onClicked:{dialog.kickSeat=modelData.seat;kickConfirm.open()}}
+                        }
+                    }
+                }
             }
         }
+        RowLayout {
+            visible:dialog.session.joined;Layout.fillWidth:true
+            ComboBox {id:deck;objectName:"roomDeckList";Layout.fillWidth:true;model:dialog.decks;textRole:"name";enabled:!dialog.session.observer && !dialog.session.ready;onActivated:dialog.session.submitDeck(dialog.decks[currentIndex].file)}
+            Button {text:"使用卡组";enabled:deck.currentIndex>=0 && !dialog.session.observer && !dialog.session.ready;onClicked:dialog.session.submitDeck(dialog.decks[deck.currentIndex].file)}
+            Button {text:"浏览…";enabled:!dialog.session.observer && !dialog.session.ready;onClicked:deckFile.open()}
+            Button {text:"编辑卡组";enabled:!dialog.session.ready;onClicked:dialog.editDeckRequested()}
+        }
+        RowLayout {
+            visible:dialog.session.joined;Layout.fillWidth:true
+            Button {text:dialog.session.observer?"成为决斗者":"转为观战";onClicked:dialog.session.setObserver(!dialog.session.observer)}
+            Button {text:dialog.session.ready?"取消准备":"准备";enabled:!dialog.session.observer;onClicked:dialog.session.setReady(!dialog.session.ready)}
+            Button {text:"开始对战";visible:dialog.session.host;enabled:dialog.session.players.length>=2 && dialog.session.players.every(p=>p.ready);onClicked:dialog.session.startDuel()}
+        }
+        Label {visible:!!dialog.session.error;text:dialog.session.error;color:"#ffbba5";wrapMode:Text.Wrap;Layout.fillWidth:true}
         ScrollView {
-            Layout.fillWidth: true; Layout.fillHeight: true
-            clip: true
-            TextArea {
-                text: dialog.session.messages.join("\n"); readOnly: true
-                activeFocusOnPress: false; cursorVisible: false; cursorDelegate: Item {}
-                wrapMode: TextEdit.Wrap; color: "#b7c8d9"; font.pixelSize: 12; background: null
-            }
+            Layout.fillWidth:true;Layout.fillHeight:true;clip:true
+            TextArea {text:dialog.session.messages.join("\n");readOnly:true;activeFocusOnPress:false;cursorVisible:false;cursorDelegate:Item{} wrapMode:TextEdit.Wrap;color:"#b7c8d9";font.pixelSize:12;background:null}
         }
-        Button { text: "返回场地"; onClicked: dialog.close() }
+        Button {text:"返回场地";onClicked:dialog.close()}
     }
-    FileDialog {
-        id: deckDialog
-        title: "选择本局卡组"
-        nameFilters: ["YGOPro 卡组 (*.ydk)"]
-        onAccepted: dialog.session.submitDeck(selectedFile)
+    FileDialog {id:deckFile;title:"选择本局卡组";nameFilters:["YGOPro 卡组 (*.ydk)"];onAccepted:dialog.session.submitDeck(selectedFile)}
+    AnimatedDialog {
+        id:kickConfirm;anchors.centerIn:parent;width:320;modal:true;title:"移出这位玩家？"
+        RowLayout {Button{text:"取消";onClicked:kickConfirm.close()} Button{text:"移出房间";onClicked:{dialog.session.kickPlayer(dialog.kickSeat);kickConfirm.close()}}}
     }
 }

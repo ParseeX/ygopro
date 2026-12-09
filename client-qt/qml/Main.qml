@@ -82,6 +82,8 @@ ApplicationWindow {
             Item { Layout.fillWidth: true }
             Label { text: "●  " + window.session.status; color: "#9aafc5"; font.pixelSize: 12 }
             ActionButton { objectName: "connectButton"; text: "联机"; onClicked: connectionDialog.open() }
+            ActionButton { objectName: "deckEditorButton"; text: window.session.siding ? "换备" : "卡组编辑"; enabled: !window.session.inDuel; onClicked: deckEditorDialog.open() }
+            ActionButton { text: "保存录像"; enabled: window.session.replays.length>0; onClicked: replayDialog.open() }
             ActionButton { objectName: "searchButton"; text: "查找卡片"; enabled: client.cardCount > 0; onClicked: searchDialog.open() }
             ActionButton { text: "资源目录"; enabled: !window.session.active; onClicked: folderDialog.open() }
         }
@@ -430,7 +432,30 @@ ApplicationWindow {
             function onChanged() { if(!window.session.active) duelAnimations.clear() }
         }
     }
-    ConnectionDialog { id: connectionDialog; anchors.centerIn: parent }
+    ConnectionDialog { id: connectionDialog; anchors.centerIn: parent; onEditDeckRequested: {connectionDialog.close();deckEditorDialog.open()} }
+    DeckEditorDialog {id:deckEditorDialog;anchors.centerIn:parent}
+    AnimatedDialog {
+        id:replayDialog;anchors.centerIn:parent;title:"保存录像";width:570;height:400;modal:true
+        property int selectedReplay:-1
+        ColumnLayout {
+            anchors.fill:parent
+            Label {text:"收到的各局录像会保留在此列表，关闭程序前可分别保存。";Layout.fillWidth:true;wrapMode:Text.Wrap}
+            ListView {
+                Layout.fillWidth:true;Layout.fillHeight:true;clip:true;model:window.session.replays
+                delegate:ItemDelegate {
+                    required property var modelData
+                    width:ListView.view.width;text:modelData.title
+                    onClicked:{replayDialog.selectedReplay=modelData.index;replaySaveFile.open()}
+                }
+            }
+            Label {text:window.session.error;visible:!!text;Layout.fillWidth:true;wrapMode:Text.Wrap;color:"#ffbba5"}
+            Button {text:"关闭";onClicked:replayDialog.close()}
+        }
+    }
+    FileDialog {
+        id:replaySaveFile;title:"保存本局录像";fileMode:FileDialog.SaveFile;defaultSuffix:"yrp";nameFilters:["YGOPro 录像 (*.yrp)"]
+        onAccepted:window.session.saveReplay(replayDialog.selectedReplay,selectedFile)
+    }
     AnimatedDialog {
         id: surrenderDialog; anchors.centerIn: parent; width: 320; title: "确认投降？"
         modal: true; closePolicy: Popup.NoAutoClose; rightClickEnabled: true; onRightClicked: close()
@@ -505,7 +530,7 @@ ApplicationWindow {
             ? ((window.session.info.winner === 0 ? window.session.info.ownName : window.session.info.opponentName) || "获胜方") + " 获胜"
             : window.session.info.winner === 0 ? "我方胜利" : "对方胜利"
         width: 360
-        Label { text: "本局决斗已结束。" }
+        Label { text: window.session.info.match ? "本局决斗已结束。比分 "+window.session.info.ownWins+" : "+window.session.info.opponentWins : "本局决斗已结束。" }
         footer: DialogButtonBox {
             ActionButton { text: "确定"; DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
             onAccepted: duelResult.close()

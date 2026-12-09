@@ -1,0 +1,199 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Dialogs
+
+AnimatedDialog {
+    id: dialog
+    objectName: "deckEditorDialog"
+    property var editor: client.deckEditor
+    property var session: client.session
+    property var matches: []
+    property var preview: ({})
+    property var files: []
+    property var pendingAction: null
+    title: editor.title + (editor.dirty ? " *" : "")
+    modal: true; closePolicy: Popup.NoAutoClose
+    width: Math.min(1380, parent.width-24); height: parent.height-24
+    function refreshSearch() {
+        matches=client.deckSearch(query.text,{type:typeFilter.currentValue || 0,attribute:attributeFilter.currentValue || 0,race:raceFilter.currentValue || 0,level:levelFilter.value,effects:effects.checked})
+    }
+    function withSavedDraft(action) {
+        if(editor.dirty && !editor.siding) {pendingAction=action;discardDialog.open()}
+        else action()
+    }
+    onOpened: {files=client.deckFiles();refreshSearch()}
+    Connections {
+        target: dialog.session
+        function onSideStarted() {dialog.open()}
+        function onChanged() {if(dialog.visible && dialog.session.inDuel)dialog.close()}
+    }
+    ColumnLayout {
+        anchors.fill: parent; spacing: 8
+        RowLayout {
+            visible: !dialog.editor.siding; Layout.fillWidth: true
+            ComboBox { id: deckList; objectName: "editorDeckList"; Layout.fillWidth: true; model: dialog.files; textRole: "name" }
+            Button { text: "载入"; enabled: deckList.currentIndex>=0; onClicked: dialog.withSavedDraft(()=>dialog.editor.open(dialog.files[deckList.currentIndex].file)) }
+            Button { text: "打开…"; onClicked: dialog.withSavedDraft(()=>openFile.open()) }
+            Button { text: "新建"; onClicked: dialog.withSavedDraft(()=>dialog.editor.clear()) }
+            Button { objectName: "saveDeckButton"; text: "保存"; onClicked: {if(String(dialog.editor.file).length)dialog.editor.save(dialog.editor.file);else saveFile.open()} }
+            Button { text: "另存为…"; onClicked: saveFile.open() }
+        }
+        Label {
+            Layout.fillWidth: true; visible: dialog.editor.siding
+            text: dialog.session.sideSubmitted ? dialog.session.status : dialog.editor.sideHint || "换备张数正确，可以提交。"
+            color: dialog.editor.sideValid ? "#a0ffe7" : "#f4c48c"; wrapMode: Text.Wrap
+        }
+        RowLayout {
+            Layout.fillWidth: true; Layout.fillHeight: true; spacing: 12
+            ColumnLayout {
+                Layout.preferredWidth: Math.max(180,dialog.width*0.19); Layout.maximumWidth: Layout.preferredWidth; Layout.fillHeight: true
+                Image { Layout.fillWidth: true; Layout.preferredHeight: dialog.height*0.36; source: dialog.preview.image || ""; fillMode: Image.PreserveAspectFit; asynchronous: true }
+                Label { Layout.fillWidth: true; text: dialog.preview.name || "选择卡片查看详情"; font.bold: true; wrapMode: Text.Wrap }
+                Label { Layout.fillWidth: true; text: (dialog.preview.typeLabel || "")+"  "+(dialog.preview.stats || ""); color: "#9fc9e8"; wrapMode: Text.Wrap }
+                ScrollView {
+                    Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+                    TextArea { text: dialog.preview.text || ""; readOnly: true; wrapMode: TextEdit.Wrap; background: null; activeFocusOnPress: false }
+                }
+            }
+            ColumnLayout {
+                id: deckAreas; Layout.fillWidth: true; Layout.minimumWidth: 300; Layout.preferredWidth: 600; Layout.fillHeight: true; spacing: 8
+                enabled: !dialog.session.sideSubmitted
+                Repeater {
+                    model: dialog.editor.sections
+                    delegate: Rectangle {
+                        id: section
+                        required property var modelData
+                        required property int index
+                        readonly property int zoneIndex: index
+                        readonly property real tileWidth: Math.max(28,(width-16)/(index===0?10:15)-3)
+                        Layout.fillWidth: true; Layout.fillHeight: index===0
+                        Layout.preferredHeight: index===0 ? 320 : tileWidth*254/177+46
+                        Layout.minimumHeight: 90
+                        color: drop.containsDrag ? "#203e4b" : "#111c29"; radius: 6; border.color: "#35485c"
+                        Label { x: 8; y: 6; text: section.modelData.name+"  "+section.modelData.cards.length; color: "#c4dbeb"; font.bold: true }
+                        GridView {
+                            id: cards; objectName: "editorZone-"+section.zoneIndex
+                            anchors.fill: parent; anchors.margins: 8; anchors.topMargin: 32
+                            clip: true; cellWidth: section.tileWidth+3; cellHeight: section.tileWidth*254/177+4
+                            model: section.modelData.cards
+                            ScrollBar.vertical: ScrollBar {}
+                            delegate: Item {
+                                id: deckCard
+                                required property var modelData
+                                required property int index
+                                width: cards.cellWidth; height: cards.cellHeight
+                                Item {
+                                    id: proxy; width: section.tileWidth; height: width*254/177
+                                    z: 1000
+                                    property int fromZone: section.zoneIndex
+                                    property int fromIndex: deckCard.index
+                                    property int code: deckCard.modelData.code
+                                    Drag.active: mouse.drag.active; Drag.source: proxy; Drag.keys: ["deckCard"]
+                                    Drag.hotSpot.x: width/2; Drag.hotSpot.y: height/2
+                                    states: State { when: mouse.drag.active; ParentChange { target: proxy; parent: dialog.contentItem } }
+                                    CardTile { anchors.fill: parent; compact: true; cardData: deckCard.modelData }
+                                }
+                                MouseArea {
+                                    id: mouse; objectName: "editorCardMouse-"+section.zoneIndex+"-"+deckCard.index; preventStealing: true; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.LeftButton|Qt.RightButton
+                                    z: 1001
+                                    drag.target: proxy
+                                    onEntered: dialog.preview=deckCard.modelData
+                                    onReleased: {if(drag.active)proxy.Drag.drop();proxy.x=0;proxy.y=0}
+                                    onClicked: event=>{
+                                        dialog.preview=deckCard.modelData
+                                        if(event.button===Qt.RightButton) {
+                                            if(dialog.editor.siding)dialog.editor.move(section.zoneIndex,deckCard.index,section.zoneIndex===2 ? ((Number(deckCard.modelData.type)&(0x40|0x2000|0x800000|0x4000000))?1:0) : 2)
+                                            else dialog.editor.remove(section.zoneIndex,deckCard.index)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        DropArea {
+                            id: drop; objectName: "editorDrop-"+section.zoneIndex; anchors.fill: parent; keys: ["deckCard","searchCard"]
+                            onDropped: event=>{
+                                if(dialog.session.sideSubmitted)return
+                                const source=event.source
+                                // 延后修改模型，避免在正在处理拖放的委托中销毁它自身。
+                                const from=source.fromZone,at=source.fromIndex,code=source.code,to=section.zoneIndex
+                                Qt.callLater(()=>{if(from>=0)dialog.editor.move(from,at,to);else dialog.editor.add(code,to)})
+                                event.acceptProposedAction()
+                            }
+                        }
+                    }
+                }
+            }
+            ColumnLayout {
+                visible: !dialog.editor.siding; Layout.preferredWidth: Math.max(220,dialog.width*0.23); Layout.maximumWidth: Layout.preferredWidth; Layout.fillHeight: true
+                TextField { id: query; objectName: "deckSearchInput"; Layout.fillWidth: true; placeholderText: "卡名或卡号"; onTextChanged: searchDelay.restart() }
+                ComboBox {
+                    id: typeFilter; Layout.fillWidth: true; textRole: "name"; valueRole: "value"
+                    model: [{name:"所有卡片",value:0},{name:"怪兽",value:1},{name:"魔法",value:2},{name:"陷阱",value:4},{name:"通常怪兽",value:0x10},{name:"效果怪兽",value:0x20},{name:"融合",value:0x40},{name:"仪式",value:0x80},{name:"同调",value:0x2000},{name:"超量",value:0x800000},{name:"灵摆",value:0x1000000},{name:"连接",value:0x4000000}]
+                    onActivated: dialog.refreshSearch()
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    ComboBox { id: attributeFilter; Layout.fillWidth: true; model: client.declarationFlags(false); textRole:"name"; valueRole:"value"; onActivated: dialog.refreshSearch() }
+                    ComboBox { id: raceFilter; Layout.fillWidth: true; model: client.declarationFlags(true); textRole:"name"; valueRole:"value"; onActivated: dialog.refreshSearch() }
+                }
+                RowLayout {
+                    Label { text: "等级／阶级" }
+                    SpinBox { id: levelFilter; from:-1; to:13; value:-1; textFromValue:(value)=>value<0?"全部":String(value); onValueModified: dialog.refreshSearch() }
+                }
+                CheckBox {id: effects; text:"同时搜索效果文本"; onToggled: dialog.refreshSearch()}
+                Label {text:"左键加入 · 右键加入副卡组"; color:"#9cafc2"; font.pixelSize:12}
+                ListView {
+                    objectName: "deckSearchResults"
+                    Layout.fillWidth:true;Layout.fillHeight:true;clip:true;model:dialog.matches;spacing:4
+                    ScrollBar.vertical: ScrollBar {}
+                    delegate: Rectangle {
+                        id: result;required property var modelData
+                        width:ListView.view.width;height:86;color:"#1d2b3c";radius:5
+                        Item {
+                            id: searchProxy; width:54;height:78;x:4;y:4
+                            z: 1000
+                            property int fromZone:-1
+                            property int fromIndex:-1
+                            property int code:result.modelData.code
+                            Drag.active: searchMouse.drag.active;Drag.source:searchProxy;Drag.keys:["searchCard"]
+                            Drag.hotSpot.x:width/2;Drag.hotSpot.y:height/2
+                            states: State { when: searchMouse.drag.active; ParentChange { target: searchProxy; parent: dialog.contentItem } }
+                            Image {anchors.fill:parent;source:result.modelData.image;fillMode:Image.PreserveAspectFit;asynchronous:true}
+                        }
+                        Text {x:66;y:8;width:parent.width-74;text:result.modelData.name+"\n"+result.modelData.typeLabel+"\n"+result.modelData.stats;color:"#e5edf5";font.pixelSize:12;wrapMode:Text.Wrap}
+                        MouseArea {
+                            id:searchMouse;anchors.fill:parent;hoverEnabled:true;acceptedButtons:Qt.LeftButton|Qt.RightButton;drag.target:searchProxy
+                            onEntered:dialog.preview=result.modelData
+                            onReleased:{if(drag.active)searchProxy.Drag.drop();searchProxy.x=4;searchProxy.y=4}
+                            onClicked:event=>dialog.editor.add(result.modelData.code,event.button===Qt.RightButton?2:-1)
+                        }
+                    }
+                }
+                Label {text:dialog.matches.length+" 个结果（最多显示 200 个）";color:"#9cafc2";font.pixelSize:12}
+            }
+        }
+        Label {visible:!!dialog.editor.error || !!dialog.session.error;text:dialog.editor.error || dialog.session.error;Layout.fillWidth:true;wrapMode:Text.Wrap;color:"#ffbba5"}
+        RowLayout {
+            Button {text:"排序";enabled:!dialog.session.sideSubmitted;onClicked:dialog.editor.sort()}
+            Button {text:"恢复换备前";visible:dialog.editor.siding;enabled:!dialog.session.sideSubmitted;onClicked:dialog.editor.resetSide()}
+            Label {Layout.fillWidth:true;text:dialog.editor.siding?"右键：移入／移出副卡组，也可拖动卡片。":"拖动可调整区域，右键移除卡片。";color:"#9cafc2";wrapMode:Text.Wrap}
+            Button {objectName:"submitSideButton";text:dialog.session.sideSubmitted?"等待确认…":"换备完成";visible:dialog.editor.siding;enabled:dialog.editor.sideValid && !dialog.session.sideSubmitted;onClicked:dialog.session.submitDeckData(dialog.editor.data)}
+            Button {text:"使用此卡组";visible:!dialog.editor.siding && dialog.session.joined && !dialog.session.inDuel && !dialog.session.observer;enabled:!dialog.session.ready;onClicked:if(dialog.session.submitDeckData(dialog.editor.data))dialog.close()}
+            Button {text:dialog.editor.siding?"查看场地":"关闭";onClicked:dialog.close()}
+        }
+    }
+    Timer {id:searchDelay;interval:180;onTriggered:dialog.refreshSearch()}
+    FileDialog {id:openFile;title:"打开卡组";nameFilters:["YGOPro 卡组 (*.ydk)"];onAccepted:dialog.editor.open(selectedFile)}
+    FileDialog {id:saveFile;title:"保存卡组";fileMode:FileDialog.SaveFile;defaultSuffix:"ydk";nameFilters:["YGOPro 卡组 (*.ydk)"];onAccepted:{if(dialog.editor.save(selectedFile))dialog.files=client.deckFiles()}}
+    AnimatedDialog {
+        id:discardDialog;anchors.centerIn:parent;width:340;modal:true;title:"当前卡组尚未保存"
+        ColumnLayout {
+            Label {text:"继续会放弃当前编辑内容。"}
+            RowLayout {
+                Button {text:"返回编辑";onClicked:discardDialog.close()}
+                Button {text:"放弃并继续";onClicked:{discardDialog.close();if(dialog.pendingAction)dialog.pendingAction()}}
+            }
+        }
+    }
+}

@@ -19,6 +19,24 @@ class UiSetup : public QObject {
 signals:
     void sentChatsChanged();
 public slots:
+    void dragCard(QQuickItem* from, QQuickItem* to) {
+        auto window=from->window();
+        const auto start=from->mapToScene(QPointF(from->width()/2,from->height()/2)).toPoint();
+        const auto end=to->mapToScene(QPointF(to->width()/2,to->height()/2)).toPoint();
+        QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,start);
+        for(int step=1;step<=12;++step)QTest::mouseMove(window,start+(end-start)*step/12,20);
+        QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,end,20);
+    }
+    void startSideLobby() {
+        using namespace ygo::quick;
+        if(!sideServer_.listen(QHostAddress::LocalHost,0))qFatal("Cannot start side fixture");
+        connect(&sideServer_,&QTcpServer::newConnection,this,[this]{
+            fixturePeer_=sideServer_.nextPendingConnection();
+            fixturePeer_->write(wire::packet(0x12,QByteArray(20,'\0'))+wire::packet(0x13,QByteArray(1,'\0')));
+        });
+        controller_.duelSession().join("127.0.0.1",sideServer_.serverPort(),"fixture","");
+    }
+    void sideTransition(bool start) {fixturePeer_->write(ygo::quick::wire::packet(start?0x15:7));}
     bool liveAvatarProbeEnabled() const { return qEnvironmentVariableIsSet("YGO_TEST_LIVE_AVATAR"); }
     QString avatarFixtureEndpoint() {
         if(!avatarServer_.isListening()) {
@@ -167,6 +185,7 @@ private:
     ygo::quick::ClientController controller_;
     QTcpServer server_;
     QTcpServer avatarServer_;
+    QTcpServer sideServer_;
     QTcpSocket* fixturePeer_=nullptr;
 };
 

@@ -22,6 +22,7 @@ class ClientController : public QObject {
     Q_PROPERTY(QVariantList selectedInstances READ selectedInstances NOTIFY selectionChanged)
     Q_PROPERTY(QString feedback READ feedback NOTIFY feedbackChanged)
     Q_PROPERTY(QObject* session READ session CONSTANT)
+    Q_PROPERTY(QObject* deckEditor READ deckEditor CONSTANT)
     Q_PROPERTY(bool liveMode READ liveMode NOTIFY sceneChanged)
     Q_PROPERTY(int hoveredInstance READ hoveredInstance WRITE setHoveredInstance NOTIFY hoveredChanged)
     Q_PROPERTY(QVariantMap hoveredCard READ hoveredCard NOTIFY hoveredChanged)
@@ -29,6 +30,11 @@ class ClientController : public QObject {
 public:
     explicit ClientController(QObject* parent = nullptr);
     QObject* session() { return &session_; }
+    QObject* deckEditor() {return &deckEditor_;}
+    Q_INVOKABLE QVariantList deckFiles() const;
+    Q_INVOKABLE QVariantList banlists() const;
+    Q_INVOKABLE QVariantList deckSearch(const QString& text,const QVariantMap& filters) const {return catalog_.deckSearch(text,filters);}
+    Q_INVOKABLE QVariantList declarationFlags(bool race) const;
     DuelSession& duelSession() { return session_; }
     bool liveMode() const { return liveMode_; }
     int hoveredInstance() const {return hoveredInstance_;}
@@ -82,6 +88,7 @@ private:
     QHash<QString, QVector<Instance>> zones_;
     SelectionSession selection_;
     DuelSession session_;
+    DeckDocument deckEditor_;
     bool liveMode_ = false;
     int hoveredInstance_ = 0;
     bool drawFieldSpell_ = true;

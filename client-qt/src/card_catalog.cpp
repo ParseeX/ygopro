@@ -226,6 +226,19 @@ QVariantList CardCatalog::declarationSearch(const QString& text,const QVariantLi
     }
     return result;
 }
+QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filters) const {
+    QVariantList result;const auto needle=text.trimmed();
+    const auto type=filters.value("type").toUInt(),attribute=filters.value("attribute").toUInt(),race=filters.value("race").toUInt();
+    const int level=filters.value("level",-1).toInt();
+    for(auto id:order_) {
+        const auto& c=cards_[id];
+        if(c.type&0x4000 || (type && !(c.type&type)) || (attribute && !(c.attribute&attribute)) || (race && !(c.race&race)) || (level>=0 && c.level!=level))continue;
+        if(!needle.isEmpty() && QString::number(id)!=needle && !c.name.contains(needle,Qt::CaseInsensitive)
+           && !(filters.value("effects").toBool() && c.text.contains(needle,Qt::CaseInsensitive)))continue;
+        result.append(card(id));if(result.size()==200)break;
+    }
+    return result;
+}
 QVariantList CardCatalog::search(const QString& text, int limit) const {
     QVariantList result;
     const QString needle = text.trimmed();

@@ -3,6 +3,8 @@
 #include <QtTest>
 #include <QTcpServer>
 #include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QFile>
 
 using namespace ygo::quick;
 namespace {
@@ -22,6 +24,50 @@ QByteArray room(int type) {return wire::packet(0x12,QByteArray(20,'\0'))+wire::p
 class NetworkTest:public QObject {
     Q_OBJECT
 private slots:
+    void matchSideDeckingKeepsConnectionAndValidatesEntireDeck() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        QByteArray host(20,'\0');host[5]=1;peer->write(wire::packet(0x12,host)+wire::packet(0x13,QByteArray(1,'\0')));QTRY_VERIFY(s.joined());
+        DeckList deck;deck.zones[0]={10,11};deck.zones[1]={20};deck.zones[2]={12,21};
+        QVERIFY(s.submitDeckData(deck.data()));QSignalSpy sent(&s,&DuelSession::packetSent),side(&s,&DuelSession::sideStarted);
+        peer->write(wire::packet(0x15)+wire::packet(1,start()));QTRY_COMPARE(s.info()["gameNumber"].toInt(),1);
+        peer->write(wire::packet(1,QByteArray::fromHex("050001")));QTRY_COMPARE(s.info()["ownWins"].toInt(),1);
+        peer->write(wire::packet(7));QTRY_VERIFY(s.siding());QCOMPARE(side.size(),1);QVERIFY(s.active());QVERIFY(!s.inDuel());
+        auto invalid=deck;invalid.zones[0][0]=99;QVERIFY(!s.submitDeckData(invalid.data()));QCOMPARE(sent.size(),0);
+        auto swapped=deck;std::swap(swapped.zones[0][0],swapped.zones[2][0]);
+        QVERIFY(s.submitDeckData(swapped.data()));QVERIFY(s.sideSubmitted());QVERIFY(!s.submitDeckData(deck.data()));
+        QByteArray expected;wire::u32(expected,3);wire::u32(expected,2);for(const auto& z:swapped.zones)for(auto code:z)wire::u32(expected,code);
+        QCOMPARE(sent.last()[0].toInt(),2);QCOMPARE(sent.last()[1].toByteArray(),expected);
+        peer->write(wire::packet(2,QByteArray::fromHex("0300000000000000")));QTRY_VERIFY(!s.sideSubmitted());QVERIFY(s.siding());QVERIFY(s.submitDeckData(swapped.data()));
+        peer->write(wire::packet(0x15)+wire::packet(1,start(1)));QTRY_COMPARE(s.info()["gameNumber"].toInt(),2);
+        QVERIFY(!s.siding());QCOMPARE(s.deck().data(),swapped.data());
+        peer->write(wire::packet(1,QByteArray::fromHex("050001")));QTRY_COMPARE(s.info()["opponentWins"].toInt(),1);
+        peer->write(wire::packet(7));QTRY_VERIFY(s.siding());QVERIFY(s.submitDeckData(deck.data()));
+        peer->write(wire::packet(0x15)+wire::packet(1,start())+wire::packet(1,QByteArray::fromHex("050001")));QTRY_COMPARE(s.info()["ownWins"].toInt(),2);
+        QCOMPARE(s.info()["gameNumber"].toInt(),3);QVERIFY(s.active());
+    }
+    void createRoomUsesOriginalHostPacketAndHostOnlyKick() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;QSignalSpy sent(&s,&DuelSession::packetSent);
+        QVERIFY(s.createRoom("127.0.0.1",server.serverPort(),"tester","test room","test-pass",{{"mode",1},{"lp",12000},{"time",240}}));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();QByteArray incoming;
+        QTRY_VERIFY_WITH_TIMEOUT((incoming+=peer->readAll()).size()>=150,3000);
+        QByteArray create;while(incoming.size()>=2){const auto size=qFromLittleEndian<quint16>(incoming.constData());if(incoming.size()<size+2)break;if(quint8(incoming[2])==0x11)create=incoming.mid(3,size-1);incoming.remove(0,size+2);}
+        QCOMPARE(create.size(),100);QCOMPARE(quint8(create[5]),1);QCOMPARE(quint8(create[6]),5);
+        QCOMPARE(qFromLittleEndian<quint32>(create.constData()+12),12000u);QCOMPARE(qFromLittleEndian<quint16>(create.constData()+18),240);
+        QCOMPARE(wire::text(create.mid(20,40)),QString("test room"));QCOMPARE(wire::text(create.mid(60,40)),QString("test-pass"));
+        for(const auto& event:sent)QVERIFY(event[0].toInt()!=0x11);
+        auto player=wire::utf16("guest",20);player.append(char(1));peer->write(room(0x10)+wire::packet(0x20,player));QTRY_VERIFY(s.host());
+        sent.clear();s.kickPlayer(0);QCOMPARE(sent.size(),0);s.kickPlayer(1);QCOMPARE(sent.size(),1);QCOMPARE(sent[0][0].toInt(),0x24);QCOMPARE(sent[0][1].toByteArray(),QByteArray(1,char(1)));
+    }
+    void replaySavePreservesRawBytesAcrossLeave() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        QByteArray replay=QByteArray::fromHex("79727031");replay.append(28,'\0');replay+=QByteArray::fromHex("01020304");
+        peer->write(room(0)+wire::packet(0x17,replay));QTRY_COMPARE(s.replays().size(),1);
+        peer->write(wire::packet(0x17,QByteArray("invalid")));QTRY_VERIFY(s.messages().join("").contains(QStringLiteral("不完整")));QVERIFY(s.active());
+        s.leave();QTemporaryDir dir;auto path=dir.filePath("saved.yrp");QVERIFY(s.saveReplay(0,QUrl::fromLocalFile(path)));
+        QFile file(path);QVERIFY(file.open(QIODevice::ReadOnly));QCOMPARE(file.readAll(),replay);
+    }
     void declarationCarriesConstraintsAndValidatesResponse() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         s.declarable=[](quint32 code,const QVariantList& ops){return code==89631139 && ops==QVariantList{1,0x40000102u};};

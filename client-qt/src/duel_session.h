@@ -1,5 +1,6 @@
 #pragma once
 #include "duel_state.h"
+#include "deck_document.h"
 #include <QObject>
 #include <QTcpSocket>
 #include <QTimer>
@@ -24,6 +25,10 @@ class DuelSession : public QObject {
     Q_PROPERTY(QVariantMap request READ request NOTIFY requestChanged)
     Q_PROPERTY(int chainMode READ chainMode WRITE setChainMode NOTIFY changed)
     Q_PROPERTY(QString eventText READ eventText NOTIFY changed)
+    Q_PROPERTY(bool siding READ siding NOTIFY changed)
+    Q_PROPERTY(bool sideSubmitted READ sideSubmitted NOTIFY changed)
+    Q_PROPERTY(QVariantMap submittedDeck READ submittedDeck NOTIFY changed)
+    Q_PROPERTY(QVariantList replays READ replays NOTIFY changed)
 public:
     explicit DuelSession(QObject* parent=nullptr);
     ~DuelSession() override;
@@ -36,6 +41,15 @@ public:
     Q_INVOKABLE void startDuel();
     Q_INVOKABLE void setObserver(bool value);
     Q_INVOKABLE bool submitDeck(const QUrl& file);
+    Q_INVOKABLE bool submitDeckData(const QVariantMap& deck);
+    Q_INVOKABLE bool createRoom(const QString& address,int port,const QString& nickname,const QString& roomName,const QString& password,const QVariantMap& settings);
+    Q_INVOKABLE void kickPlayer(int seat);
+    Q_INVOKABLE bool saveReplay(int index,const QUrl& file);
+    bool siding() const {return siding_;}
+    bool sideSubmitted() const {return sideSubmitted_;}
+    QVariantMap submittedDeck() const {return deck_.data();}
+    QVariantList replays() const;
+    const DeckList& deck() const {return deck_;}
     Q_INVOKABLE bool sendChat(const QString& message);
     Q_INVOKABLE bool answer(int serial, const QVariantList& choices);
     Q_INVOKABLE bool sumSelectionValid(int serial, const QVariantList& choices) const;
@@ -75,6 +89,7 @@ signals:
     void packetSent(quint8 opcode, const QByteArray& payload);
     void animationRequested(const QVariantMap& event);
     void soundRequested(const QString& sound);
+    void sideStarted();
 private:
     void receive();
     void drainPresentation();
@@ -101,6 +116,12 @@ private:
     int timeLimit_=0, timePlayer_=-1, timeLeft_[2]={0,0};
     int lifeChangeMessage_=0,lifeChangePlayer_=0;
     int gameNumber_=0;
+    int matchWins_[2]={0,0},matchDraws_=0;
+    bool siding_=false,sideSubmitted_=false;
+    DeckList deck_,matchDeck_,pendingDeck_;
+    QByteArray createPacket_;
+    struct ReplayEntry {QByteArray bytes;QString title;};
+    QVector<ReplayEntry> replays_;
     bool waiting_=false;
     QList<QPair<quint8,QByteArray>> pendingPresentation_;
     bool presentationEnabled_ = false;
