@@ -80,12 +80,14 @@ void ClientController::enableHome() {
 bool ClientController::restartPractice(){return engine_.startPractice(deckEditor_.data());}
 
 QVariantList ClientController::deckFiles() const {
-    QVariantList result;const QDir folder(QDir(root_).filePath("deck"));
+    QVariantList result;const QDir folder(QDir(root_).filePath("deck"));QHash<quint32,quint32> types;
     QDirIterator files(folder.path(),{"*.ydk"},QDir::Files,QDirIterator::Subdirectories);
     while(files.hasNext() && result.size()<2000) {
         const auto path=files.next();const QFileInfo info(path);const auto name=folder.relativeFilePath(path).chopped(4);
         const auto modified=info.lastModified().toLocalTime().toString("yyyy-MM-dd HH:mm");
-        result.append(QVariantMap{{"name",name},{"displayName",name+"  ·  "+modified},{"file",QUrl::fromLocalFile(path)},
+        DeckList deck;QString error;DeckList::read(QUrl::fromLocalFile(path),deck,error);
+        const auto kind=deck.boxKind([&](quint32 code){if(!types.contains(code))types[code]=catalog_.card(code).value("type").toUInt();return types[code];});
+        result.append(QVariantMap{{"name",name},{"boxKind",kind},{"displayName",name+"  ·  "+modified},{"file",QUrl::fromLocalFile(path)},
             {"modified",modified},{"modifiedAt",info.lastModified().toMSecsSinceEpoch()},{"created",info.birthTime().toLocalTime().toString("yyyy-MM-dd HH:mm")}});
     }
     std::sort(result.begin(),result.end(),[](const QVariant& a,const QVariant& b){
@@ -93,6 +95,11 @@ QVariantList ClientController::deckFiles() const {
         return xt!=yt?xt>yt:x["name"].toString().localeAwareCompare(y["name"].toString())<0;
     });
     return result;
+}
+QVariantList ClientController::previewDeck(const QUrl& file) const {
+    // 悬停只读取临时文档，不更换当前构筑，也不触碰未保存的编辑。
+    DeckDocument preview;preview.cardInfo=[this](quint32 code){return catalog_.card(code);};
+    return preview.open(file)?preview.sections():QVariantList{};
 }
 QVariantList ClientController::banlists() const {
     QVariantList result;

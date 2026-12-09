@@ -66,7 +66,7 @@ Item {
     function phaseLabel(value) { return ({1:"DP",2:"SP",4:"M1",8:"BP",16:"BP",32:"BP",64:"BP",128:"BP",256:"M2",512:"EP"})[value] || "" }
     signal cardActivated(int instance, var anchor)
     function placeIndex(p, l, s) { return interaction ? interaction.placeOption(p, l, s) : -1 }
-    readonly property real tiltDegrees: 20
+    property real tiltDegrees: 20
     readonly property real tiltSine: Math.cos(tiltDegrees * Math.PI / 180)
     // 原版相机到场心距离 sqrt(8²+7.8²)，场深 8；按当前场深 720 换算。
     // 固定相机距离，让远近透视随倾角变化；整体缩放仍由 Main 独立控制。

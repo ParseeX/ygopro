@@ -12,6 +12,7 @@ struct DeckList {
     static bool read(const QUrl& file, DeckList& result, QString& error);
     bool write(const QUrl& file, QString& error) const;
     QString validate(const DeckList* original=nullptr) const;
+    QString boxKind(const std::function<quint32(quint32)>& typeOf) const;
 };
 
 class DeckDocument : public QObject {

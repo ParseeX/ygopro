@@ -7,6 +7,19 @@
 #include <algorithm>
 #include <cmath>
 #include <QDebug>
+#include <QCoreApplication>
+#include <QStandardPaths>
+#include <QSaveFile>
+#include <QFileInfo>
+#include <QFile>
+#include <QDir>
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <dpapi.h>
+#endif
 namespace ygo::quick {
 namespace {
 QString transportError(QNetworkReply::NetworkError error) {
@@ -24,7 +37,11 @@ QString transportError(QNetworkReply::NetworkError error) {
 }
 }
 
-MyCardService::MyCardService(DuelSession& session,QObject* parent,const QUrl& endpoint):QObject(parent),session_(session),endpoint_(endpoint) {
+MyCardService::MyCardService(DuelSession& session,QObject* parent,const QUrl& endpoint,const QString& sessionFile):QObject(parent),sessionFile_(sessionFile),session_(session),endpoint_(endpoint) {
+    // 测试与诊断程序不访问正式账号文件；只有正式客户端使用默认路径。
+    if(sessionFile_.isEmpty() && QCoreApplication::applicationName()=="YGOProQuick" && endpoint_==QUrl("https://sapi.moecube.com:444/"))
+        sessionFile_=QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath("mycard-session.bin");
+    restoreSession();
     connect(&session_,&DuelSession::changed,this,[this]{
         if(!joining_)return;
         if(!session_.active()){joining_=false;fail(QStringLiteral("竞技房间连接已断开，请重新匹配以尝试重连"));}
@@ -36,6 +53,39 @@ MyCardService::MyCardService(DuelSession& session,QObject* parent,const QUrl& en
         }
     });
 }
+void MyCardService::restoreSession() {
+#ifdef Q_OS_WIN
+    if(sessionFile_.isEmpty())return;
+    QFile file(sessionFile_);if(!file.open(QIODevice::ReadOnly) || file.size()>65536)return;
+    auto bytes=file.readAll();DATA_BLOB input{DWORD(bytes.size()),reinterpret_cast<BYTE*>(bytes.data())},output{};
+    if(!CryptUnprotectData(&input,nullptr,nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&output))return;
+    const auto saved=QJsonDocument::fromJson(QByteArray(reinterpret_cast<const char*>(output.pbData),int(output.cbData))).object();
+    SecureZeroMemory(output.pbData,output.cbData);LocalFree(output.pbData);
+    if(saved["endpoint"].toString()!=endpoint_.toString() || saved["version"].toInt()!=1)return;
+    if(saved["token"].toString().isEmpty() || saved["username"].toString().isEmpty())return;
+    token_=saved["token"].toString();username_=saved["username"].toString();
+    // 匹配前仍由 authenticate 向服务器验证，离线启动不会误删登录凭据。
+#endif
+}
+bool MyCardService::saveSession() const {
+    if(sessionFile_.isEmpty())return true;
+#ifdef Q_OS_WIN
+    auto bytes=QJsonDocument(QJsonObject{{"version",1},{"endpoint",endpoint_.toString()},{"username",username_},{"token",token_}}).toJson(QJsonDocument::Compact);
+    DATA_BLOB input{DWORD(bytes.size()),reinterpret_cast<BYTE*>(bytes.data())},output{};
+    const bool encrypted=CryptProtectData(&input,L"YGOProQuick MyCard",nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&output);
+    SecureZeroMemory(bytes.data(),size_t(bytes.size()));
+    if(!encrypted)return false;
+    bool saved=false;
+    if(QDir().mkpath(QFileInfo(sessionFile_).absolutePath())) {
+        QSaveFile file(sessionFile_);
+        saved=file.open(QIODevice::WriteOnly) && file.write(reinterpret_cast<const char*>(output.pbData),output.cbData)==output.cbData && file.commit();
+    }
+    LocalFree(output.pbData);return saved;
+#else
+    return false;
+#endif
+}
+void MyCardService::clearSavedSession(){if(!sessionFile_.isEmpty())QFile::remove(sessionFile_);}
 void MyCardService::fail(const QString& error){busy_=matching_=false;error_=error;status_.clear();emit changed();}
 void MyCardService::request(const QString& path,const QByteArray& body,const QByteArray& auth,bool post,std::function<void(const QJsonObject&)> done,bool longPoll) {
     QNetworkRequest req(endpoint_.resolved(QUrl(path)));
@@ -59,7 +109,7 @@ void MyCardService::request(const QString& path,const QByteArray& body,const QBy
                 else fail(QStringLiteral("登录请求被服务器拒绝（400），请重试"));
                 return;
             }
-            if(code==401 || code==403){token_.clear();username_.clear();secret_.clear();clearHistory();}
+            if(code==401 || code==403){token_.clear();username_.clear();secret_.clear();clearSavedSession();clearHistory();}
             fail(code==409?QStringLiteral("账号已在其他客户端匹配，请先退出那边的匹配"):
                  code==401 || code==403?QStringLiteral("登录失效或账号密码不正确，请重新登录"):
                  code?QStringLiteral("MyCard 请求失败（%1），请稍后重试").arg(code):transportError(reply->error()));return;
@@ -74,7 +124,7 @@ void MyCardService::authenticate(std::function<void()> done) {
         const auto name=user["username"].toString();const auto value=user["u16Secret"];
         const double secret=value.toDouble(-1);
         if(name.isEmpty() || !value.isDouble() || secret<0 || secret>9007199254740991.0 || std::floor(secret)!=secret) {
-            token_.clear();username_.clear();fail(QStringLiteral("MyCard 未返回有效的对战身份"));return;
+            token_.clear();username_.clear();clearSavedSession();fail(QStringLiteral("MyCard 未返回有效的对战身份"));return;
         }
         username_=name;secret_=QString::number(qulonglong(secret));done();
     });
@@ -86,7 +136,7 @@ void MyCardService::login(const QString& account,const QString& password) {
     request("accounts/signin",QJsonDocument(QJsonObject{{"account",account.trimmed()},{"password",password}}).toJson(QJsonDocument::Compact),{},true,[this](const QJsonObject& result){
         token_=result["token"].toString();
         if(token_.isEmpty()){fail(QStringLiteral("此账号需要额外验证，暂时无法完成客户端登录"));return;}
-        authenticate([this]{busy_=false;status_=QStringLiteral("已登录");emit changed();});
+        authenticate([this]{busy_=false;status_=saveSession()?QStringLiteral("已登录"):QStringLiteral("已登录，但本机无法保存登录状态");emit changed();});
     });
 }
 bool MyCardService::match(const QVariantMap& data) {
@@ -106,7 +156,7 @@ bool MyCardService::match(const QVariantMap& data) {
     });return true;
 }
 void MyCardService::cancel(){++generation_;if(reply_){reply_->abort();reply_=nullptr;}busy_=matching_=false;deck_.clear();status_=QStringLiteral("已取消");emit changed();}
-void MyCardService::logout(){if(joining_)return;cancel();token_.clear();username_.clear();secret_.clear();status_.clear();error_.clear();clearHistory();emit changed();}
+void MyCardService::logout(){if(joining_)return;cancel();token_.clear();username_.clear();secret_.clear();clearSavedSession();status_.clear();error_.clear();clearHistory();emit changed();}
 
 void MyCardService::clearHistory() {
     ++historyGeneration_;

@@ -8,6 +8,10 @@ AbstractButton {
     id: box
     property string deckName: ""
     property bool opened: false
+    property bool selectionEnabled:false
+    property var files:[]
+    signal previewRequested(var file)
+    signal deckChosen(var file)
     property real fieldX: 307
     property real fieldY: 405
     property real tiltDegrees: 20
@@ -16,12 +20,12 @@ AbstractButton {
     readonly property real lidThickness: 5
     property real lift: hovered || lidMouse.containsMouse || activeFocus || opened ? 6 : 0
     readonly property real lidHeight: bodyHeight + lidThickness + lift
-    readonly property var projectionSource:pointAt(width/2,18,lidHeight)
+    readonly property var projectionSource:pointAt(width/2,-5,bodyHeight-6)
     property real opening: opened ? 1 : 0
     Behavior on opening { NumberAnimation { duration:380;easing.type:Easing.InOutCubic } }
     readonly property var lidCorners: lidAt(lidHeight, 3)
     function lidAt(z,inset) {
-        const n=inset || 0,a=opening*Math.PI/3
+        const n=inset || 0,a=opening*Math.PI*100/180
         return [[-n,-n],[width+n,-n],[width+n,height+n],[-n,height+n]].map(p=>
             pointAt(p[0],-n+(p[1]+n)*Math.cos(a),z+(p[1]+n)*Math.sin(a)))
     }
@@ -78,7 +82,7 @@ AbstractButton {
             // 盒盖抬起时露出的深色内沿，也遵循同一高度投影。
             face(rim,"#263740","#657b83")
             // 打开后露出的分隔槽与卡组脊背也放在实际盒身内。
-            if(box.opening>0.01) {
+            if(box.opening>0.01 && !box.selectionEnabled) {
                 c.globalAlpha=box.opening
                 for(let i=0;i<box.slotCount;++i) {
                     const x=18+i*(box.width-36)/box.slotCount,w=(box.width-48)/box.slotCount
@@ -95,6 +99,46 @@ AbstractButton {
     }
     contentItem: Item {
         Item {
+            objectName:"deckProjectorLens";z:3
+            x:box.projectionSource.x-6;y:box.projectionSource.y-3;width:12;height:6
+            Rectangle {anchors.fill:parent;radius:2;color:"#263b42";border.color:"#718d91"}
+            Rectangle {anchors.centerIn:parent;width:6;height:2;radius:1;color:"#b9e5d5"}
+        }
+        Item {
+            width:box.width;height:box.height;z:2
+            visible:box.selectionEnabled
+            opacity:box.opening
+            transform:Matrix4x4 {matrix:Geometry.matrix(box.cornersAt(box.bodyHeight-8),width,height)}
+            GridView {
+                id:deckGrid;objectName:"practiceDeckGrid"
+                x:14;y:8;width:parent.width-28;height:parent.height-16
+                clip:true;model:box.files;cellWidth:width/5;cellHeight:height
+                boundsBehavior:Flickable.StopAtBounds;flickableDirection:Flickable.VerticalFlick
+                ScrollBar.vertical:ScrollBar {policy:ScrollBar.AsNeeded;width:3}
+                WheelHandler {
+                    target:null
+                    onWheel:event=>{
+                        const delta=event.pixelDelta.y || event.angleDelta.y/120*deckGrid.cellHeight
+                        deckGrid.contentY=Math.max(deckGrid.originY,Math.min(deckGrid.originY+Math.max(0,deckGrid.contentHeight-deckGrid.height),deckGrid.contentY-delta))
+                        event.accepted=true
+                    }
+                }
+                delegate:Item {
+                    required property var modelData
+                    required property int index
+                    width:deckGrid.cellWidth;height:deckGrid.cellHeight
+                    DeckCaseButton {
+                        x:3;y:2;width:parent.width-6;height:parent.height-4
+                        compact:true;deckIndex:index;deckName:modelData.name;modified:modelData.modified
+                        boxKind:modelData.boxKind || "normal"
+                        onHoveredChanged:if(hovered)box.previewRequested(modelData.file)
+                        onActiveFocusChanged:if(activeFocus)box.previewRequested(modelData.file)
+                        onClicked:box.deckChosen(modelData.file)
+                    }
+                }
+            }
+        }
+        Item {
             id:lid
             objectName:"deckBoxLid"
             width:box.width;height:box.height
@@ -108,22 +152,6 @@ AbstractButton {
                 border.color:"#8c9fa5"
                 Rectangle {anchors.fill:parent;anchors.margins:4;radius:2;color:"transparent";border.color:"#467f969f"}
                 Rectangle {x:24;y:1;width:7;height:parent.height-2;color:Theme.own;opacity:0.8}
-                Item {
-                    objectName:"deckProjectorLens"
-                    x:parent.width/2-8;y:10;width:16;height:16
-                    opacity:Math.max(0,1-box.opening*4)
-                    Rectangle {anchors.centerIn:parent;width:26;height:22;radius:11;color:"#10a8e2cf"}
-                    Rectangle {anchors.fill:parent;radius:8;color:"#283a43";border.color:"#738e94"}
-                    Rectangle {anchors.fill:parent;anchors.margins:3;radius:5;color:"#183e43";border.color:"#89b9aa"}
-                    Rectangle {
-                        anchors.centerIn:parent;width:6;height:6;radius:3;color:"#c0e6d9"
-                        SequentialAnimation on opacity {
-                            running:box.visible && !box.opened;loops:Animation.Infinite
-                            NumberAnimation {from:0.65;to:0.95;duration:1800;easing.type:Easing.InOutSine}
-                            NumberAnimation {from:0.95;to:0.65;duration:1800;easing.type:Easing.InOutSine}
-                        }
-                    }
-                }
                 Item {
                     anchors.fill:parent;opacity:Math.max(0,1-box.opening*4)
                     Text {
@@ -144,7 +172,7 @@ AbstractButton {
             }
             // 盒盖超出底面时仍按真实投影后的表面响应点击。
             MouseArea {
-                id:lidMouse;anchors.fill:parent;hoverEnabled:true
+                id:lidMouse;anchors.fill:parent;hoverEnabled:true;enabled:!box.selectionEnabled
                 cursorShape:Qt.PointingHandCursor
                 onClicked:box.clicked()
             }

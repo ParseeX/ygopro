@@ -240,9 +240,11 @@ ApplicationWindow {
                     Layout.preferredWidth: 700
                     Layout.fillHeight: true
                     // 同一物理尺寸；立起的对手手牌按其落脚边缘的深度投影，不能用怪兽区深度。
-                    readonly property real ownHandSize: 116 * duelField.depthScale(710)
-                    readonly property real opponentHandSize: 116 * duelField.depthScale(10)
-                    readonly property real sceneHeight: duelField.projectedHeight + ownHandSize + opponentHandSize - 45
+                    readonly property real layoutDepthRatio:360*Math.sin(20*Math.PI/180)/duelField.cameraDistance
+                    function layoutDepthScale(y){return 1/(1+2*layoutDepthRatio/(1-layoutDepthRatio)*(1-y/720))}
+                    readonly property real ownHandSize:116*layoutDepthScale(710)
+                    readonly property real opponentHandSize:116*layoutDepthScale(10)
+                    readonly property real sceneHeight:720*Math.cos(20*Math.PI/180)/(1+layoutDepthRatio)+ownHandSize+opponentHandSize-45
                     // 拉开信息栏与场地、实体卡堆的距离。
                     readonly property real handTopSpace: 24 + Math.max(24, Math.min(48, height * 0.055))
                     readonly property real handControlSpace: Math.max(180, 220 * sceneScale)
@@ -283,7 +285,7 @@ ApplicationWindow {
                         Behavior on opacity {NumberAnimation {duration:180}}
                     }
                     ColumnLayout {
-                        id:practiceActions;objectName:"practicePreparation";visible:window.preparingPractice;z:6
+                        id:practiceActions;objectName:"practicePreparation";visible:window.preparingPractice && !practiceDeckPicker.visible;z:6
                         anchors.horizontalCenter:parent.horizontalCenter
                         anchors.bottom:parent.bottom;anchors.bottomMargin:20
                         width:Math.min(940,parent.width-32);spacing:8
@@ -312,6 +314,16 @@ ApplicationWindow {
                         targetPlayerHeight: opponentHand.heightFor(opponentHand.cards.length)
                     }
                     Item {
+                        id:tabletopRig;objectName:"tabletopCameraRig"
+                        readonly property point boxAnchor:{
+                            const z=practiceDeckPicker.zoom,w=duelStage.width,h=duelStage.height
+                            return practiceStorage.mapToItem(tabletopRig,practiceStorage.width/2,practiceStorage.height/2)
+                        }
+                        readonly property real targetScale:Math.min(760,duelStage.width*0.82)/(386*duelStage.sceneScale*duelField.depthScale(465))
+                        scale:1+(targetScale-1)*practiceDeckPicker.zoom
+                        transform:Translate {
+                            y:practiceDeckPicker.zoom*(duelStage.height*0.68-tabletopRig.y-tabletopRig.height/2-(tabletopRig.boxAnchor.y-tabletopRig.height/2)*tabletopRig.scale)
+                        }
                         width: parent.width - 12; height: duelStage.sceneHeight * duelStage.sceneScale
                         anchors.centerIn: parent
                         anchors.verticalCenterOffset: duelStage.handTopSpace / 2
@@ -332,6 +344,7 @@ ApplicationWindow {
                         DuelField {
                             hintedZones: duelAnimations.hintedZones
                             id: duelField
+                            tiltDegrees:20*(1-practiceDeckPicker.zoom)
                             objectName: "duelField"
                             width: parent.width; height: projectedHeight * duelStage.sceneScale
                             y: opponentHand.height - 10 * duelStage.sceneScale
@@ -349,16 +362,19 @@ ApplicationWindow {
                             id:practiceStorage
                             objectName:"practiceChangeDeck"
                             parent:duelField.tableSurface
-                            x:500-width/2;y:practiceDeckPicker.visible ? practiceDeckPicker.boxOpenY : 405;width:386;height:120;z:4
+                            x:500-width/2;y:405;width:386;height:120;z:4
                             Behavior on y {NumberAnimation {duration:380;easing.type:Easing.InOutCubic}}
                             fieldX:x;fieldY:y
                             tiltDegrees:duelField.tiltDegrees
                             cameraDistance:duelField.cameraDistance
                             visible:window.preparingPractice
                             deckName:client.deckEditor.title
-                            opened:practiceDeckPicker.visible
+                            opened:practiceDeckPicker.targetOpen
+                            selectionEnabled:practiceDeckPicker.visible;files:practiceDeckPicker.files
+                            onPreviewRequested:file=>practiceDeckPicker.preview(file)
+                            onDeckChosen:file=>practiceDeckPicker.deckChosen(file)
                             enabled:!client.engine.busy && !client.mycard.busy
-                            onClicked:practiceDeckPicker.open()
+                            onClicked:if(!practiceDeckPicker.visible)practiceDeckPicker.open()
                         }
                         FieldRow {
                             id: ownHand
@@ -605,122 +621,10 @@ ApplicationWindow {
     }
     DeckEditorDialog {id:deckEditorDialog;parent:duelStage;searchHost:editorSearchHost;libraryHost:editorLibraryHost}
     PracticeOpeningDialog {id:practiceOpening;anchors.centerIn:parent}
-    AnimatedDialog {
-        id:practiceDeckPicker;objectName:"practiceDeckPicker";title:"选择卡组";modal:true;parent:duelStage
-        width:Math.min(820,parent.width-32);height:header.height+topPadding+bottomPadding+deckGrid.cellHeight*2
-        padding:12;topPadding:8
-        // 与实际投影后的盒身下沿相接；小窗口打开时向上腾出完整两行的位置。
-        readonly property real boxOpenY: {
-            const scale=duelStage.sceneScale,stageHeight=duelStage.height
-            const limit=stageHeight-20-practiceActions.height-12-height-6
-            let low=0,high=405
-            for(let i=0;i<18;++i) {
-                const mid=(low+high)/2
-                if(duelField.tableSurface.mapToItem(duelStage,500,mid+practiceStorage.height).y>limit)high=mid
-                else low=mid
-            }
-            return low
-        }
-        readonly property point boxBottom: {
-            const scale=duelStage.sceneScale,stageWidth=duelStage.width,stageHeight=duelStage.height,boxY=practiceStorage.y
-            return practiceStorage.mapToItem(duelStage,practiceStorage.width/2,practiceStorage.height)
-        }
-        x:Math.max(16,Math.min(parent.width-width-16,boxBottom.x-width/2));y:boxBottom.y+6
-        property var files:[]
-        onAboutToShow:files=client.deckFiles()
-        Overlay.modal:Rectangle {color:"#18303a43"}
-        enter:Transition {
-            SequentialAnimation {
-                PropertyAction {property:"opacity";value:0}
-                PauseAnimation {duration:300}
-                ParallelAnimation {
-                    NumberAnimation {property:"opacity";from:0;to:1;duration:160}
-                    NumberAnimation {property:"scale";from:0.92;to:1;duration:180;easing.type:Easing.OutCubic}
-                }
-            }
-        }
-        header:Item {
-            implicitHeight:40
-            Text {x:16;anchors.verticalCenter:parent.verticalCenter;text:"选择卡组";color:Theme.text;font.family:"Microsoft YaHei UI";font.pixelSize:14;font.weight:Font.Medium}
-            Row {
-                anchors.right:parent.right;anchors.rightMargin:8;anchors.verticalCenter:parent.verticalCenter;spacing:8
-                UiButton {text:"关闭";onClicked:practiceDeckPicker.close()}
-            }
-        }
-        GridView {
-            id:deckGrid;objectName:"practiceDeckGrid"
-            anchors.fill:parent;clip:true;model:practiceDeckPicker.files
-            cellWidth:width/5;cellHeight:84
-            boundsBehavior:Flickable.StopAtBounds
-            flickableDirection:Flickable.VerticalFlick
-            ScrollBar.vertical:ScrollBar {policy:ScrollBar.AsNeeded}
-            // 鼠标停在卡组块上时，滚轮也直接滚动整个卡组列表。
-            WheelHandler {
-                target:null
-                onWheel:event=>{
-                    const delta=event.pixelDelta.y || event.angleDelta.y/120*deckGrid.cellHeight
-                    deckGrid.contentY=Math.max(deckGrid.originY,Math.min(deckGrid.originY+Math.max(0,deckGrid.contentHeight-deckGrid.height),deckGrid.contentY-delta))
-                    event.accepted=true
-                }
-            }
-            delegate:Item {
-                required property var modelData
-                required property int index
-                width:deckGrid.cellWidth;height:deckGrid.cellHeight
-                AbstractButton {
-                    id:deckChoice
-                    objectName:"practiceDeckChoice-"+index
-                    x:4;y:4;width:parent.width-8;height:parent.height-8
-                    hoverEnabled:true
-                    leftPadding:12;rightPadding:9;topPadding:9;bottomPadding:14
-                    background:Item {
-                        // 盒盖、正面和右侧面共用五像素厚度，呼应桌面上的实体卡盒。
-                        Canvas {
-                            anchors.fill:parent
-                            onWidthChanged:requestPaint()
-                            onHeightChanged:requestPaint()
-                            onPaint:{
-                                const c=getContext("2d");c.reset();c.lineWidth=1
-                                c.fillStyle="#5e727c";c.strokeStyle="#82969e"
-                                c.beginPath();c.moveTo(1,6);c.lineTo(6,1);c.lineTo(width-1,1);c.lineTo(width-6,6);c.closePath();c.fill();c.stroke()
-                                c.fillStyle="#293b44";c.strokeStyle="#647b85"
-                                c.beginPath();c.moveTo(width-6,6);c.lineTo(width-1,1);c.lineTo(width-1,height-6);c.lineTo(width-6,height-1);c.closePath();c.fill();c.stroke()
-                            }
-                        }
-                        Rectangle {
-                            x:1;y:6;width:parent.width-7;height:parent.height-7;radius:3
-                            color:deckChoice.hovered?"#455e68":"#344a55"
-                            border.color:deckChoice.hovered || deckChoice.activeFocus?Theme.own:"#6b818b"
-                            Behavior on color {ColorAnimation {duration:120}}
-                            Rectangle {x:4;y:4;width:3;height:parent.height-12;radius:1;color:Theme.own;opacity:0.65}
-                            Rectangle {x:1;y:parent.height-7;width:parent.width-2;height:1;color:"#647c86"}
-                            Rectangle {anchors.horizontalCenter:parent.horizontalCenter;y:parent.height-7;width:12;height:4;radius:1;color:"#263d46";border.color:"#81999f"}
-                        }
-                    }
-                    contentItem:Item {
-                        Column {
-                            anchors.verticalCenter:parent.verticalCenter;width:parent.width;spacing:4
-                        Text {
-                            objectName:"practiceDeckTitle-"+index
-                            width:parent.width
-                            text:modelData.name;textFormat:Text.PlainText;color:Theme.text
-                            font.family:"Microsoft YaHei UI";font.pixelSize:13;font.weight:Font.Medium
-                            wrapMode:Text.WrapAnywhere;maximumLineCount:2;elide:Text.ElideRight
-                        }
-                        Text {
-                            id:deckDate;width:parent.width
-                            text:modelData.modified;textFormat:Text.PlainText;color:"#9aabb7"
-                            font.family:"Microsoft YaHei UI";font.pixelSize:10
-                            fontSizeMode:Text.HorizontalFit;minimumPixelSize:7
-                        }
-                        }
-                    }
-                    ToolTip.visible:hovered
-                    ToolTip.text:modelData.name
-                    onClicked:{const file=modelData.file;practiceDeckPicker.close();deckEditorDialog.withSavedDraft(()=>client.deckEditor.open(file))}
-                }
-            }
-        }
+    DeckBoxPicker {
+        id:practiceDeckPicker;parent:duelStage;sourceBox:practiceStorage
+        currentSections:client.deckEditor.sections
+        onDeckChosen:file=>{practiceDeckPicker.close();deckEditorDialog.withSavedDraft(()=>client.deckEditor.open(file))}
     }
 
     AnimatedDialog {

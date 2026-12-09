@@ -18,7 +18,7 @@ class MyCardService : public QObject {
     Q_PROPERTY(QString historyError READ historyError NOTIFY historyChanged)
     Q_PROPERTY(bool historyHasMore READ historyHasMore NOTIFY historyChanged)
 public:
-    explicit MyCardService(DuelSession& session,QObject* parent=nullptr,const QUrl& endpoint=QUrl("https://sapi.moecube.com:444/"));
+    explicit MyCardService(DuelSession& session,QObject* parent=nullptr,const QUrl& endpoint=QUrl("https://sapi.moecube.com:444/"),const QString& sessionFile={});
     bool loggedIn() const{return !username_.isEmpty() && !token_.isEmpty();}
     bool busy() const{return busy_;}
     bool matching() const{return matching_;}
@@ -39,6 +39,10 @@ signals:
     void changed();
     void historyChanged();
 private:
+    void restoreSession();
+    bool saveSession() const;
+    void clearSavedSession();
+    QString sessionFile_;
     void clearHistory();
     void loadHistory(int limit);
     void request(const QString& path,const QByteArray& body,const QByteArray& auth,bool post,std::function<void(const QJsonObject&)> done,bool longPoll=false);

@@ -55,7 +55,7 @@ Item {
             }
         }
     }
-    // 光束收束到盒盖镜头，而非盒盖接缝；不覆盖卡图或拦截鼠标。
+    // 光束收束到盒身背面的固定镜头；不覆盖卡图或拦截鼠标。
     Canvas {
         id:beam
         y:parent.height;width:parent.width;height:projection.beamLength+projection.hoverLift

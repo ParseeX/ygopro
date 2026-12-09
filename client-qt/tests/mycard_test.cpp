@@ -7,10 +7,44 @@
 #include <QSslSocket>
 #include <QUrlQuery>
 #include <QDateTime>
+#include <QTemporaryDir>
+#include <QFile>
 using namespace ygo::quick;
 class MyCardTest : public QObject {
     Q_OBJECT
 private slots:
+    void savedLoginSurvivesRestartAndLogoutClearsIt() {
+#ifndef Q_OS_WIN
+        QSKIP("Windows 登录凭据保护测试");
+#else
+        QTemporaryDir directory;QVERIFY(directory.isValid());const auto path=directory.filePath("session.bin");
+        QTcpServer http;QVERIFY(http.listen(QHostAddress::LocalHost));int authStatus=200,signins=0;
+        connect(&http,&QTcpServer::newConnection,this,[&]{
+            auto* peer=http.nextPendingConnection();auto buffer=std::make_shared<QByteArray>();
+            connect(peer,&QTcpSocket::disconnected,peer,&QObject::deleteLater);
+            connect(peer,&QTcpSocket::readyRead,this,[&,peer,buffer]{
+                *buffer+=peer->readAll();if(!buffer->contains("\r\n\r\n"))return;
+                const bool signin=buffer->startsWith("POST /accounts/signin ");if(signin)++signins;
+                const int status=signin?200:authStatus;
+                const auto body=QJsonDocument(signin?QJsonObject{{"token","fixture-persisted-token"}}:QJsonObject{{"username","saved-tester"},{"u16Secret",123}}).toJson(QJsonDocument::Compact);
+                peer->write("HTTP/1.1 "+QByteArray::number(status)+" Result\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "+QByteArray::number(body.size())+"\r\n\r\n"+body);peer->disconnectFromHost();
+            });
+        });
+        const QUrl endpoint(QString("http://127.0.0.1:%1/").arg(http.serverPort()));DuelSession session;
+        {MyCardService account(session,nullptr,endpoint,path);account.login("saved-tester","fixture-password");QTRY_VERIFY(!account.busy());QVERIFY(account.loggedIn());}
+        QFile saved(path);QVERIFY(saved.open(QIODevice::ReadOnly));const auto encrypted=saved.readAll();saved.close();
+        QVERIFY(!encrypted.isEmpty());QVERIFY(!encrypted.contains("fixture-persisted-token"));QVERIFY(!encrypted.contains("fixture-password"));QVERIFY(!encrypted.contains("saved-tester"));
+        DeckList deck;deck.zones[0].fill(89631139,40);
+        {MyCardService restored(session,nullptr,endpoint,path);QVERIFY(restored.loggedIn());QCOMPARE(restored.username(),QString("saved-tester"));QCOMPARE(signins,1);
+            authStatus=503;QVERIFY(restored.match(deck.data()));QTRY_VERIFY(!restored.busy());QVERIFY(restored.loggedIn());QVERIFY(QFile::exists(path));}
+        {MyCardService wrongEndpoint(session,nullptr,QUrl("http://127.0.0.1:1/"),path);QVERIFY(!wrongEndpoint.loggedIn());}
+        {MyCardService restored(session,nullptr,endpoint,path);QVERIFY(restored.loggedIn());authStatus=401;QVERIFY(restored.match(deck.data()));QTRY_VERIFY(!restored.busy());QVERIFY(!restored.loggedIn());QVERIFY(!QFile::exists(path));}
+        {MyCardService account(session,nullptr,endpoint,path);authStatus=200;account.login("saved-tester","fixture-password");QTRY_VERIFY(!account.busy());QVERIFY(QFile::exists(path));account.logout();QVERIFY(!QFile::exists(path));}
+        {MyCardService restored(session,nullptr,endpoint,path);QVERIFY(!restored.loggedIn());}
+        QVERIFY(saved.open(QIODevice::WriteOnly));saved.write("invalid protected session");saved.close();
+        {MyCardService corrupt(session,nullptr,endpoint,path);QVERIFY(!corrupt.loggedIn());}
+#endif
+    }
     void signinBadRequestReason_data() {
         QTest::addColumn<QByteArray>("body");QTest::addColumn<QString>("expected");
         QTest::newRow("account")<<QByteArray("{\"message\":\"i_user_unexists\"}")<<QStringLiteral("未找到此账号，请检查用户名或邮箱");

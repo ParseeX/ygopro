@@ -102,6 +102,21 @@ QString DeckList::validate(const DeckList* original) const {
     }
     return {};
 }
+QString DeckList::boxKind(const std::function<quint32(quint32)>& typeOf) const {
+    // 同数量先看主卡组，仍相同则优先灵摆、仪式；副卡组不参与。
+    const quint32 masks[]={0x1000000,0x80,0x40,0x2000,0x800000,0x4000000};
+    const QString names[]={"pendulum","ritual","fusion","synchro","xyz","link"};
+    int total[6]={},main[6]={};bool effect=false,spell=false,trap=false;
+    for(int zone=0;zone<2;++zone)for(auto code:zones[zone]) {
+        const auto type=typeOf(code);
+        effect|=(type&0x21)==0x21;spell|=bool(type&2);trap|=bool(type&4);
+        if(!(type&1))continue;
+        for(int i=0;i<6;++i)if(type&masks[i]){++total[i];if(zone==0)++main[i];}
+    }
+    int best=-1;
+    for(int i=0;i<6;++i)if(total[i]>0 && (best<0 || total[i]>total[best] || (total[i]==total[best] && main[i]>main[best])))best=i;
+    return best>=0?names[best]:effect?QString("effect"):spell?QString("spell"):trap?QString("trap"):QString("normal");
+}
 QVariantList DeckDocument::sections() const {
     QVariantList result;
     for(int z=0;z<3;++z) {

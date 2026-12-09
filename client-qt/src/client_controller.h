@@ -42,6 +42,7 @@ public:
     Q_INVOKABLE void enableHome();
     Q_INVOKABLE bool restartPractice();
     Q_INVOKABLE QVariantList deckFiles() const;
+    Q_INVOKABLE QVariantList previewDeck(const QUrl& file) const;
     Q_INVOKABLE QVariantList banlists() const;
     Q_INVOKABLE QVariantList deckSearch(const QString& text,const QVariantMap& filters) const {return catalog_.deckSearch(text,filters);}
     Q_INVOKABLE QVariantList declarationFlags(bool race) const;

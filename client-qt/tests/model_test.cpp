@@ -31,6 +31,23 @@ private:
         QSqlDatabase::removeDatabase(connection);
     }
 private slots:
+    void deckBoxColorFollowsSummoningAndMainDeckTies() {
+        // 测试编号本身用作卡片类型，隔离卡库和图片加载。
+        const auto type=[](quint32 value){return value;};DeckList deck;
+        QCOMPARE(deck.boxKind(type),QString("normal"));
+        deck.zones[0]={17};QCOMPARE(deck.boxKind(type),QString("normal"));
+        deck.zones[0]={4,17};QCOMPARE(deck.boxKind(type),QString("trap"));
+        deck.zones[0]={2,4};QCOMPARE(deck.boxKind(type),QString("spell"));
+        deck.zones[0]={33,2,4};QCOMPARE(deck.boxKind(type),QString("effect"));
+        deck.zones[0]={0x81,0x81};deck.zones[1]={0x2041,0x41};
+        QCOMPARE(deck.boxKind(type),QString("ritual"));
+        deck.zones[1].append(0x41);QCOMPARE(deck.boxKind(type),QString("fusion"));
+        deck.zones[0]={0x1000021,0x1000021};deck.zones[1]={0x4000001,0x4000001};
+        deck.zones[2].fill(0x41,15);QCOMPARE(deck.boxKind(type),QString("pendulum"));
+        deck.zones[0]={33};deck.zones[1]={0x2001,0x2001,0x800001};QCOMPARE(deck.boxKind(type),QString("synchro"));
+        deck.zones[1]={0x800001,0x800001,0x4000001};QCOMPARE(deck.boxKind(type),QString("xyz"));
+        deck.zones[1]={0x4000001};QCOMPARE(deck.boxKind(type),QString("link"));
+    }
     void decksSortByModificationAndChooseDatedBanlist() {
         QTemporaryDir root;QVERIFY(root.isValid());makeDatabase(root.filePath("cards.cdb"));QDir().mkpath(root.filePath("deck"));
         const auto old=root.filePath("deck/z-old.ydk"),recent=root.filePath("deck/a-new.ydk");
@@ -40,6 +57,9 @@ private slots:
         const auto files=client.deckFiles();QCOMPARE(files.size(),2);QCOMPARE(files[0].toMap()["name"].toString(),QString("a-new"));QVERIFY(files[0].toMap()["displayName"].toString().contains("2026-08-02"));
         auto* editor=qobject_cast<DeckDocument*>(client.deckEditor());QVERIFY(editor->open(QUrl::fromLocalFile(recent)));QCOMPARE(editor->banlistIndex(),2);QCOMPARE(editor->cardLimit(89631139),2);
         QVERIFY(!editor->fileTimes()["modified"].toString().isEmpty());QVERIFY(editor->open(QUrl::fromLocalFile(old)));QCOMPARE(editor->banlistIndex(),3);
+        const auto before=editor->file();const auto preview=client.previewDeck(QUrl::fromLocalFile(recent));
+        QCOMPARE(preview.size(),3);QCOMPARE(preview[0].toMap()["cards"].toList().size(),1);
+        QCOMPARE(editor->file(),before);QCOMPARE(files[0].toMap()["boxKind"].toString(),QString("normal"));
     }
     void savingDraftDuringSideDeckingDoesNotOverwriteMatchDeck() {
         QTemporaryDir dir;DeckDocument doc;doc.cardInfo=[](quint32 id){return QVariantMap{{"name",QString::number(id)},{"type",17}};};

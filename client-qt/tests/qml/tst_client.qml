@@ -182,9 +182,13 @@ Item {
                 verify(findChild(dialog,"mycardHeaderLogout").visible);verify(findChild(dialog,"mycardHeaderClose").visible)
                 verify(!findChild(dialog,"mycardStartMatch").visible)
                 mouseWheel(list,40,40,0,-120);compare(accountFixture.historyMoreCalls,1)
+                const loading=findChild(dialog,"mycardHistoryProgress")
+                verify(loading.visible);compare(loading.text,"正在加载更早战绩…")
+                verify(loading.mapToItem(dialog.contentItem,0,0).y+loading.height<=dialog.contentItem.height,"加载提示不被列表裁掉")
                 mouseWheel(list,40,40,0,-120);compare(accountFixture.historyMoreCalls,1)
                 accountFixture.history=records.concat(records);accountFixture.historyLoading=false;accountFixture.historyChanged();wait(30)
                 compare(list.count,20);compare(list.contentY,0)
+                mouseWheel(list,40,40,0,-120);tryVerify(()=>list.contentY>0,1000,"滚轮应移动已有记录")
                 list.positionViewAtEnd();verify(list.contentY>0)
                 const before=list.contentY
                 mouseWheel(list,40,40,0,-120);compare(accountFixture.historyMoreCalls,2)
