@@ -246,16 +246,16 @@ ApplicationWindow {
                         720 * Math.cos(28 * Math.PI / 180) / 1.07 + 116
                         + 116 / (1 + 2 * 0.07 / 0.93 * (1 - 10 / 720)) - 45)
                     readonly property real sceneScale: Math.min((width - 12) / 1000, (height - 12 - handTopSpace) / scaleHeight)
-                    color: "#101a27"
+                    // 以低对比的石墨色托住卡图，避免风景图片干扰场面阅读。
+                    color: "#181d23"
+                    gradient: Gradient {
+                        GradientStop { position: 0; color: "#20262d" }
+                        GradientStop { position: 0.55; color: "#181d23" }
+                        GradientStop { position: 1; color: "#11161c" }
+                    }
                     radius: 8
                     border.color: "#2e4153"
                     clip: true
-                    Image {
-                        anchors.fill: parent
-                        source: client.assets.background || ""
-                        fillMode: Image.PreserveAspectCrop
-                        opacity: 0.3
-                    }
                     DuelStatusPanel {
                         id: fieldStatus; objectName: "fieldStatusPanel"
                         anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
