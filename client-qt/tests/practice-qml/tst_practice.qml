@@ -121,6 +121,13 @@ Item {
             wait(80)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-box-real.png")
             const grid=findChild(picker.contentItem,"practiceDeckGrid"),actualFiles=picker.files
+            const originalFile=String(client.deckEditor.file),originalData=JSON.stringify(client.deckEditor.data)
+            const hoveredChoice=findChild(picker.contentItem,"practiceDeckChoice-0")
+            mouseMove(hoveredChoice,hoveredChoice.width/2,hoveredChoice.height/2);wait(120)
+            mouseClick(hoveredChoice,hoveredChoice.width/2,hoveredChoice.height/2,Qt.RightButton)
+            tryCompare(picker,"visible",false);compare(String(client.deckEditor.file),originalFile)
+            compare(JSON.stringify(client.deckEditor.data),originalData);verify(prep.visible)
+            mouseClick(box);tryCompare(picker,"opened",true)
             picker.files=Array.from({length:30},(_,i)=>({name:["黑猫卡牌","GENESYS 肃声","青眼白龙构筑","王之仆人黑魔术师","终极","魔术师与黑魔女"][i%6],boxKind:["synchro","ritual","fusion","pendulum","link"][i%5],modified:"2026-12-10 12:34",file:actualFiles[i%actualFiles.length].file}))
             for(const size of [[1100,760],[1920,1080]]) {
                 ui.width=size[0];ui.height=size[1];wait(500)
@@ -133,6 +140,9 @@ Item {
                 grid.positionViewAtBeginning();wait(50)
                 const title=findChild(picker.contentItem,"practiceDeckTitle-1")
                 verify(!title.truncated,"名称直接排在盒面")
+                compare(title.color,findChild(picker.contentItem,"deckDateText-1").color,"两张贴纸采用统一字色")
+                const firstBox=findChild(picker.contentItem,"practiceDeckChoice-0")
+                compare(firstBox.width,grid.cellWidth,"卡盒之间不留额外空隙")
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-choices-"+size[0]+".png")
                 const first=findChild(picker.contentItem,"practiceDeckChoice-0")
                 const before=JSON.stringify(client.deckEditor.data)

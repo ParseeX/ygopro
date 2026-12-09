@@ -266,15 +266,16 @@ ApplicationWindow {
                     clip: true
                     DeckProjection {
                         id:homeProjection;objectName:"homeDeckProjection";z:5
+                        beamOccluder:practiceStorage.lidSurface
                         sections:client.deckEditor.sections
                         readonly property point lightSource:{
                             const scale=duelStage.sceneScale,w=duelStage.width,h=duelStage.height,lift=practiceStorage.lidHeight
                             const p=practiceStorage.projectionSource
                             return practiceStorage.mapToItem(duelStage,p.x,p.y)
                         }
-                        beamLength:Math.max(36,65*duelStage.sceneScale)
+                        beamLength:Math.max(18,26*duelStage.sceneScale)
                         sourceX:lightSource.x-x
-                        availableHeight:Math.max(100,lightSource.y-beamLength-fieldStatus.height-34)
+                        availableHeight:Math.max(100,lightSource.y-Math.max(36,65*duelStage.sceneScale)-fieldStatus.height-34)
                         maximumWidth:Math.min(420,duelStage.width*0.44)
                         anchors.horizontalCenter:parent.horizontalCenter
                         y:lightSource.y-height-beamLength
@@ -322,7 +323,7 @@ ApplicationWindow {
                         readonly property real targetScale:Math.min(760,duelStage.width*0.82)/(386*duelStage.sceneScale*duelField.depthScale(465))
                         scale:1+(targetScale-1)*practiceDeckPicker.zoom
                         transform:Translate {
-                            y:practiceDeckPicker.zoom*(duelStage.height*0.68-tabletopRig.y-tabletopRig.height/2-(tabletopRig.boxAnchor.y-tabletopRig.height/2)*tabletopRig.scale)
+                            y:practiceDeckPicker.zoom*(duelStage.height*0.715-tabletopRig.y-tabletopRig.height/2-(tabletopRig.boxAnchor.y-tabletopRig.height/2)*tabletopRig.scale)
                         }
                         width: parent.width - 12; height: duelStage.sceneHeight * duelStage.sceneScale
                         anchors.centerIn: parent
@@ -696,7 +697,10 @@ ApplicationWindow {
         }
     }
     DuelInteraction { id: duelInteraction; objectName: "duelInteraction"; anchors.fill: parent; z: 100 }
-    MouseArea { anchors.fill: parent; z: 101; enabled: !deckEditorDialog.visible; acceptedButtons: Qt.RightButton; onClicked: duelInteraction.cancelOrFinish() }
+    MouseArea {
+        anchors.fill:parent;z:101;enabled:!deckEditorDialog.visible;acceptedButtons:Qt.RightButton
+        onClicked: {if(practiceDeckPicker.visible)practiceDeckPicker.close();else duelInteraction.cancelOrFinish()}
+    }
     ResponseDialog {
         autoOpen: !duelInteraction.handlesRequest
         id: responseDialog; anchors.centerIn: parent

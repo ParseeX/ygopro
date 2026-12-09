@@ -10,7 +10,7 @@ AbstractButton {
     property int deckIndex:0
     property string boxKind:"normal"
     readonly property color faceColor:({fusion:"#76618c",ritual:"#557898",synchro:"#d4d8d7",xyz:"#343943",link:"#397aa1",pendulum:"#b48055",effect:"#b48055",spell:"#438a7a",trap:"#a45c86",normal:"#bd9e65"})[boxKind] || "#bd9e65"
-    readonly property color ink:boxKind==="synchro" || boxKind==="normal"?"#28363d":"#f2f4ef"
+    readonly property color ink:"#34464c"
     objectName:"practiceDeckChoice-"+deckIndex
     hoverEnabled:true
     padding:0
@@ -34,20 +34,27 @@ AbstractButton {
         }
     }
     contentItem:Item {
-        Text {
-            objectName:"practiceDeckTitle-"+control.deckIndex
-            x:8;y:5;width:parent.width-16;height:parent.height*0.43-9
-            text:control.deckName;textFormat:Text.PlainText;color:control.ink
-            font.family:"Microsoft YaHei UI";font.pixelSize:control.compact?9:13;font.weight:Font.Medium
-            horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
-            wrapMode:Text.WrapAnywhere;maximumLineCount:3;elide:Text.ElideRight
+        Rectangle {
+            objectName:"deckNameSticker-"+control.deckIndex
+            x:7;y:5;width:parent.width-14;height:parent.height*0.43-9
+            color:"#d8dfd6";radius:1;rotation:-0.6
+            border.color:"#eef0e8";border.width:0.5
+            Text {
+                objectName:"practiceDeckTitle-"+control.deckIndex
+                anchors.fill:parent;anchors.margins:3
+                text:control.deckName;textFormat:Text.PlainText;color:control.ink
+                font.family:"Microsoft YaHei UI";font.pixelSize:control.compact?9:13;font.weight:Font.Medium
+                horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
+                wrapMode:Text.WrapAnywhere;maximumLineCount:3;elide:Text.ElideRight
+            }
         }
         Rectangle {
             x:9;y:parent.height*0.72;width:parent.width-18;height:control.compact?20:30
             radius:1;color:"#d8dfd6";rotation:-1
             Text {
                 anchors.centerIn:parent
-                text:control.modified.replace(" ","\n");textFormat:Text.PlainText;color:"#34464c"
+                objectName:"deckDateText-"+control.deckIndex
+                text:control.modified.replace(" ","\n");textFormat:Text.PlainText;color:control.ink
                 font.family:"Microsoft YaHei UI";font.pixelSize:control.compact?6:9
             }
         }

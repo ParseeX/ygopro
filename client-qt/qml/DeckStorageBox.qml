@@ -24,6 +24,7 @@ AbstractButton {
     property real opening: opened ? 1 : 0
     Behavior on opening { NumberAnimation { duration:380;easing.type:Easing.InOutCubic } }
     readonly property var lidCorners: lidAt(lidHeight, 3)
+    property alias lidSurface:lid
     function lidAt(z,inset) {
         const n=inset || 0,a=opening*Math.PI*100/180
         return [[-n,-n],[width+n,-n],[width+n,height+n],[-n,height+n]].map(p=>
@@ -79,8 +80,15 @@ AbstractButton {
             const tabX=box.width/2,front=box.height+0.5
             face([box.pointAt(tabX-15,front,box.bodyHeight),box.pointAt(tabX+15,front,box.bodyHeight),
                   box.pointAt(tabX+15,front,box.bodyHeight-42),box.pointAt(tabX-15,front,box.bodyHeight-42)],"#24363f","#6b858c")
-            // 盒盖抬起时露出的深色内沿，也遵循同一高度投影。
-            face(rim,"#263740","#657b83")
+            // 六单位的实体包边与八单位的内壁落差，盒内卡盒贴着内壁摆放。
+            const innerTop=box.cornersAt(box.bodyHeight,-6),innerFloor=box.cornersAt(box.bodyHeight-8,-6)
+            face(rim,"#526873","#8ca0a6")
+            face(innerFloor,"#263740","#273a42")
+            for(let i=0;i<4;++i) {
+                const j=(i+1)%4
+                face([rim[i],rim[j],innerTop[j],innerTop[i]],i===0?"#72878f":"#526873","#8a9da4")
+                face([innerTop[i],innerTop[j],innerFloor[j],innerFloor[i]],i===0?"#23343d":"#344b56","#4a626d")
+            }
             // 打开后露出的分隔槽与卡组脊背也放在实际盒身内。
             if(box.opening>0.01 && !box.selectionEnabled) {
                 c.globalAlpha=box.opening
@@ -99,19 +107,13 @@ AbstractButton {
     }
     contentItem: Item {
         Item {
-            objectName:"deckProjectorLens";z:3
-            x:box.projectionSource.x-6;y:box.projectionSource.y-3;width:12;height:6
-            Rectangle {anchors.fill:parent;radius:2;color:"#263b42";border.color:"#718d91"}
-            Rectangle {anchors.centerIn:parent;width:6;height:2;radius:1;color:"#b9e5d5"}
-        }
-        Item {
             width:box.width;height:box.height;z:2
             visible:box.selectionEnabled
             opacity:box.opening
             transform:Matrix4x4 {matrix:Geometry.matrix(box.cornersAt(box.bodyHeight-8),width,height)}
             GridView {
                 id:deckGrid;objectName:"practiceDeckGrid"
-                x:14;y:8;width:parent.width-28;height:parent.height-16
+                x:6;y:6;width:parent.width-12;height:parent.height-12
                 clip:true;model:box.files;cellWidth:width/5;cellHeight:height
                 boundsBehavior:Flickable.StopAtBounds;flickableDirection:Flickable.VerticalFlick
                 ScrollBar.vertical:ScrollBar {policy:ScrollBar.AsNeeded;width:3}
@@ -128,7 +130,7 @@ AbstractButton {
                     required property int index
                     width:deckGrid.cellWidth;height:deckGrid.cellHeight
                     DeckCaseButton {
-                        x:3;y:2;width:parent.width-6;height:parent.height-4
+                        x:0;y:0;width:parent.width;height:parent.height
                         compact:true;deckIndex:index;deckName:modelData.name;modified:modelData.modified
                         boxKind:modelData.boxKind || "normal"
                         onHoveredChanged:if(hovered)box.previewRequested(modelData.file)

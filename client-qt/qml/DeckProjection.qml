@@ -8,6 +8,8 @@ Item {
     property real maximumWidth: 420
     property real beamLength: 60
     property real sourceX:width/2
+    property var beamOccluder:null
+    function refreshBeam(){beam.requestPaint()}
     signal editRequested()
     property real hoverLift:pointer.containsMouse?3:0
     Behavior on hoverLift {NumberAnimation {duration:160;easing.type:Easing.OutCubic}}
@@ -61,15 +63,32 @@ Item {
         y:parent.height;width:parent.width;height:projection.beamLength+projection.hoverLift
         onWidthChanged:requestPaint()
         onHeightChanged:requestPaint()
-        Connections {target:projection;function onSourceXChanged(){beam.requestPaint()}}
+        Connections {
+            target:projection
+            function onSourceXChanged(){beam.requestPaint()}
+            function onXChanged(){beam.requestPaint()}
+            function onYChanged(){beam.requestPaint()}
+            function onBeamOccluderChanged(){beam.requestPaint()}
+        }
         onPaint:{
             const c=getContext("2d");c.reset()
             const g=c.createLinearGradient(0,0,0,height)
             g.addColorStop(0,"#08a8e2cf");g.addColorStop(0.6,"#18a8e2cf");g.addColorStop(1,"#42c6ffeb")
             c.fillStyle=g;c.beginPath();c.moveTo(4,0);c.lineTo(width-4,0)
             c.lineTo(projection.sourceX+2,height);c.lineTo(projection.sourceX-2,height);c.closePath();c.fill()
+            // 灯体藏在盒背，只以柔和的出光点交代光束来源。
+            c.fillStyle="#55c6ffeb";c.beginPath();c.ellipse(projection.sourceX-3,height-2,6,2);c.fill()
             c.strokeStyle="#24a8e2cf";c.lineWidth=1
             c.beginPath();c.moveTo(4,0);c.lineTo(projection.sourceX-2,height);c.moveTo(width-4,0);c.lineTo(projection.sourceX+2,height);c.stroke()
+            // 盒盖是不透明实体：用实际投影后的四角遮挡光束，而非固定遮罩。
+            const lid=projection.beamOccluder
+            if(lid) {
+                const points=[[0,0],[lid.width,0],[lid.width,lid.height],[0,lid.height]].map(p=>lid.mapToItem(beam,p[0],p[1]))
+                c.globalCompositeOperation="destination-out";c.fillStyle="#ffffff"
+                c.beginPath();c.moveTo(points[0].x,points[0].y)
+                for(let i=1;i<4;++i)c.lineTo(points[i].x,points[i].y)
+                c.closePath();c.fill();c.globalCompositeOperation="source-over"
+            }
         }
     }
     }

@@ -25,16 +25,17 @@ Item {
     Timer {
         interval:16;repeat:true;running:picker.visible
         // 场地矩阵、相机缩放及布局会在同一帧更新；完成后再读取光源的最终坐标。
-        onTriggered:{const p=picker.sourceBox.projectionSource;projection.lightSource=picker.sourceBox.mapToItem(picker,p.x,p.y)}
+        onTriggered:{const p=picker.sourceBox.projectionSource;projection.lightSource=picker.sourceBox.mapToItem(picker,p.x,p.y);projection.refreshBeam()}
     }
     Shortcut {sequence:"Escape";enabled:picker.targetOpen;onActivated:picker.close()}
     DeckProjection {
         id:projection;objectName:"pickerDeckProjection"
         sections:picker.previewSections;enabled:false
+        beamOccluder:picker.sourceBox.lidSurface
         property point lightSource:Qt.point(picker.width/2,picker.height/2)
-        maximumWidth:Math.min(420,picker.width*0.55)
-        availableHeight:Math.max(80,lightSource.y-115)
-        beamLength:28;sourceX:lightSource.x-x
+        maximumWidth:Math.min(560,picker.width*0.68)
+        availableHeight:Math.max(80,lightSource.y-beamLength-(picker.width<800?80:40))
+        beamLength:Math.max(48,picker.height*0.07);sourceX:lightSource.x-x
         x:(picker.width-width)/2;y:lightSource.y-height-beamLength
         opacity:Math.max(0,(picker.zoom-0.45)/0.55)
     }
