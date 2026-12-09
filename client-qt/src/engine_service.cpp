@@ -37,7 +37,7 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
                 else {
                     // 回退缓存包含从起点到新进度的完整路径，替换旧路径；正常响应只追加新事件。
                     if(practiceReset_) {
-                        const auto meta=QJsonDocument(QJsonObject{{"players",QJsonArray{QStringLiteral("练习"),QStringLiteral("空场对手")}}}).toJson(QJsonDocument::Compact);
+                        const auto meta=QJsonDocument(QJsonObject{{"players",QJsonArray{QStringLiteral("练习"),QStringLiteral("机器人")}}}).toJson(QJsonDocument::Compact);
                         practiceReplay_="YQRP1\n";practiceReplay_+=wire::integer(meta.size());practiceReplay_+=meta;
                     }
                     wire::Reader frames(cache);frames.skip(6);

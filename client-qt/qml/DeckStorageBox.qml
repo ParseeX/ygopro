@@ -16,7 +16,14 @@ AbstractButton {
     readonly property real lidThickness: 5
     property real lift: hovered || lidMouse.containsMouse || activeFocus || opened ? 6 : 0
     readonly property real lidHeight: bodyHeight + lidThickness + lift
-    readonly property var lidCorners: cornersAt(lidHeight, 3)
+    property real opening: opened ? 1 : 0
+    Behavior on opening { NumberAnimation { duration:380;easing.type:Easing.InOutCubic } }
+    readonly property var lidCorners: lidAt(lidHeight, 3)
+    function lidAt(z,inset) {
+        const n=inset || 0,a=opening*Math.PI/3
+        return [[-n,-n],[width+n,-n],[width+n,height+n],[-n,height+n]].map(p=>
+            pointAt(p[0],-n+(p[1]+n)*Math.cos(a),z+(p[1]+n)*Math.sin(a)))
+    }
     implicitWidth: 460; implicitHeight: 120
     padding:0;hoverEnabled:true
     opacity:enabled?1:0.6
@@ -33,7 +40,7 @@ AbstractButton {
     onLidCornersChanged:shell.requestPaint()
     background: Canvas {
         id:shell
-        readonly property real margin:120
+        readonly property real margin:300
         x:-margin;y:-margin;width:box.width+margin*2;height:box.height+margin*2
         antialiasing:true
         onPaint: {
@@ -68,7 +75,19 @@ AbstractButton {
                   box.pointAt(tabX+15,front,box.bodyHeight-42),box.pointAt(tabX-15,front,box.bodyHeight-42)],"#24363f","#6b858c")
             // 盒盖抬起时露出的深色内沿，也遵循同一高度投影。
             face(rim,"#263740","#657b83")
-            const bottom=box.cornersAt(box.bodyHeight+box.lift,3)
+            // 打开后露出的分隔槽与卡组脊背也放在实际盒身内。
+            if(box.opening>0.01) {
+                c.globalAlpha=box.opening
+                for(let i=0;i<6;++i) {
+                    const x=18+i*(box.width-36)/6,w=(box.width-48)/6
+                    const top=[box.pointAt(x,12,box.bodyHeight-9),box.pointAt(x+w,12,box.bodyHeight-9),
+                        box.pointAt(x+w,box.height-12,box.bodyHeight-9),box.pointAt(x,box.height-12,box.bodyHeight-9)]
+                    face(top,i%2?"#647781":"#526970","#8a9ca2")
+                    for(let j=0;j<3;++j){c.beginPath();const a=box.pointAt(x+5+j*3,18,box.bodyHeight-8),b=box.pointAt(x+5+j*3,box.height-18,box.bodyHeight-8);c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.strokeStyle="#89999e";c.lineWidth=1;c.stroke()}
+                }
+                c.globalAlpha=1
+            }
+            const bottom=box.lidAt(box.bodyHeight+box.lift,3)
             sides(bottom,box.lidCorners,"#455d67","#80959c")
         }
     }
@@ -87,20 +106,22 @@ AbstractButton {
                 border.color:"#8c9fa5"
                 Rectangle {anchors.fill:parent;anchors.margins:4;radius:2;color:"transparent";border.color:"#467f969f"}
                 Rectangle {x:24;y:1;width:7;height:parent.height-2;color:Theme.own;opacity:0.8}
-                Text {
-                    x:48;y:22;text:"当前卡组";color:Theme.secondary
-                    font.pixelSize:13;font.letterSpacing:1
-                }
-                Text {
-                    objectName:"practiceDeckName"
-                    x:46;y:46;width:parent.width-90
-                    text:box.deckName;elide:Text.ElideRight
-                    color:Theme.text;font.pixelSize:24;font.weight:Font.DemiBold
-                }
-                Text {
-                    anchors.right:parent.right;anchors.rightMargin:26
-                    anchors.bottom:parent.bottom;anchors.bottomMargin:18
-                    text:"更换卡组  ›";color:Theme.own;font.pixelSize:13
+                Item {
+                    anchors.fill:parent;opacity:Math.max(0,1-box.opening*4)
+                    Text {
+                        x:48;y:23;text:"当前卡组";color:"#d0dcdf"
+                        font.family:"Microsoft YaHei UI";font.pixelSize:14;font.weight:Font.Normal
+                    }
+                    Text {
+                        objectName:"practiceDeckName"
+                        x:47;y:47;width:parent.width-100
+                        text:box.deckName;elide:Text.ElideRight
+                        color:"#f3f5f3";font.family:"Microsoft YaHei UI";font.pixelSize:22;font.weight:Font.Medium
+                    }
+                    Text {
+                        anchors.right:parent.right;anchors.rightMargin:28;y:83
+                        text:"更换卡组  ›";color:"#c1e8dd";font.family:"Microsoft YaHei UI";font.pixelSize:12
+                    }
                 }
             }
             // 盒盖超出底面时仍按真实投影后的表面响应点击。

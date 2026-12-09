@@ -10,6 +10,37 @@ using namespace ygo::quick;
 class EngineTest:public QObject {
     Q_OBJECT
 private slots:
+    void practiceRobotHandAndDamage() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));client.enableHome();
+        auto* service=qobject_cast<EngineService*>(client.engine());auto& session=client.duelSession();session.setChainMode(1);
+        // 强引的番兵削手，火球烧血：通过真实脚本验证机器人并非只显示在界面上。
+        for(const quint32 code:{42829885u,46130346u}) {
+            DeckList deck;for(int i=0;i<40;++i)deck.zones[0].append(code);
+            QVERIFY(service->startCustomPractice(deck.data(),{code}));
+            QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty(),15000);
+            QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));
+            const auto initial=session.state().scene();
+            QCOMPARE(client.scene()["opponentHand"].toList().size(),5);QCOMPARE(client.scene()["opponentDeck"].toList().size(),35);
+            QCOMPARE(session.info()["opponentName"].toString(),QStringLiteral("机器人"));QCOMPARE(session.state().lp[1],8000);
+            for(const auto& card:initial["opponentHand"].toList())QCOMPARE(card.toMap()["code"].toUInt(),89631155u);
+            for(int step=0;step<16 && session.state().scene()["ownGrave"].toList().isEmpty();++step) {
+                QTRY_VERIFY(!service->busy() && !session.request().isEmpty());
+                const auto request=session.request();const auto options=request["options"].toList();int selected=0;
+                for(int i=0;i<options.size();++i)if(options[i].toMap()["action"]==QStringLiteral("发动效果")){selected=i;break;}
+                QVERIFY(session.answer(request["serial"].toInt(),{selected}));
+                QTest::qWait(20);QTRY_VERIFY(!service->busy() && !session.request().isEmpty());
+                QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));
+            }
+            QCOMPARE(session.state().scene()["ownGrave"].toList().size(),1);
+            if(code==42829885u){QCOMPARE(client.scene()["opponentHand"].toList().size(),4);QCOMPARE(client.scene()["opponentDeck"].toList().size(),36);}
+            else QCOMPARE(session.state().lp[1],7500);
+            int steps=0;
+            while(service->canUndo() && steps++<20){QVERIFY(service->undoPractice());QTest::qWait(20);QTRY_VERIFY(!service->busy() && !session.request().isEmpty());}
+            QVERIFY(steps<20);QCOMPARE(session.state().scene(),initial);QCOMPARE(session.state().lp[1],8000);
+            service->stopPractice();
+        }
+    }
     void practiceReplayKeepsOnlyCurrentBranch() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
         ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));auto* service=qobject_cast<EngineService*>(client.engine());auto& session=client.duelSession();

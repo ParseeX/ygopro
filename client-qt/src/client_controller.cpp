@@ -249,7 +249,6 @@ QVariantMap ClientController::scene() const {
     if(liveMode_) {
         const auto raw=session_.state().scene();
         for(auto i=raw.begin();i!=raw.end();++i) {
-            if(homeMode() && (i.key()=="opponentDeck" || i.key()=="opponentExtra" || i.key()=="opponentHand"))continue;
             QVariantList cards;
             for(const auto& card:i.value().toList()) cards.append(enrich(card.toMap()));
             result.insert(i.key(),cards);

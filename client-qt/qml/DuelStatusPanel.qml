@@ -7,6 +7,8 @@ Item {
     property var info: ({})
     property bool live: false
     property bool homeProfile: false
+    property bool practiceMode: false
+    readonly property string uiFontFamily: "Microsoft YaHei UI"
     property bool accountLoggedIn: false
     property string accountUsername: ""
     signal accountClicked()
@@ -53,7 +55,7 @@ Item {
             anchors.left: parent.left; anchors.leftMargin: 19 * status.hudScale
             anchors.verticalCenter: parent.verticalCenter
             text: metric.value; color: metric.ink
-            font.family: numberFont.name; font.pixelSize: 15 * status.hudScale; font.weight: Font.Medium
+            font.family: status.uiFontFamily; font.pixelSize: 14 * status.hudScale; font.weight: Font.Medium
         }
     }
     component PlayerPanel: Item {
@@ -61,6 +63,7 @@ Item {
         property int relativePlayer: 0
         readonly property bool opponent: relativePlayer === 1
         readonly property string playerName: status.homeProfile ? (status.accountLoggedIn ? status.accountUsername : "点击登录 MyCard")
+            : status.practiceMode && !opponent ? (status.accountLoggedIn ? status.accountUsername : "Player")
             : (opponent ? status.info.opponentName : status.info.ownName) || (opponent ? "对方" : "我方")
         readonly property real life: status.homeProfile ? 8000 : Number((opponent ? status.info.opponentLP : status.info.ownLP) || 0)
         readonly property int handCount: opponent ? status.opponentHandCount : status.ownHandCount
@@ -69,8 +72,8 @@ Item {
         readonly property bool first: status.live && (status.info.started === true || status.info.finished === true) && status.info.firstPlayer === relativePlayer
         readonly property color accent: opponent ? Theme.opponent : Theme.own
         readonly property real unit: status.hudScale
-        readonly property string accountName: status.homeProfile ? (status.accountLoggedIn ? status.accountUsername : "") : (opponent ? status.info.opponentName : status.info.ownName) || ""
-        readonly property bool avatarLookup: (status.homeProfile ? status.accountLoggedIn : status.live) && status.avatarLookupEnabled
+        readonly property string accountName: status.homeProfile || status.practiceMode && !opponent ? (status.accountLoggedIn ? status.accountUsername : "") : (opponent ? status.info.opponentName : status.info.ownName) || ""
+        readonly property bool avatarLookup: (status.homeProfile ? status.accountLoggedIn : status.practiceMode ? !opponent && status.accountLoggedIn : status.live) && status.avatarLookupEnabled
         property real displayedLife: life
         Behavior on displayedLife {
             enabled: status.info.lifeChangeMessage > 0 && status.info.lifeChangePlayer === player.relativePlayer
@@ -180,7 +183,7 @@ Item {
                         height: 22 * player.unit
                         visible: rating.available
                         text: rating.available ? "MC " + Math.round(rating.points) + " PT" : ""
-                        color: player.accent; font.family: numberFont.name; font.pixelSize: 12 * player.unit
+                        color: player.accent; font.family: status.uiFontFamily; font.pixelSize: 12 * player.unit
                         fontSizeMode: Text.HorizontalFit; minimumPixelSize: 1
                         verticalAlignment: Text.AlignVCenter
                     }
@@ -196,7 +199,7 @@ Item {
                             objectName:"homeAccountMetric-"+index
                             width:parent.width/3;height:parent.height
                             text:modelData;color:index===2?player.accent:Theme.secondary
-                            font.family:numberFont.name;font.pixelSize:11*player.unit
+                            font.family:status.uiFontFamily;font.pixelSize:11*player.unit
                             fontSizeMode:Text.HorizontalFit;minimumPixelSize:6
                             verticalAlignment:Text.AlignVCenter
                         }

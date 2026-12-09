@@ -17,9 +17,11 @@ AnimatedDialog {
     Connections {target:client.session;function onChanged(){if(client.session.joined && !client.session.practiceMode)dialog.close()}}
     header: Item {
         implicitHeight:80
-        Rectangle {
-            x:24;y:24;width:42;height:42;radius:10;color:Theme.own
-            Text {anchors.centerIn:parent;text:"M";font.pixelSize:25;font.weight:Font.Bold;color:Theme.primaryInk}
+        // 官方 MyCard 客户端 images/icon.ico：https://github.com/mycard/moecube
+        Image {
+            objectName: "mycardOfficialIcon"
+            x:24;y:24;width:42;height:42
+            source:"art/mycard-icon.png";sourceSize:Qt.size(84,84);fillMode:Image.PreserveAspectFit
         }
         Text {x:80;y:22;text:"MyCard";color:Theme.text;font.pixelSize:24;font.weight:Font.DemiBold}
         Text {x:81;y:53;text:dialog.account.loggedIn?"竞技匹配":"账号登录";color:Theme.muted;font.pixelSize:12}
@@ -67,7 +69,6 @@ AnimatedDialog {
         UiButton {visible:dialog.account.matching;text:"取消匹配";Layout.fillWidth:true;onClicked:dialog.account.cancel()}
         RowLayout {
             Layout.fillWidth:true
-            Label {visible:!dialog.account.loggedIn;text:"不在本机保存密码";color:Theme.muted;font.pixelSize:11}
             UiButton {visible:dialog.account.loggedIn;text:"退出账号";enabled:!dialog.account.busy && !client.session.active;onClicked:dialog.account.logout()}
             Item {Layout.fillWidth:true}
             UiButton {text:"关闭";onClicked:{if(dialog.account.busy)dialog.account.cancel();dialog.close()}}

@@ -78,12 +78,12 @@ public:
     QVector<quint32> cards;for(const auto& code:main)cards.append(quint32(code.toDouble()));
     for(const auto& code:opening)if(!cards.removeOne(quint32(code.toDouble())))throw wire::Error("起手卡片超出主卡组实际张数");
     std::shuffle(cards.begin(),cards.end(),random);
-    set_player_info(duel,0,8000,custom?0:5,1);set_player_info(duel,1,8000,0,0);
+    set_player_info(duel,0,8000,custom?0:5,1);set_player_info(duel,1,8000,5,1);
     for(auto code:cards)new_card(duel,code,0,0,1,0,8);
     for(const auto& code:opening)new_card(duel,quint32(code.toDouble()),0,0,2,0,8);
     for(const auto& code:extra)new_card(duel,quint32(code.toDouble()),0,0,64,0,8);
-    // 空场对手不抽牌、不出牌；留在核心中以支持正常的回合与伤害规则。
-    for(int i=0;i<40;++i)new_card(duel,89631139,1,1,1,0,8);
+    // 机器人正常抽牌并接受效果处理，主动操作仍自动跳过。89631155 为“最强”青眼白龙异画。
+    for(int i=0;i<40;++i)new_card(duel,89631155,1,1,1,0,8);
     } else if(!waiting || history.size()!=response+1)throw wire::Error("练习响应步骤不一致");
     QSaveFile out(output);if(!out.open(QIODevice::WriteOnly))throw wire::Error("无法写入练习缓存");
     out.write(reset?"YQPR1\n":"YQPD1\n");

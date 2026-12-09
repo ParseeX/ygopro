@@ -17,7 +17,7 @@ bool DuelSession::loadPractice(const QByteArray& cache,bool reset) {
         if(reset) {
             leave();state_=DuelState{};state_.cardType=cardType;pendingOverlayMoves_.clear();messages_.clear();
             waiting_=false;eventText_.clear();selectionHint_=0;summoning_=false;chainCode_=0;lastPrompt_.clear();
-            gameNumber_=0;matchWins_[0]=matchWins_[1]=matchDraws_=0;seat_=0;names_[0]=QStringLiteral("练习");names_[1].clear();
+            gameNumber_=0;matchWins_[0]=matchWins_[1]=matchDraws_=0;seat_=0;names_[0]=QStringLiteral("练习");names_[1]=QStringLiteral("机器人");
         }
         practiceMode_=active_=joined_=inDuel_=true;error_.clear();status_=QStringLiteral("自由练习");
         practiceFrames_=delta?practiceFrames_+int(frames.size()):int(frames.size());

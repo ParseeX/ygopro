@@ -262,33 +262,23 @@ ApplicationWindow {
                     radius: 8
                     border.color: Theme.border
                     clip: true
-                    Column {
-                        objectName: "homeActions"; visible: client.homeMode; z: 6
-                        anchors.top: parent.top; anchors.topMargin: 18
-                        anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 18
-                        spacing: 10
-                        RowLayout {
-                            width: parent.width
-                            Item {Layout.fillWidth:true}
-                            UiButton {objectName:"homeRestart";text:"重新起手";visible:window.session.practiceMode;enabled:!client.engine.busy;onClicked:client.engine.stopPractice()}
-                        }
-                    }
                     ColumnLayout {
                         objectName:"practicePreparation";visible:window.preparingPractice;z:6
                         anchors.horizontalCenter:parent.horizontalCenter
                         anchors.bottom:parent.bottom;anchors.bottomMargin:20
                         width:Math.min(680,parent.width-32);spacing:8
                         RowLayout {
-                            Layout.fillWidth:true;spacing:8
+                            Layout.fillWidth:true;spacing:8;uniformCellSizes:true
                             HomeActionButton {objectName:"practiceRandomStart";text:"随机起手练习";Layout.fillWidth:true;enabled:!client.engine.busy && !client.mycard.busy && client.deckEditor.data.main.length>=5;onClicked:client.restartPractice()}
-                            HomeActionButton {objectName:"practiceCustomStart";text:"自定义起手练习";accent:Theme.link;Layout.fillWidth:true;enabled:!client.engine.busy && !client.mycard.busy && client.deckEditor.data.main.length>=5;onClicked:practiceOpening.open()}
-                            HomeActionButton {objectName:"homeConnect";text:"自定义联机";accent:Theme.gold;Layout.fillWidth:true;enabled:!client.mycard.busy;onClicked:connectionDialog.open()}
-                            HomeActionButton {objectName:"homeMatch";text:"MyCard竞技匹配";accent:Theme.opponent;Layout.fillWidth:true;enabled:!client.mycard.busy;onClicked:mycardDialog.open()}
+                            HomeActionButton {objectName:"practiceCustomStart";symbol:1;text:"自定义起手练习";accent:Theme.link;Layout.fillWidth:true;enabled:!client.engine.busy && !client.mycard.busy && client.deckEditor.data.main.length>=5;onClicked:practiceOpening.open()}
+                            HomeActionButton {objectName:"homeConnect";symbol:2;text:"自定义联机";accent:Theme.gold;Layout.fillWidth:true;enabled:!client.mycard.busy;onClicked:connectionDialog.open()}
+                            HomeActionButton {objectName:"homeMatch";symbol:3;text:"MyCard竞技匹配";accent:Theme.opponent;Layout.fillWidth:true;enabled:!client.mycard.busy;onClicked:mycardDialog.open()}
                         }
                     }
                     DuelStatusPanel {
                         id: fieldStatus; objectName: "fieldStatusPanel"
-                        homeProfile:client.homeMode
+                        homeProfile:window.preparingPractice
+                        practiceMode:window.session.practiceMode
                         accountLoggedIn:client.mycard.loggedIn
                         accountUsername:client.mycard.username
                         onAccountClicked:mycardDialog.open()
@@ -299,7 +289,7 @@ ApplicationWindow {
                         opponentHandCount: (window.scene.opponentHand || []).length
                         avatarLookupEnabled: window.avatarLookupEnabled
                         // 与对手手牌采用同一实际高度，窗口缩放时保持一致。
-                        targetPlayerHeight: client.homeMode ? Math.max(87,width*0.28/280*87) : opponentHand.heightFor(opponentHand.cards.length)
+                        targetPlayerHeight: window.preparingPractice ? Math.max(87,width*0.28/280*87) : opponentHand.heightFor(opponentHand.cards.length)
                     }
                     Item {
                         width: parent.width - 12; height: duelStage.sceneHeight * duelStage.sceneScale
@@ -307,7 +297,7 @@ ApplicationWindow {
                         anchors.verticalCenterOffset: duelStage.handTopSpace / 2
                         FieldRow {
                             id: opponentHand; objectName: "opponentHandRow"
-                            visible: !client.homeMode
+                            visible: !window.preparingPractice
                             width: parent.width; height: duelStage.opponentHandSize * duelStage.sceneScale; z: 2
                             // 对齐逻辑平面 y=10 的场地外边缘，仅移动手牌，不改变场地布局。
                             y: (duelField.projectedHeight * 10 / 720 * duelField.depthScale(10) - 10) * duelStage.sceneScale
@@ -326,7 +316,7 @@ ApplicationWindow {
                             width: parent.width; height: projectedHeight * duelStage.sceneScale
                             y: opponentHand.height - 10 * duelStage.sceneScale
                             scene: window.scene
-                            homeMode: client.homeMode
+                            homeMode: window.preparingPractice
                             interaction: duelInteraction
                             phase: window.preparingPractice ? 0 : window.session.info.phase || 0
                             turn: window.preparingPractice ? 0 : window.session.info.turn || 0
@@ -344,7 +334,7 @@ ApplicationWindow {
                             cameraDistance:duelField.cameraDistance
                             visible:window.preparingPractice
                             deckName:client.deckEditor.title
-                            opened:practiceDeckPicker.opened
+                            opened:practiceDeckPicker.visible
                             enabled:!client.engine.busy && !client.mycard.busy
                             onClicked:practiceDeckPicker.open()
                         }
@@ -399,6 +389,12 @@ ApplicationWindow {
                             visible: !window.preparingPractice && !window.session.replayMode && (!client.liveMode || !window.session.observer) && (client.liveMode || client.cardCount > 0)
                             enabled: !client.liveMode || window.session.inDuel
                         }
+                    }
+                    UiButton {
+                        objectName:"homeRestart";text:"重新起手";z:6
+                        anchors.right:practiceUndo.right;anchors.bottom:practiceUndo.top;anchors.bottomMargin:8
+                        visible:window.session.practiceMode;enabled:!client.engine.busy && !client.mycard.busy
+                        onClicked:client.engine.stopPractice()
                     }
                     UiButton {
                         id:practiceUndo
@@ -568,21 +564,46 @@ ApplicationWindow {
     DeckEditorDialog {id:deckEditorDialog;parent:duelStage;searchHost:editorSearchHost;libraryHost:editorLibraryHost}
     PracticeOpeningDialog {id:practiceOpening;anchors.centerIn:parent}
     AnimatedDialog {
-        id:practiceDeckPicker;objectName:"practiceDeckPicker";title:"更换卡组";modal:true;anchors.centerIn:parent
-        width:Math.min(520,window.width-40);height:Math.min(500,window.height-60)
+        id:practiceDeckPicker;objectName:"practiceDeckPicker";title:"选择卡组";modal:true;parent:duelStage
+        width:Math.min(720,parent.width-40);height:Math.min(240,parent.height*0.34)
+        x:(parent.width-width)/2;y:parent.height-height-82
         property var files:[]
-        onOpened:files=client.deckFiles()
+        onAboutToShow:files=client.deckFiles()
+        Overlay.modal:Rectangle {color:"#18303a43"}
+        enter:Transition {
+            SequentialAnimation {
+                PropertyAction {property:"opacity";value:0}
+                PauseAnimation {duration:300}
+                ParallelAnimation {
+                    NumberAnimation {property:"opacity";from:0;to:1;duration:160}
+                    NumberAnimation {property:"scale";from:0.92;to:1;duration:180;easing.type:Easing.OutCubic}
+                }
+            }
+        }
+        header:Item {
+            implicitHeight:44
+            Text {x:16;anchors.verticalCenter:parent.verticalCenter;text:"选择卡组";color:Theme.text;font.family:"Microsoft YaHei UI";font.pixelSize:14;font.weight:Font.Medium}
+            UiButton {anchors.right:parent.right;anchors.rightMargin:8;anchors.verticalCenter:parent.verticalCenter;text:"关闭";onClicked:practiceDeckPicker.close()}
+        }
         ListView {
-            anchors.fill:parent;clip:true;spacing:4;model:practiceDeckPicker.files
-            ScrollBar.vertical:ScrollBar{}
-            delegate:ItemDelegate {
+            anchors.fill:parent;clip:true;spacing:8;model:practiceDeckPicker.files;orientation:ListView.Horizontal
+            ScrollBar.horizontal:ScrollBar{}
+            delegate:AbstractButton {
                 required property var modelData
                 required property int index
-                objectName:"practiceDeckChoice-"+index;width:ListView.view.width;height:56
+                objectName:"practiceDeckChoice-"+index;width:Math.max(150,(ListView.view.width-24)/4);height:ListView.view.height-10
+                hoverEnabled:true
+                leftPadding:30;rightPadding:12;topPadding:18;bottomPadding:12
+                background:Rectangle {
+                    radius:6;color:parent.hovered?Theme.buttonHover:Theme.input
+                    border.color:parent.hovered?Theme.own:Theme.borderSoft
+                    Rectangle {x:10;y:12;width:4;height:parent.height-24;radius:2;color:Theme.own;opacity:0.7}
+                    Rectangle {x:18;y:12;width:2;height:parent.height-24;color:Theme.borderSoft}
+                }
                 contentItem:Column {
-                    spacing:4
-                    Label {width:parent.width;text:modelData.name;color:Theme.text;elide:Text.ElideRight}
-                    Label {text:modelData.modified;color:Theme.muted;font.pixelSize:11}
+                    spacing:10
+                    Text {width:parent.width;text:modelData.name;color:Theme.text;font.family:"Microsoft YaHei UI";font.pixelSize:14;font.weight:Font.Medium;wrapMode:Text.Wrap;maximumLineCount:3;elide:Text.ElideRight}
+                    Text {width:parent.width;text:modelData.modified;color:Theme.muted;font.family:"Microsoft YaHei UI";font.pixelSize:10;elide:Text.ElideRight}
                 }
                 onClicked:{const file=modelData.file;practiceDeckPicker.close();deckEditorDialog.withSavedDraft(()=>client.deckEditor.open(file))}
             }
