@@ -34,14 +34,14 @@ public:
 signals:
     void changed();
 private:
-    bool runPractice(bool reset);
+    bool runPractice(bool reset,bool animateOpening=false);
     bool beginPractice(const QVariantMap& deck,const QVariantList* opening);
     QByteArray practiceReplay_;
     QVariantMap practiceDeck_;
     QList<QByteArray> practiceResponses_;
     QList<int> practiceCheckpoints_;
     quint32 practiceSeed_=0;
-    bool practiceJob_=false,practiceReset_=false;
+    bool practiceJob_=false,practiceReset_=false,practiceOpening_=false;
     void launch(const QStringList& arguments);
     DuelSession& session_;
     QProcess process_;

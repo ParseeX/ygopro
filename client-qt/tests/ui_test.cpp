@@ -7,6 +7,7 @@
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QImage>
+#include <QBuffer>
 #include <QDir>
 #include <QTcpServer>
 #include <QQuickItem>
@@ -52,6 +53,14 @@ public slots:
                 connect(peer,&QTcpSocket::readyRead,peer,[this,peer] {
                     const auto request=peer->readAll();
                     const auto name=QUrl::fromPercentEncoding(request.split(' ').value(1));
+                    if(name.startsWith("/art/")) {
+                        QImage image(8,12,QImage::Format_RGB32);image.fill(name.contains("slow")?Qt::blue:Qt::red);
+                        QByteArray body;QBuffer buffer(&body);buffer.open(QIODevice::WriteOnly);image.save(&buffer,"PNG");
+                        QTimer::singleShot(name.contains("slow")?500:20,peer,[peer,body]{
+                            peer->write("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: "+QByteArray::number(body.size())+"\r\nConnection: close\r\n\r\n"+body);
+                            peer->disconnectFromHost();
+                        });return;
+                    }
                     if(name.startsWith("/rating/")) {
                         const auto user=name.mid(8);
                         const QByteArray body=user=="missing"?R"({"pt":1000,"arena_rank":0})"

@@ -481,7 +481,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             {"card",cardAt(state_,p,l,s,npos)},{"fromCard",cardAt(before,p,l,s,pos)}});
     } else if(msg==41 || msg==40) {
         const auto info=state_.info();
-        events.append(QVariantMap{{"kind","banner"},{"duration",667},{"text",msg==41?info.value("phaseName").toString():QStringLiteral("第 %1 回合").arg(state_.turn)}});
+        events.append(QVariantMap{{"kind","banner"},{"duration",msg==41?900:667},{"text",msg==41?info.value("phaseName").toString():QStringLiteral("第 %1 回合").arg(state_.turn)}});
     } else if(msg==110) {
         int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();int tp=r.u8(),tl=r.u8(),ts=r.u8(),tpos=r.u8();
         events.append(QVariantMap{{"kind","attack"},{"duration",667},{"from",location(p,l,s,pos)},
@@ -608,7 +608,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
     }
     if(quickAnimation) for(auto& value:events) {
         auto event=value.toMap();const auto kind=event.value("kind").toString();
-        if(kind=="showCard" || kind=="banner" || kind=="highlight" || kind=="zones" || kind=="appear" || kind=="disappear")
+        if(kind=="showCard" || (kind=="banner" && msg!=41) || kind=="highlight" || kind=="zones" || kind=="appear" || kind=="disappear")
             event["duration"]=qMin(200,event.value("duration").toInt());
         else if(kind=="reveal") {event["delay"]=event.value("delay").toInt()/event.value("duration").toInt()*367;event["duration"]=367;}
         else if(kind=="life")event["duration"]=367;

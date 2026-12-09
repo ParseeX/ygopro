@@ -10,6 +10,32 @@ using namespace ygo::quick;
 class EngineTest:public QObject {
     Q_OBJECT
 private slots:
+    void practiceOpeningKeepsPhaseBanners() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));client.enableHome();
+        auto* service=qobject_cast<EngineService*>(client.engine());auto& session=client.duelSession();
+        session.setChainMode(1);session.setPresentationEnabled(true);
+        DeckList deck;for(int i=0;i<40;++i)deck.zones[0].append(89631139);
+        QList<int> phases;QList<qint64> times;QElapsedTimer clock;clock.start();
+        connect(&session,&DuelSession::animationRequested,this,[&](const QVariantMap& event){
+            if(event["kind"]=="banner" && session.state().phase && event["text"]==session.info()["phaseName"]){
+                phases.append(session.state().phase);times.append(clock.elapsed());
+            }
+        });
+        QVERIFY(service->startPractice(deck.data()));
+        QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty() && session.state().phase==4,15000);
+        QCOMPARE(phases,QList<int>({1,2,4}));
+        QVERIFY2(times[1]-times[0]>=600 && times[2]-times[1]>=600,"抽卡与准备阶段必须分别停留，不可覆盖提示");
+        // 执行一个动作再撤销：恢复进度时不能重新播放整场开局。
+        const auto initial=session.state().scene(),request=session.request();const auto options=request["options"].toList();int action=-1;
+        for(int i=0;i<options.size();++i)if(options[i].toMap()["label"].toString().contains(QStringLiteral("结束回合"))){action=i;break;}
+        QVERIFY(action>=0);QVERIFY(session.answer(request["serial"].toInt(),{action}));
+        QTRY_VERIFY_WITH_TIMEOUT(session.state().turn>=2,15000);
+        phases.clear();QVERIFY(service->undoPractice());
+        QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty(),15000);
+        QCOMPARE(session.state().scene(),initial);QVERIFY(phases.isEmpty());
+        service->stopPractice();QTest::qWait(800);QVERIFY(!session.active());QVERIFY(phases.isEmpty());
+    }
     void practiceRobotHandAndDamage() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
         ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));client.enableHome();

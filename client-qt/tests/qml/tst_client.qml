@@ -22,6 +22,8 @@ Item {
     Component { id: activityComponent; App.CardActivity { width: 80; height: 80*254/177; visible: false } }
     Component { id: pileComponent; App.CardPile { width: 80; height: 80*254/177; back: true } }
     Component { id: handComponent; App.FieldRow { width: 460; height: 130 } }
+    Component { id: projectionComponent; App.DeckProjection {} }
+    Component { id: loadingAnimationProbe; Item {property real progress:0;NumberAnimation on progress {from:0;to:1;duration:1200}} }
     QtObject {
         id:accountFixture
         property bool loggedIn:false
@@ -100,6 +102,32 @@ Item {
             ui.height = 760
             waitForRendering(ui.contentItem)
         }
+        function test_projectionReplacesWholeDeckAfterImagesLoad() {
+            const base=testDriver.avatarFixtureEndpoint()+"art/"
+            const card=(name,url)=>({name:name,kind:"normal",image:base+url,code:1})
+            const sections=cards=>[{cards:cards},{cards:[]},{cards:[]}]
+            const view=createTemporaryObject(projectionComponent,ui.contentItem,{sections:sections([card("原卡组","initial")])})
+            verify(view!==null)
+            tryVerify(()=>findChild(view,"projectedDeckCard-0-0") && findChild(view,"projectedDeckCard-0-0").artworkReady)
+            view.sections=sections([card("新卡一","fast"),card("新卡二","slow")])
+            const animation=createTemporaryObject(loadingAnimationProbe,ui.contentItem)
+            wait(120)
+            verify(animation.progress>0.03 && animation.progress<0.6,"慢卡图加载期间正常动画仍持续播放")
+            compare(findChild(view,"projectedDeckCard-0-0").cardData.name,"原卡组","新图未齐前保留整套旧投影")
+            tryVerify(()=>findChild(view,"projectedDeckCard-0-1") && findChild(view,"projectedDeckCard-0-1").artworkReady)
+            compare(findChild(view,"projectedDeckCard-0-0").cardData.name,"新卡一")
+            verify(findChild(view,"projectedDeckCard-0-0").artworkReady)
+            view.sections=sections([card("过时卡组","slow-old")]);wait(60)
+            view.sections=sections([card("最新卡组","latest")])
+            tryVerify(()=>findChild(view,"projectedDeckCard-0-0").cardData.name==="最新卡组")
+            wait(550);compare(findChild(view,"projectedDeckCard-0-0").cardData.name,"最新卡组","过时加载不能覆盖新悬停结果")
+            view.sections=sections(Array.from({length:40},()=>card("四十卡","latest")))
+            tryVerify(()=>!view.loading && view.displayedSections[0].cards.length===40)
+            const cardWidth=findChild(view,"projectedDeckCard-0-0").width,smallHeight=view.height
+            view.sections=sections(Array.from({length:60},()=>card("六十卡","latest")))
+            tryVerify(()=>!view.loading && view.displayedSections[0].cards.length===60)
+            compare(findChild(view,"projectedDeckCard-0-0").width,cardWidth);verify(view.height>smallHeight)
+        }
         function test_customOpeningShowsEveryCard() {
             const dialog=item("practiceOpeningDialog"),saved=JSON.stringify(client.deckEditor.data)
             function card(index,side){return findChild(dialog.contentItem,(side?"practiceOpeningSideCard-":"practiceOpeningCard-")+index)}
@@ -123,19 +151,30 @@ Item {
                     const button=findChild(dialog,"practiceOpeningConfirm"),point=button.mapToItem(dialog.contentItem,0,0)
                     verify(point.y+button.height<=dialog.contentItem.height+1)
                     if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/custom-"+count+"-"+size[0]+".png")
+                    if(count===60){
+                        mouseClick(card(0,false),5,5,Qt.RightButton);tryVerify(()=>dialog.cards.length===59);tryCompare(dialog,"movingId","")
+                        compare(dialog.sideCards.length,16)
+                        waitForRendering(ui.contentItem)
+                        compare(card(9,false).mapToItem(main,0,0).y,card(0,false).mapToItem(main,0,0).y,"移牌后主卡组仍为十列")
+                        compare(card(14,true).mapToItem(side,0,0).y,card(0,true).mapToItem(side,0,0).y,"副卡组仍为十五列")
+                        verify(card(15,true).mapToItem(side,0,0).y>0)
+                        if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/custom-59-"+size[0]+".png")
+                    }
                 }
-                dialog.cards=dialog.cards.slice(0,40);wait(50)
-                mouseClick(card(14,true));compare(dialog.selected.length,1);verify(!findChild(dialog,"practiceOpeningConfirm").enabled)
-                mouseClick(card(14,true),5,5,Qt.RightButton);tryCompare(dialog,"cards",dialog.cards);tryVerify(()=>dialog.cards.length===41)
-                verify(findChild(dialog,"practiceOpeningConfirm").enabled);compare(dialog.sideCards.length,14)
+                dialog.cards=dialog.cards.slice(0,40);dialog.sideCards=dialog.sideCards.slice(0,15);wait(50)
+                mouseClick(card(14,true));compare(dialog.selected.length,1);compare(dialog.cards.length,41)
+                verify(dialog.movingCard!==null);compare(dialog.actionError,"");compare(dialog.validationError,"")
+                tryCompare(dialog,"movingId","");verify(findChild(dialog,"practiceOpeningConfirm").enabled);compare(dialog.sideCards.length,14)
                 const selectedId=dialog.selected[0];waitForRendering(ui.contentItem);wait(100)
                 testDriver.dragCard(card(40,false),findChild(dialog,"practiceOpeningSideGrid"));tryVerify(()=>dialog.cards.length===40 && dialog.sideCards.length===15)
-                verify(dialog.selected.indexOf(selectedId)>=0);verify(!findChild(dialog,"practiceOpeningConfirm").enabled)
-                waitForRendering(ui.contentItem);wait(100);const backIndex=dialog.sideCards.findIndex(c=>dialog.key(c)===selectedId)
-                testDriver.dragCard(card(backIndex,true),card(5,false));tryVerify(()=>dialog.cards.length===41)
-                verify(findChild(dialog,"practiceOpeningConfirm").enabled)
-                waitForRendering(ui.contentItem);wait(100);const moved=dialog.key(dialog.cards[0])
+                verify(dialog.selected.indexOf(selectedId)<0);verify(!findChild(dialog,"practiceOpeningConfirm").enabled)
+                tryCompare(dialog,"movingId","");waitForRendering(ui.contentItem);const backIndex=dialog.sideCards.findIndex(c=>dialog.key(c)===selectedId)
+                mouseClick(card(backIndex,true),5,5,Qt.RightButton);tryVerify(()=>dialog.cards.length===41)
+                verify(dialog.movingCard!==null);tryCompare(dialog,"movingId","");compare(dialog.selected.length,0)
+                mouseClick(card(40,false));verify(findChild(dialog,"practiceOpeningConfirm").enabled)
+                waitForRendering(ui.contentItem);const moved=dialog.key(dialog.cards[0])
                 testDriver.dragCard(card(0,false),card(6,false));tryVerify(()=>dialog.key(dialog.cards[0])!==moved)
+                tryCompare(dialog,"movingId","")
                 compare(dialog.cards.length,41);verify(dialog.cards.some(c=>dialog.key(c)===moved))
                 compare(JSON.stringify(client.deckEditor.data),saved,"临时换备不能修改保存的构筑")
             } finally {dialog.close();wait(150)}

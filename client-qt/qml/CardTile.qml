@@ -100,6 +100,8 @@ AbstractButton {
             source: tile.concealed ? (client.assets.cover || "") : (tile.cardData.image || "")
             fillMode: Image.PreserveAspectFit
             asynchronous: true
+            // 固定解码尺寸可复用纹理缓存；窗口缩放和飞行动画不重复解码原始大图。
+            sourceSize: Qt.size(354,508)
             mipmap: true
             visible: status === Image.Ready
         }

@@ -4,7 +4,7 @@
 #include <QJsonArray>
 #include <QScopedValueRollback>
 namespace ygo::quick {
-bool DuelSession::loadPractice(const QByteArray& cache,bool reset) {
+bool DuelSession::loadPractice(const QByteArray& cache,bool reset,bool animateOpening) {
     if(active_ && !practiceMode_)return false;
     try {
         wire::Reader r(cache);const auto magic=r.take(6);const bool delta=magic=="YQPD1\n";
@@ -21,8 +21,8 @@ bool DuelSession::loadPractice(const QByteArray& cache,bool reset) {
         }
         practiceMode_=active_=joined_=inDuel_=true;error_.clear();status_=QStringLiteral("自由练习");
         practiceFrames_=delta?practiceFrames_+int(frames.size()):int(frames.size());
-        // 回退直接恢复完整场面；继续操作则沿用原来的移动、召唤和连锁动画队列。
-        if(reset) {
+        // 新开局也走消息队列，保证抽卡、准备、主要阶段依次展示；只有撤销才立即恢复。
+        if(reset && !animateOpening) {
             const QScopedValueRollback<bool> presentation(presentationEnabled_,false);
             for(int i=0;i<frames.size();++i) {
                 const int kind=quint8(frames[i][0]);

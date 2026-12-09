@@ -40,7 +40,7 @@ class DuelSession : public QObject {
 public:
     explicit DuelSession(QObject* parent=nullptr);
     bool practiceMode() const {return practiceMode_;}
-    bool loadPractice(const QByteArray& cache,bool reset);
+    bool loadPractice(const QByteArray& cache,bool reset,bool animateOpening=false);
     ~DuelSession() override;
     Q_INVOKABLE bool join(const QString& address, int port, const QString& name, const QString& password, bool spectate=false, int version=0x1362);
     Q_INVOKABLE void leave();

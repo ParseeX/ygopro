@@ -276,6 +276,7 @@ ApplicationWindow {
                         beamLength:Math.max(18,26*duelStage.sceneScale)
                         sourceX:lightSource.x-x
                         availableHeight:Math.max(100,lightSource.y-Math.max(36,65*duelStage.sceneScale)-fieldStatus.height-34)
+                        maximumHeight:Math.max(100,lightSource.y-beamLength-10)
                         maximumWidth:Math.min(420,duelStage.width*0.44)
                         anchors.horizontalCenter:parent.horizontalCenter
                         y:lightSource.y-height-beamLength
@@ -286,7 +287,8 @@ ApplicationWindow {
                         Behavior on opacity {NumberAnimation {duration:180}}
                     }
                     ColumnLayout {
-                        id:practiceActions;objectName:"practicePreparation";visible:window.preparingPractice && !practiceDeckPicker.visible;z:6
+                        id:practiceActions;objectName:"practicePreparation";visible:window.preparingPractice && opacity>0;z:6
+                        opacity:1-practiceDeckPicker.zoom;enabled:!practiceDeckPicker.visible
                         anchors.horizontalCenter:parent.horizontalCenter
                         anchors.bottom:parent.bottom;anchors.bottomMargin:20
                         width:Math.min(940,parent.width-32);spacing:8
@@ -300,6 +302,9 @@ ApplicationWindow {
                     }
                     DuelStatusPanel {
                         id: fieldStatus; objectName: "fieldStatusPanel"
+                        opacity:window.preparingPractice?1-practiceDeckPicker.zoom:1
+                        visible:opacity>0
+                        enabled:!window.preparingPractice || !practiceDeckPicker.visible
                         homeProfile:window.preparingPractice
                         practiceMode:window.session.practiceMode
                         accountLoggedIn:client.mycard.loggedIn
@@ -323,7 +328,7 @@ ApplicationWindow {
                         readonly property real targetScale:Math.min(760,duelStage.width*0.82)/(386*duelStage.sceneScale*duelField.depthScale(465))
                         scale:1+(targetScale-1)*practiceDeckPicker.zoom
                         transform:Translate {
-                            y:practiceDeckPicker.zoom*(duelStage.height*0.715-tabletopRig.y-tabletopRig.height/2-(tabletopRig.boxAnchor.y-tabletopRig.height/2)*tabletopRig.scale)
+                            y:practiceDeckPicker.zoom*(duelStage.height*0.78-tabletopRig.y-tabletopRig.height/2-(tabletopRig.boxAnchor.y-tabletopRig.height/2)*tabletopRig.scale)
                         }
                         width: parent.width - 12; height: duelStage.sceneHeight * duelStage.sceneScale
                         anchors.centerIn: parent
@@ -372,7 +377,9 @@ ApplicationWindow {
                             deckName:client.deckEditor.title
                             opened:practiceDeckPicker.targetOpen
                             selectionEnabled:practiceDeckPicker.visible;files:practiceDeckPicker.files
+                            interactionReady:practiceDeckPicker.opened
                             onPreviewRequested:file=>practiceDeckPicker.preview(file)
+                            onPreviewCancelled:file=>practiceDeckPicker.cancelPreview(file)
                             onDeckChosen:file=>practiceDeckPicker.deckChosen(file)
                             enabled:!client.engine.busy && !client.mycard.busy
                             onClicked:if(!practiceDeckPicker.visible)practiceDeckPicker.open()

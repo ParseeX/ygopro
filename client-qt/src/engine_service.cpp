@@ -33,7 +33,7 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
             if(!file.open(QIODevice::ReadOnly) || file.size()>64*1024*1024)error_=QStringLiteral("无法读取练习场面");
             else {
                 const auto cache=file.readAll();
-                if(!session_.loadPractice(cache,practiceReset_))error_=session_.error();
+                if(!session_.loadPractice(cache,practiceReset_,practiceOpening_))error_=session_.error();
                 else {
                     // 回退缓存包含从起点到新进度的完整路径，替换旧路径；正常响应只追加新事件。
                     if(practiceReset_) {
@@ -134,20 +134,20 @@ bool EngineService::beginPractice(const QVariantMap& data,const QVariantList* op
     practiceDeck_=deck.data();if(opening)practiceDeck_["opening"]=*opening;
     practiceReplay_.clear();
     practiceSeed_=QRandomGenerator::global()->generate();practiceResponses_.clear();practiceCheckpoints_.clear();
-    return runPractice(true);
+    return runPractice(true,true);
 }
 bool EngineService::undoPractice() {
     if(!canUndo())return false;
     practiceResponses_.resize(practiceCheckpoints_.takeLast());return runPractice(true);
 }
-bool EngineService::runPractice(bool reset) {
+bool EngineService::runPractice(bool reset,bool animateOpening) {
     if(root_.isEmpty() || !work_.isValid())return false;
     QJsonObject data=QJsonObject::fromVariantMap(practiceDeck_);data["seed"]=double(practiceSeed_);
     data["reset"]=reset;
     QJsonArray responses;for(const auto& response:practiceResponses_)responses.append(QString::fromLatin1(response.toBase64()));data["responses"]=responses;
     QFile file(work_.filePath("practice.json"));
     if(!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(data).toJson())<0){error_=QStringLiteral("无法写入练习记录");emit changed();return false;}
-    file.close();practiceReset_=reset;practiceJob_=true;replayJob_=false;status_=QStringLiteral("正在恢复练习…");
+    file.close();practiceReset_=reset;practiceOpening_=animateOpening;practiceJob_=true;replayJob_=false;status_=QStringLiteral("正在恢复练习…");
     if(process_.state()==QProcess::Running) {
         error_.clear();busy_=true;cancelled_=false;deadline_.start(15000);
         if(process_.write("STEP\n")!=5){busy_=false;deadline_.stop();error_=QStringLiteral("练习引擎连接中断");emit changed();return false;}

@@ -4,7 +4,25 @@ import "Theme.js" as Theme
 Item {
     id: projection
     property var sections: []
+    // 两套轻量卡图交替显示：加载期间保留完整旧投影，避免局部卡图逐张闪现。
+    property int frontBuffer:0
+    property bool loading:false
+    readonly property var displayedSections:buffers.itemAt(frontBuffer)?buffers.itemAt(frontBuffer).cards:[]
+    function prepare(){
+        const next=buffers.itemAt(1-frontBuffer)
+        if(!next)return
+        loading=true;next.cards=sections
+        Qt.callLater(publishIfReady)
+    }
+    function publishIfReady(){
+        if(!loading)return
+        const next=buffers.itemAt(1-frontBuffer)
+        if(next && next.ready()){frontBuffer=1-frontBuffer;loading=false}
+    }
+    onSectionsChanged:Qt.callLater(prepare)
+    Component.onCompleted:prepare()
     property real availableHeight: 240
+    property real maximumHeight: availableHeight
     property real maximumWidth: 420
     property real beamLength: 60
     property real sourceX:width/2
@@ -14,14 +32,16 @@ Item {
     property real hoverLift:pointer.containsMouse?3:0
     Behavior on hoverLift {NumberAnimation {duration:160;easing.type:Easing.OutCubic}}
     MouseArea {id:pointer;objectName:"deckProjectionPointer";anchors.fill:parent;z:5;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:projection.editRequested()}
-    readonly property int mainCount: sections.length ? sections[0].cards.length : 0
-    readonly property int sectionCount: sections.filter(section=>section.cards.length>0).length
+    readonly property int mainCount: displayedSections.length ? displayedSections[0].cards.length : 0
+    readonly property int sectionCount: displayedSections.filter(section=>section.cards.length>0).length
     readonly property real rowUnits: Math.max(1,Math.ceil(mainCount/10))
-        +(sections.length && sections[1].cards.length ? Math.ceil(sections[1].cards.length/15)*2/3:0)
-        +(sections.length && sections[2].cards.length ? Math.ceil(sections[2].cards.length/15)*2/3:0)
-    readonly property real unit: Math.max(8,Math.min((maximumWidth-8)/10,(availableHeight-8-3*Math.max(0,sectionCount-1))/(rowUnits*254/177)))
+        +(displayedSections.length>1 && displayedSections[1].cards.length ? Math.ceil(displayedSections[1].cards.length/15)*2/3:0)
+        +(displayedSections.length>2 && displayedSections[2].cards.length ? Math.ceil(displayedSections[2].cards.length/15)*2/3:0)
+    // 按固定容量预算单卡尺寸，实际张数只决定行数，40/60 卡不会各自缩放。
+    readonly property real unit: Math.max(8,Math.min((maximumWidth-8)/10,
+        (availableHeight-14)/(16/3*254/177),(maximumHeight-14)/(22/3*254/177)))
     width: unit*10+8
-    height:sectionCount?table.height+8:48
+    height:sectionCount?unit*rowUnits*254/177+3*Math.max(0,sectionCount-1)+8:48
     Item {
     anchors.fill:parent
     transform:Translate {y:-projection.hoverLift}
@@ -32,26 +52,57 @@ Item {
         Rectangle {x:12;y:0;width:parent.width-24;height:1;color:Theme.own;opacity:0.55}
     }
     Text {anchors.centerIn:parent;visible:projection.sectionCount===0;text:"点击编辑卡组";color:Theme.secondary;font.pixelSize:13}
-    Column {
-        id:table;x:4;y:4;width:parent.width-8;spacing:3
-        Repeater {
-            model:projection.sections
-            delegate:Grid {
-                id:section
-                required property var modelData
-                required property int index
-                visible:modelData.cards.length>0
-                columns:index===0?10:15
-                spacing:0
-                readonly property real tileWidth:(table.width-spacing*(columns-1))/columns
-                Repeater {
-                    model:section.modelData.cards
-                    delegate:CardTile {
-                        required property var modelData
-                        required property int index
-                        objectName:"projectedDeckCard-"+section.index+"-"+index
-                        width:section.tileWidth;height:width*254/177
-                        cardData:modelData;showName:false;compact:true;enabled:false;hoverEnabled:false
+    Repeater {
+        id:buffers;model:2
+        delegate:Column {
+            id:table
+            required property int index
+            property var cards:[]
+            readonly property bool front:index===projection.frontBuffer
+            x:4;y:4;width:projection.width-8;spacing:3;opacity:front?1:0
+            function ready(){
+                if(groups.count!==cards.length)return false
+                for(let g=0;g<groups.count;++g){
+                    const group=groups.itemAt(g)
+                    if(!group || group.tiles.count!==cards[g].cards.length)return false
+                    for(let i=0;i<group.tiles.count;++i){
+                        const tile=group.tiles.itemAt(i)
+                        if(!tile || !tile.artworkSettled)return false
+                    }
+                }
+                return true
+            }
+            Repeater {
+                id:groups;model:table.cards
+                delegate:Grid {
+                    id:section
+                    required property var modelData
+                    required property int index
+                    property alias tiles:tiles
+                    visible:modelData.cards.length>0;columns:index===0?10:15;spacing:0
+                    readonly property real tileWidth:table.width/columns
+                    Repeater {
+                        id:tiles;model:section.modelData.cards
+                        onItemAdded:Qt.callLater(projection.publishIfReady)
+                        delegate:Rectangle {
+                            id:tile
+                            required property var modelData
+                            required property int index
+                            readonly property var cardData:modelData
+                            readonly property bool hovered:false
+                            readonly property bool artworkReady:art.status===Image.Ready
+                            readonly property bool artworkSettled:art.status!==Image.Loading
+                            objectName:(table.front?"projectedDeckCard-":"loadingDeckCard-")+section.index+"-"+index
+                            width:section.tileWidth;height:width*254/177;color:"#283240"
+                            Image {
+                                id:art;anchors.fill:parent;anchors.margins:0.5
+                                source:tile.cardData.image || ""
+                                asynchronous:true;cache:true;mipmap:true;sourceSize:Qt.size(177,254)
+                                fillMode:Image.PreserveAspectFit
+                                onStatusChanged:Qt.callLater(projection.publishIfReady)
+                            }
+                            Text {anchors.fill:parent;anchors.margins:2;visible:art.status===Image.Error || art.status===Image.Null;text:tile.cardData.name || "";color:Theme.secondary;font.pixelSize:8;wrapMode:Text.WrapAnywhere;elide:Text.ElideRight}
+                        }
                     }
                 }
             }

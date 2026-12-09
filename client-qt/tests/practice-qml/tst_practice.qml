@@ -21,6 +21,8 @@ Item {
             const connect=item("homeConnect"),match=item("homeMatch"),box=item("practiceChangeDeck")
             compare(connect.text,"自定义联机");compare(match.text,"MyCard竞技匹配")
             compare(box.deckName,client.deckEditor.title)
+            const readyProjection=item("homeDeckProjection")
+            tryVerify(()=>!readyProjection.loading && readyProjection.mainCount===client.deckEditor.data.main.length,10000)
             const homeSizes=[]
             function playerGeometry(){
                 const frame=item("playerFrame-0"),avatar=item("playerAvatar-0"),life=item("playerLife-0"),score=item("playerScore-0")
@@ -62,9 +64,10 @@ Item {
             }
             const projection=item("homeDeckProjection"),savedSections=client.deckEditor.sections
             projection.sections=[{cards:Array.from({length:60},(_,i)=>savedSections[0].cards[i%savedSections[0].cards.length])},savedSections[1],savedSections[2]]
+            tryVerify(()=>!projection.loading && findChild(projection,"projectedDeckCard-0-59")!==null,10000)
             for(const size of [[1100,760],[1920,1080]]) {
                 ui.width=size[0];ui.height=size[1];wait(100)
-                verify(projection.y>=0);verify(projection.height<=projection.availableHeight+1)
+                verify(projection.y>=0);verify(projection.height<=projection.maximumHeight+1)
                 const finalCard=item("projectedDeckCard-0-59"),p=finalCard.mapToItem(projection,0,0)
                 verify(p.y+finalCard.height<=projection.height)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/home-60-"+size[0]+".png")
@@ -115,9 +118,16 @@ Item {
             verify(!item("projectedDeckCard-0-0").hovered)
             mouseClick(pointer);const editor=item("deckEditorDialog");tryCompare(editor,"opened",true);tryCompare(editor,"reveal",1);editor.close();tryCompare(editor,"visible",false)
             verify(!client.session.active);verify(prep.visible)
-            mouseClick(item("practiceChangeDeck"));const picker=item("practiceDeckPicker");tryCompare(picker,"opened",true)
+            mouseClick(item("practiceChangeDeck"));const picker=item("practiceDeckPicker")
+            const openingGrid=findChild(picker.contentItem,"practiceDeckGrid")
+            verify(!openingGrid.enabled,"视角与盒盖到位前禁止内部卡盒交互")
+            const unopenedChoice=findChild(picker.contentItem,"practiceDeckChoice-0")
+            if(unopenedChoice)mouseMove(unopenedChoice,unopenedChoice.width/2,unopenedChoice.height/2)
+            wait(100);compare(picker.previewFile,"");verify(!openingGrid.enabled)
+            tryCompare(picker,"opened",true);tryCompare(openingGrid,"enabled",true)
+            tryCompare(item("fieldStatusPanel"),"opacity",0)
             verify(picker.files.length>0);tryCompare(box,"opening",1)
-            verify(!prep.visible)
+            tryCompare(prep,"visible",false)
             wait(80)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-box-real.png")
             const grid=findChild(picker.contentItem,"practiceDeckGrid"),actualFiles=picker.files
@@ -146,8 +156,12 @@ Item {
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-choices-"+size[0]+".png")
                 const first=findChild(picker.contentItem,"practiceDeckChoice-0")
                 const before=JSON.stringify(client.deckEditor.data)
-                mouseMove(first,first.width/2,first.height/2);wait(120)
+                mouseMove(first,first.width/2,first.height/2);wait(250)
                 verify(picker.previewFile.length>0);compare(JSON.stringify(item("pickerDeckProjection").sections),JSON.stringify(client.previewDeck(picker.previewFile)))
+                const tip=findChild(first,"deckCaseTooltip-0")
+                tryCompare(tip,"visible",true)
+                const top=first.mapToItem(tip.parent,first.width/2,0)
+                verify(Math.abs(tip.y+tip.height+6-top.y)<2,"提示框贴紧实际屏幕上的卡盒")
                 compare(JSON.stringify(client.deckEditor.data),before,"悬停只预览，不替换当前卡组")
                 mouseWheel(first,first.width/2,first.height/2,0,-120)
                 tryVerify(()=>grid.contentY>0)
@@ -159,6 +173,7 @@ Item {
             verify(choice!==null);mouseClick(choice);tryCompare(picker,"visible",false)
             tryCompare(client.deckEditor,"title",chosen);tryCompare(box,"opening",0)
             compare(item("tabletopCameraRig").scale,1);compare(item("duelField").tiltDegrees,20);verify(prep.visible)
+            compare(item("fieldStatusPanel").opacity,1)
             mouseClick(item("homeAccountLogin"));tryCompare(item("mycardDialog"),"opened",true)
             item("mycardDialog").close();tryCompare(item("mycardDialog"),"visible",false)
             mouseClick(match);tryCompare(item("mycardDialog"),"opened",true)
