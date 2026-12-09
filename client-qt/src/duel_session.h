@@ -29,6 +29,7 @@ class DuelSession : public QObject {
     Q_PROPERTY(bool sideSubmitted READ sideSubmitted NOTIFY changed)
     Q_PROPERTY(QVariantMap submittedDeck READ submittedDeck NOTIFY changed)
     Q_PROPERTY(QVariantList replays READ replays NOTIFY changed)
+    Q_PROPERTY(int unsavedReplayCount READ unsavedReplayCount NOTIFY changed)
     Q_PROPERTY(bool replayMode READ replayMode NOTIFY changed)
     Q_PROPERTY(bool replayPlaying READ replayPlaying NOTIFY changed)
     Q_PROPERTY(int replayPosition READ replayPosition NOTIFY changed)
@@ -54,6 +55,7 @@ public:
     bool sideSubmitted() const {return sideSubmitted_;}
     QVariantMap submittedDeck() const {return deck_.data();}
     QVariantList replays() const;
+    int unsavedReplayCount() const;
     bool replayMode() const {return replayMode_;}
     bool replayPlaying() const {return replayPlaying_;}
     int replayPosition() const {return replayPosition_;}
@@ -142,7 +144,7 @@ private:
     bool siding_=false,sideSubmitted_=false;
     DeckList deck_,matchDeck_,pendingDeck_;
     QByteArray createPacket_;
-    struct ReplayEntry {QByteArray bytes;QString title;};
+    struct ReplayEntry {QByteArray bytes;QString title;bool saved=false;};
     QVector<ReplayEntry> replays_;
     bool waiting_=false;
     QList<QPair<quint8,QByteArray>> pendingPresentation_;

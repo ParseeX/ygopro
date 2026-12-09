@@ -33,6 +33,14 @@ ApplicationWindow {
     readonly property var session: client.session
     property int waitTick: 0
     property bool avatarLookupEnabled: true
+    property bool exitApproved: false
+    readonly property bool unfinishedDuel: session.inDuel && !session.observer && !session.info.finished && !session.replayMode
+    onClosing: event => {
+        if(!exitApproved && (client.deckEditor.hasUnsavedDraft || session.unsavedReplayCount>0 || unfinishedDuel)) {
+            event.accepted=false
+            exitDialog.open()
+        }
+    }
     Timer {interval: 500;repeat: true;running: window.session.inDuel && window.session.info.waiting===true;onTriggered: window.waitTick=(window.waitTick+1)%3}
     readonly property real informationHeight: 184 + Math.min(24, Math.max(0, (height - 760) * 0.04))
     // 五列卡图共用尺寸；高度上限为左侧八行卡片和操作区预留空间。
@@ -491,6 +499,40 @@ ApplicationWindow {
     FileDialog {id:replayOpenFile;title:"播放录像";nameFilters:["YGOPro 录像 (*.yrp)"];onAccepted:client.engine.openReplay(selectedFile)}
     DeckEditorDialog {id:deckEditorDialog;anchors.centerIn:parent}
     AnimatedDialog {
+        id: exitDialog; objectName: "exitDialog"; anchors.centerIn: parent; z: 3000
+        title: "退出游戏？"; width: 430; modal: true; closePolicy: Popup.NoAutoClose
+        rightClickEnabled: true; onRightClicked: close()
+        ColumnLayout {
+            width: parent.width; spacing: 12
+            Label { text: "对局仍在进行，退出会断开连接。"; visible: window.unfinishedDuel; color: Theme.error; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            Label { text: "卡组有未保存的修改。"; visible: client.deckEditor.hasUnsavedDraft; color: Theme.text }
+            Label { text: window.session.unsavedReplayCount+" 份录像尚未保存。"; visible: window.session.unsavedReplayCount>0; color: Theme.text }
+            Label { text: "现在可以安全退出。"; visible: !window.unfinishedDuel && !client.deckEditor.hasUnsavedDraft && !window.session.unsavedReplayCount; color: Theme.text }
+            Label { text: client.deckEditor.error; visible: !!text; color: Theme.error; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            Flow {
+                Layout.fillWidth: true; spacing: 6
+                UiButton {
+                    text: "保存卡组"; visible: client.deckEditor.hasUnsavedDraft
+                    onClicked: {
+                        if(String(client.deckEditor.draftFile).length)client.deckEditor.saveDraft(client.deckEditor.draftFile)
+                        else exitDeckSaveFile.open()
+                    }
+                }
+                UiButton { text: "保存录像"; visible: window.session.unsavedReplayCount>0; onClicked: {exitDialog.close();replayDialog.open()} }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                UiButton { objectName: "exitCancelButton"; text: "返回"; primary: true; onClicked: exitDialog.close() }
+                Item { Layout.fillWidth: true }
+                UiButton { text: "退出"; onClicked: {window.exitApproved=true;window.close()} }
+            }
+        }
+    }
+    FileDialog {
+        id: exitDeckSaveFile; title: "保存卡组"; fileMode: FileDialog.SaveFile; defaultSuffix: "ydk"; nameFilters: ["YGOPro 卡组 (*.ydk)"]
+        onAccepted: client.deckEditor.saveDraft(selectedFile)
+    }
+    AnimatedDialog {
         id:replayDialog;anchors.centerIn:parent;title:"保存录像";width:570;height:400;modal:true
         property int selectedReplay:-1
         ColumnLayout {
@@ -500,7 +542,7 @@ ApplicationWindow {
                 Layout.fillWidth:true;Layout.fillHeight:true;clip:true;model:window.session.replays
                 delegate:ItemDelegate {
                     required property var modelData
-                    width:ListView.view.width;text:modelData.title
+                    width:ListView.view.width;text:(modelData.saved?"已保存 · ":"未保存 · ")+modelData.title
                     onClicked:{replayDialog.selectedReplay=modelData.index;replaySaveFile.open()}
                 }
             }

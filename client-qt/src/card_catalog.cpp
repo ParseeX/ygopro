@@ -91,6 +91,8 @@ bool CardCatalog::readDatabase(const QString& path, QString* error) {
                     record.attack = query.value(4).toInt();
                     record.defense = query.value(5).toInt();
                     record.level = query.value(6).toInt() & 0xff;
+                    record.leftScale = (query.value(6).toUInt() >> 24) & 0xff;
+                    record.rightScale = (query.value(6).toUInt() >> 16) & 0xff;
                     record.race = query.value(7).toULongLong();
                     record.attribute = query.value(8).toULongLong();
                     cards_.insert(record.code, record);
@@ -180,7 +182,8 @@ QVariantMap CardCatalog::card(quint32 code) const {
             {"attribute", flags(c.attribute, 1010)}, {"race", flags(c.race, 1020)},
             {"baseRace",c.race},{"baseAttribute",c.attribute},
             {"type",c.type},{"attack",c.attack},{"defense",c.defense},{"baseAttack",c.attack},{"baseDefense",c.defense},
-            {"level", c.level}, {"rank",c.level},{"link",c.level},{"stats", stats}, {"image", imagePath(code)}};
+            {"level", c.level}, {"rank",c.level},{"link",c.level},{"alias",c.alias},
+            {"leftScale",c.leftScale},{"rightScale",c.rightScale},{"stats", stats}, {"image", imagePath(code)}};
 }
 
 bool CardCatalog::declarable(quint32 code,const QVariantList& opcodes) const {
@@ -233,9 +236,20 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
     QVariantList result;const auto needle=text.trimmed();
     const auto type=filters.value("type").toUInt(),attribute=filters.value("attribute").toUInt(),race=filters.value("race").toUInt();
     const int level=filters.value("level",-1).toInt();
+    const int scale=filters.value("scale",-1).toInt();
+    const auto inRange=[&](int value,const QString& key) {
+        if(filters.value(key+"Unknown").toBool())return value<0;
+        if(!filters.contains(key+"Min") && !filters.contains(key+"Max"))return true;
+        return value>=0 && (!filters.contains(key+"Min") || value>=filters.value(key+"Min").toInt())
+            && (!filters.contains(key+"Max") || value<=filters.value(key+"Max").toInt());
+    };
     for(auto id:order_) {
         const auto& c=cards_[id];
         if(c.type&0x4000 || (type && !(c.type&type)) || (attribute && !(c.attribute&attribute)) || (race && !(c.race&race)) || (level>=0 && c.level!=level))continue;
+        if(scale>=0 && (!(c.type&0x1000000) || (c.leftScale!=scale && c.rightScale!=scale)))continue;
+        if((filters.contains("attackMin") || filters.contains("attackMax") || filters.value("attackUnknown").toBool()) && !(c.type&1))continue;
+        if((filters.contains("defenseMin") || filters.contains("defenseMax") || filters.value("defenseUnknown").toBool()) && (!(c.type&1) || (c.type&0x4000000)))continue;
+        if(!inRange(c.attack,"attack") || !inRange(c.defense,"defense"))continue;
         if(!needle.isEmpty() && QString::number(id)!=needle && !c.name.contains(needle,Qt::CaseInsensitive)
            && !(filters.value("effects").toBool() && c.text.contains(needle,Qt::CaseInsensitive)))continue;
         result.append(card(id));if(result.size()==200)break;

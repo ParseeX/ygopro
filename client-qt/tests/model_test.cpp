@@ -31,6 +31,48 @@ private:
         QSqlDatabase::removeDatabase(connection);
     }
 private slots:
+    void savingDraftDuringSideDeckingDoesNotOverwriteMatchDeck() {
+        QTemporaryDir dir;DeckDocument doc;doc.cardInfo=[](quint32 id){return QVariantMap{{"name",QString::number(id)},{"type",17}};};
+        QVERIFY(doc.add(1));DeckList match;match.zones[0]={2};doc.beginSide(match);
+        QVERIFY(doc.hasUnsavedDraft());const auto current=doc.data();
+        QVERIFY(!doc.saveDraft(QUrl::fromLocalFile(dir.filePath("missing/deck.ydk"))));QVERIFY(doc.hasUnsavedDraft());
+        const auto file=QUrl::fromLocalFile(dir.filePath("draft.ydk"));QVERIFY(doc.saveDraft(file));
+        QVERIFY(!doc.hasUnsavedDraft());QCOMPARE(doc.data(),current);QVERIFY(doc.siding());
+        DeckList saved;QString error;QVERIFY(DeckList::read(file,saved,error));QCOMPARE(saved.zones[0],QVector<quint32>{1});
+        doc.endSide();QCOMPARE(doc.data(),saved.data());QVERIFY(!doc.dirty());QCOMPARE(doc.file(),file);
+    }
+    void deckLimitsCountAliasesAcrossAllSectionsAndKeepDraftsSavable() {
+        DeckDocument doc;doc.cardInfo=[](quint32 id){return QVariantMap{{"name",QStringLiteral("卡%1").arg(id)},{"type",id==3?0x2001:17},{"alias",id==2?1:0}};};
+        doc.setBanlists({QVariantMap{{"name","test"},{"limits",QVariantMap{{"1",1},{"3",0}}}},QVariantMap{{"name","unlimited"}}});
+        QCOMPARE(doc.cardLimit(2),1);QCOMPARE(doc.cardLimit(3),0);
+        QVERIFY(doc.add(1));QVERIFY(doc.add(2,2));QVERIFY(doc.add(3));
+        const auto problems=doc.problems().join('\n');QVERIFY(problems.contains(QStringLiteral("合计 2 张，限 1 张")));QVERIFY(problems.contains(QStringLiteral("限 0 张")));
+        QTemporaryDir dir;QVERIFY(doc.save(QUrl::fromLocalFile(dir.filePath("draft.ydk"))));
+        doc.setBanlistIndex(1);QCOMPARE(doc.cardLimit(2),3);QCOMPARE(doc.problems().size(),1);QVERIFY(!doc.dirty());
+        QVERIFY(doc.add(1,2));QVERIFY(doc.add(2,2));QVERIFY(doc.problems().join('\n').contains(QStringLiteral("合计 4 张，限 3 张")));
+    }
+    void banlistLoaderKeepsLimitsAndOriginalHash() {
+        QTemporaryDir dir;makeDatabase(dir.filePath("cards.cdb"));QFile file(dir.filePath("lflist.conf"));QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("!Test\n89631139 1\n100 0\n101 2\n102 3\n!Other\n100 2\n");file.close();
+        ClientController c;QVERIFY(c.loadData(QUrl::fromLocalFile(dir.path())));const auto lists=c.banlists();QCOMPARE(lists.size(),3);
+        const auto limits=lists[0].toMap()["limits"].toMap();QCOMPARE(limits.size(),3);QCOMPARE(limits["89631139"].toInt(),1);
+        quint32 hash=0x7dfcee6a;for(const auto pair: {qMakePair(89631139u,1),qMakePair(100u,0),qMakePair(101u,2)})hash^=((pair.first<<18)|(pair.first>>14))^((pair.first<<(27+pair.second))|(pair.first>>(5-pair.second)));
+        QCOMPARE(lists[0].toMap()["hash"].toUInt(),hash);QCOMPARE(lists[1].toMap()["limits"].toMap().size(),1);
+    }
+    void advancedDeckSearchSeparatesUnknownStatsLinksAndPendulumScales() {
+        QTemporaryDir dir;const auto path=dir.filePath("cards.cdb");makeDatabase(path);
+        {
+            auto db=QSqlDatabase::addDatabase("QSQLITE","search-stats");db.setDatabaseName(path);QVERIFY(db.open());QSqlQuery q(db);
+            QVERIFY(q.exec("INSERT INTO datas VALUES(1,67108865,2300,0,3,8192,16),(2,16777249,1800,1000,134283268,8192,16),(3,33,-2,-2,1,8192,16),(4,2,0,0,0,0,0)"));
+            QVERIFY(q.exec("INSERT INTO texts VALUES(1,'link',''),(2,'pendulum',''),(3,'unknown',''),(4,'spell','')"));
+        }
+        QSqlDatabase::removeDatabase("search-stats");CardCatalog c;QString error;QVERIFY(c.load(dir.path(),&error));
+        QCOMPARE(c.deckSearch("",{{"attackMin",2000},{"attackMax",2400}}).size(),1);
+        QVERIFY(c.deckSearch("link",{{"defenseMin",0}}).isEmpty());QVERIFY(c.deckSearch("spell",{{"attackMin",0}}).isEmpty());
+        QCOMPARE(c.deckSearch("",{{"attackUnknown",true}}).size(),1);QVERIFY(c.deckSearch("unknown",{{"attackMin",0}}).isEmpty());
+        QCOMPARE(c.deckSearch("",{{"scale",8}}).size(),1);QCOMPARE(c.deckSearch("",{{"scale",1}}).size(),1);
+        QVERIFY(c.deckSearch("",{{"scale",0}}).isEmpty());QVERIFY(c.deckSearch("",{{"attackMin",3000},{"attackMax",1000}}).isEmpty());
+    }
     void expansionStringFilesMatchOriginalLoadingRules() {
         QTemporaryDir dir;makeDatabase(dir.filePath("cards.cdb"));
         QVERIFY(QDir(dir.path()).mkpath("expansions"));

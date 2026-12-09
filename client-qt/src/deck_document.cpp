@@ -2,11 +2,50 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
+#include <QSet>
 #include <QTextStream>
 #include <algorithm>
 
 namespace ygo::quick {
 namespace { const QStringList keys={"main","extra","side"}; }
+void DeckDocument::setBanlists(const QVariantList& lists) {
+    banlists_=lists;banlistIndex_=0;
+    limits_=lists.isEmpty()?QVariantMap{}:lists.first().toMap().value("limits").toMap();
+    emit changed();
+}
+void DeckDocument::setBanlistIndex(int index) {
+    if(index<0 || index>=banlists_.size() || index==banlistIndex_)return;
+    banlistIndex_=index;limits_=banlists_[index].toMap().value("limits").toMap();emit changed();
+}
+int DeckDocument::cardLimit(quint32 code) const {
+    const auto card=cardInfo?cardInfo(code):QVariantMap{};
+    const auto alias=card.value("alias").toUInt();
+    return limits_.value(QString::number(alias?alias:code),3).toInt();
+}
+QStringList DeckDocument::problems() const {
+    QStringList result;
+    if(deck_.zones[0].size()<40 || deck_.zones[0].size()>60)result.append(QStringLiteral("主卡组需为 40–60 张（当前 %1 张）").arg(deck_.zones[0].size()));
+    if(deck_.zones[1].size()>15)result.append(QStringLiteral("额外卡组不能超过 15 张"));
+    if(deck_.zones[2].size()>15)result.append(QStringLiteral("副卡组不能超过 15 张"));
+    QMap<quint32,int> counts;QMap<quint32,QString> names;QSet<quint32> unknown;
+    for(int z=0;z<3;++z)for(auto code:deck_.zones[z]) {
+        const auto card=cardInfo?cardInfo(code):QVariantMap{};
+        if(card.isEmpty() || card.value("kind")=="unknown") {
+            if(!unknown.contains(code))result.append(QStringLiteral("未收录卡片 %1，无法检查").arg(code));
+            unknown.insert(code);continue;
+        }
+        const auto type=card.value("type").toUInt();const auto name=card.value("name").toString();
+        if(type&0x4000)result.append(QStringLiteral("%1：衍生物不能加入卡组").arg(name));
+        else if(!accepts(code,z))result.append(QStringLiteral("%1：所在区域不正确").arg(name));
+        const auto alias=card.value("alias").toUInt();const auto id=alias?alias:code;
+        ++counts[id];names[id]=name;
+    }
+    for(auto it=counts.cbegin();it!=counts.cend();++it) {
+        const int limit=limits_.value(QString::number(it.key()),3).toInt();
+        if(it.value()>limit)result.append(QStringLiteral("%1：合计 %2 张，限 %3 张").arg(names.value(it.key())).arg(it.value()).arg(limit));
+    }
+    return result;
+}
 QVariantMap DeckList::data() const {
     QVariantMap result;
     for(int z=0;z<3;++z) {QVariantList ids;for(auto id:zones[z]) ids.append(id);result[keys[z]]=ids;}
@@ -68,6 +107,7 @@ QVariantList DeckDocument::sections() const {
         QVariantList cards;for(auto id:deck_.zones[z]) {
             auto card=cardInfo?cardInfo(id):QVariantMap{};
             card["code"]=id;if(card.value("name").toString().isEmpty())card["name"]=QStringLiteral("未收录卡片 %1").arg(id);
+            card["limit"]=cardLimit(id);
             cards.append(card);
         }
         result.append(QVariantMap{{"name",QStringList{QStringLiteral("主卡组"),QStringLiteral("额外卡组"),QStringLiteral("副卡组")}[z]},{"cards",cards},{"zone",z}});
@@ -85,6 +125,11 @@ bool DeckDocument::save(const QUrl& file) {
     if(siding_) return false;
     if(!deck_.write(file,error_)) {emit changed();return false;}
     file_=file;dirty_=false;emit changed();return true;
+}
+bool DeckDocument::saveDraft(const QUrl& file) {
+    if(!siding_)return save(file);
+    if(!draft_.write(file,error_)) {emit changed();return false;}
+    draftFile_=file;draftDirty_=false;emit changed();return true;
 }
 void DeckDocument::clear() {if(siding_)return;deck_={};file_={};edited();}
 bool DeckDocument::accepts(quint32 code,int zone) const {

@@ -15,6 +15,7 @@ struct CardRecord {
     int attack = 0;
     int defense = 0;
     int level = 0;
+    int leftScale = 0, rightScale = 0;
     quint64 race = 0;
     quint64 attribute = 0;
     quint32 alias = 0;

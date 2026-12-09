@@ -98,6 +98,41 @@ Item {
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-editor.png")
             dialog.close();tryCompare(dialog,"visible",false);client.deckEditor.clear()
         }
+        function test_exitWithUnsavedDeckCanReturnWithoutLosingCards() {
+            client.deckEditor.clear();client.deckEditor.add(89631139)
+            const before=JSON.stringify(client.deckEditor.data)
+            ui.close()
+            const dialog=item("exitDialog")
+            tryCompare(dialog,"opened",true);verify(ui.visible)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/exit-unsaved.png")
+            mouseClick(findChild(dialog.contentItem,"exitCancelButton"))
+            tryCompare(dialog,"visible",false)
+            compare(JSON.stringify(client.deckEditor.data),before);verify(client.deckEditor.hasUnsavedDraft)
+            client.deckEditor.clear()
+        }
+        function test_editorAdvancedSearchAndCheckAtMinimumSize() {
+            const dialog=item("deckEditorDialog");dialog.open();tryCompare(dialog,"opened",true)
+            const input=findChild(dialog.contentItem,"attackMinFilter"),results=findChild(dialog.contentItem,"deckSearchResults")
+            input.text="4000";tryCompare(results,"count",0)
+            input.text="2500";tryVerify(()=>results.count>0)
+            verify(results.height>80,"最小窗口下搜索结果仍须有可见空间")
+            mouseClick(findChild(dialog.contentItem,"deckCheckButton"))
+            const check=findChild(dialog,"deckCheckDialog");tryCompare(check,"opened",true)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-check.png")
+            check.close();tryCompare(check,"visible",false);input.text="";dialog.close();tryCompare(dialog,"visible",false)
+        }
+        function test_editorLimitBadgesFollowSelectedList() {
+            client.deckEditor.clear();client.deckEditor.banlistIndex=0;client.deckEditor.add(10045474)
+            const dialog=item("deckEditorDialog");dialog.open();tryCompare(dialog,"opened",true)
+            let badge=findChild(dialog.contentItem,"deckLimit-0-0")
+            tryCompare(badge,"limit",0);verify(badge.visible)
+            const searchBadge=findChild(dialog.contentItem,"searchLimit-10045474")
+            tryCompare(searchBadge,"limit",0)
+            client.deckEditor.banlistIndex=1
+            tryCompare(searchBadge,"limit",3);verify(!searchBadge.visible)
+            badge=findChild(dialog.contentItem,"deckLimit-0-0");tryCompare(badge,"limit",3)
+            client.deckEditor.banlistIndex=0;dialog.close();tryCompare(dialog,"visible",false);client.deckEditor.clear()
+        }
         function test_roomDialogFitsBothModes() {
             const dialog=item("connectionDialog")
             dialog.open();tryCompare(dialog,"opened",true)
@@ -1406,6 +1441,11 @@ Item {
             mouseClick(submit);tryCompare(client.session,"sideSubmitted",true);verify(!submit.enabled)
             testDriver.sideTransition(true);tryCompare(client.session,"inDuel",true);tryCompare(dialog,"visible",false)
             compare(client.deckEditor.data,draft);verify(client.deckEditor.dirty)
+            const closingRequest=JSON.stringify(client.session.request)
+            ui.close();tryCompare(item("exitDialog"),"opened",true);verify(ui.visible)
+            mouseClick(findChild(item("exitDialog").contentItem,"exitCancelButton"))
+            tryCompare(item("exitDialog"),"visible",false)
+            compare(JSON.stringify(client.session.request),closingRequest)
             client.session.leave()
         }
         function test_zLiveLayoutAndGraveRefresh() {

@@ -105,6 +105,9 @@ public slots:
             }
         }
         QSqlDatabase::removeDatabase("ui-fixture");
+        QFile banlist(directory_.filePath("lflist.conf"));
+        if(!banlist.open(QIODevice::WriteOnly))qFatal("Cannot create test banlist");
+        banlist.write("!Test limits\n10045474 0\n89631139 1\n14558127 2\n");banlist.close();
         // 使用独立测试图片验证实际 Image 加载，不依赖开发机 MyCard 安装。
         QDir(directory_.path()).mkpath("pics");
         QDir(directory_.path()).mkpath("textures");

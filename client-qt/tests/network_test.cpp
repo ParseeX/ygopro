@@ -82,9 +82,12 @@ private slots:
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
         QByteArray replay=QByteArray::fromHex("79727031");replay.append(28,'\0');replay+=QByteArray::fromHex("01020304");
         peer->write(room(0)+wire::packet(0x17,replay));QTRY_COMPARE(s.replays().size(),1);
+        QCOMPARE(s.unsavedReplayCount(),1);QVERIFY(!s.replays()[0].toMap()["saved"].toBool());
+        QTemporaryDir failedDir;QVERIFY(!s.saveReplay(0,QUrl::fromLocalFile(failedDir.filePath("missing/test.yrp"))));QCOMPARE(s.unsavedReplayCount(),1);
         peer->write(wire::packet(0x17,QByteArray("invalid")));QTRY_VERIFY(s.messages().join("").contains(QStringLiteral("不完整")));QVERIFY(s.active());
         s.leave();QTemporaryDir dir;auto path=dir.filePath("saved.yrp");QVERIFY(s.saveReplay(0,QUrl::fromLocalFile(path)));
         QFile file(path);QVERIFY(file.open(QIODevice::ReadOnly));QCOMPARE(file.readAll(),replay);
+        QCOMPARE(s.unsavedReplayCount(),0);QVERIFY(s.replays()[0].toMap()["saved"].toBool());
     }
     void declarationCarriesConstraintsAndValidatesResponse() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;

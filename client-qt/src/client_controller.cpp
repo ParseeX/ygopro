@@ -57,14 +57,14 @@ QVariantList ClientController::banlists() const {
     QVariantList result;
     for(const auto& path:{"expansions/lflist.conf","lflist.conf"}) {
         QFile file(QDir(root_).filePath(path));if(!file.open(QIODevice::ReadOnly|QIODevice::Text))continue;
-        QTextStream stream(&file);QString label;quint32 hash=0;
-        const auto flush=[&]{if(!label.isEmpty())result.append(QVariantMap{{"name",label},{"hash",hash}});};
+        QTextStream stream(&file);QString label;quint32 hash=0;QVariantMap limits;
+        const auto flush=[&]{if(!label.isEmpty())result.append(QVariantMap{{"name",label},{"hash",hash},{"limits",limits}});};
         while(!stream.atEnd()) {
             const auto line=stream.readLine().trimmed();
-            if(line.startsWith('!')) {flush();label=line.mid(1).trimmed();hash=0x7dfcee6a;continue;}
+            if(line.startsWith('!')) {flush();label=line.mid(1).trimmed();hash=0x7dfcee6a;limits.clear();continue;}
             const auto parts=line.split(QRegularExpression("\\s+"),Qt::SkipEmptyParts);if(label.isEmpty() || parts.size()<2)continue;
             bool ok=false,valid=false;const auto code=parts[0].toUInt(&ok);const int count=parts[1].toInt(&valid);
-            if(ok && valid && count>=0 && count<=2)hash^=((code<<18)|(code>>14))^((code<<(27+count))|(code>>(5-count)));
+            if(ok && valid && count>=0 && count<=2) {limits[QString::number(code)]=count;hash^=((code<<18)|(code>>14))^((code<<(27+count))|(code>>(5-count)));}
         }
         flush();
     }
@@ -125,6 +125,7 @@ bool ClientController::loadData(const QUrl& directory) {
         }
     }
     const bool loaded = catalog_.load(root_, &error_);
+    deckEditor_.setBanlists(banlists());
     selection_.clear();
     zones_.clear();
     detail_.clear();
