@@ -280,7 +280,7 @@ ApplicationWindow {
                         width:Math.min(680,parent.width-32);spacing:8
                         RowLayout {
                             Layout.fillWidth:true;spacing:8
-                            HomeActionButton {objectName:"practiceRandomStart";text:"随机起手练习";primary:true;Layout.fillWidth:true;enabled:!client.engine.busy && !client.mycard.busy && client.deckEditor.data.main.length>=5;onClicked:client.restartPractice()}
+                            HomeActionButton {objectName:"practiceRandomStart";text:"随机起手练习";Layout.fillWidth:true;enabled:!client.engine.busy && !client.mycard.busy && client.deckEditor.data.main.length>=5;onClicked:client.restartPractice()}
                             HomeActionButton {objectName:"practiceCustomStart";text:"自定义起手练习";accent:Theme.link;Layout.fillWidth:true;enabled:!client.engine.busy && !client.mycard.busy && client.deckEditor.data.main.length>=5;onClicked:practiceOpening.open()}
                             HomeActionButton {objectName:"homeConnect";text:"自定义联机";accent:Theme.gold;Layout.fillWidth:true;enabled:!client.mycard.busy;onClicked:connectionDialog.open()}
                             HomeActionButton {objectName:"homeMatch";text:"MyCard竞技匹配";accent:Theme.opponent;Layout.fillWidth:true;enabled:!client.mycard.busy;onClicked:mycardDialog.open()}
@@ -338,7 +338,10 @@ ApplicationWindow {
                         DeckStorageBox {
                             objectName:"practiceChangeDeck"
                             parent:duelField.tableSurface
-                            x:270;y:490;width:460;height:122;z:4
+                            x:270;y:405;width:460;height:120;z:4
+                            fieldX:x;fieldY:y
+                            tiltDegrees:duelField.tiltDegrees
+                            cameraDistance:duelField.cameraDistance
                             visible:window.preparingPractice
                             deckName:client.deckEditor.title
                             opened:practiceDeckPicker.opened

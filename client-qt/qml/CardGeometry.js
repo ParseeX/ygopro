@@ -45,14 +45,15 @@ function interpolate(source, destination, progress) {
     }), from.rotation+delta*progress)
 }
 // 单位矩形到真实四边形的单应变换；终点与场地使用相同的四角，不切换绘制比例。
-function matrix(corners) {
+function matrix(corners, width, height) {
+    width = width || 177; height = height || 254
     const a=corners[0], b=corners[1], c=corners[2], d=corners[3]
     const dx1=b.x-c.x, dx2=d.x-c.x, dx3=a.x-b.x+c.x-d.x
     const dy1=b.y-c.y, dy2=d.y-c.y, dy3=a.y-b.y+c.y-d.y
     const determinant=dx1*dy2-dx2*dy1
     const g=Math.abs(determinant)>0.00001 ? (dx3*dy2-dx2*dy3)/determinant : 0
     const h=Math.abs(determinant)>0.00001 ? (dx1*dy3-dx3*dy1)/determinant : 0
-    return Qt.matrix4x4((b.x-a.x+g*b.x)/177,(d.x-a.x+h*d.x)/254,0,a.x,
-                       (b.y-a.y+g*b.y)/177,(d.y-a.y+h*d.y)/254,0,a.y,
-                       0,0,1,0, g/177,h/254,0,1)
+    return Qt.matrix4x4((b.x-a.x+g*b.x)/width,(d.x-a.x+h*d.x)/height,0,a.x,
+                       (b.y-a.y+g*b.y)/width,(d.y-a.y+h*d.y)/height,0,a.y,
+                       0,0,1,0, g/width,h/height,0,1)
 }

@@ -32,6 +32,20 @@ Item {
                     verify(buttons[i].mapToItem(stage,0,0).y>=box.mapToItem(stage,0,box.height).y)
                     verify(p.x>=0 && p.x+buttons[i].width<=prep.width+1)
                     if(i)verify(p.x>buttons[i-1].mapToItem(prep,0,0).x)
+                    verify(!buttons[i].primary,"四个首页入口采用同一种按钮样式")
+                }
+                // 用独立的三维相机投影校验实际盒盖四角；能抓住先画假侧面再整体压平的错误。
+                const lid=item("deckBoxLid"),plane=item("duelPlane")
+                const angle=box.tiltDegrees*Math.PI/180,s=Math.sin(angle),c=Math.cos(angle),d=box.cameraDistance
+                const k=d-360*s,offset=360*c*k/(d+360*s),z=box.lidHeight
+                const corners=[[0,0,-3,-3],[lid.width,0,box.width+3,-3],
+                    [lid.width,lid.height,box.width+3,box.height+3],[0,lid.height,-3,box.height+3]]
+                for(const p of corners) {
+                    const x=box.x+p[2],y=box.y+p[3],depth=d+(360-y)*s-z*c
+                    const expected=plane.parent.mapToItem(stage,500+k*(x-500)/depth,offset+k*((y-360)*c-z*s)/depth)
+                    const actual=lid.mapToItem(stage,p[0],p[1])
+                    verify(Math.abs(actual.x-expected.x)<0.05 && Math.abs(actual.y-expected.y)<0.05,
+                        "卡盒顶面必须与场地相机一致 "+JSON.stringify({actual:actual,expected:expected}))
                 }
             }
             mouseClick(custom);const dialog=item("practiceOpeningDialog");tryCompare(dialog,"opened",true)
