@@ -21,8 +21,19 @@ Item {
             const connect=item("homeConnect"),match=item("homeMatch"),box=item("practiceChangeDeck")
             compare(connect.text,"自定义联机");compare(match.text,"MyCard竞技匹配")
             compare(box.deckName,client.deckEditor.title)
+            const homeSizes=[]
+            function playerGeometry(){
+                const frame=item("playerFrame-0"),avatar=item("playerAvatar-0"),life=item("playerLife-0"),score=item("playerScore-0")
+                return {width:frame.width,height:frame.height,avatar:avatar.width,font:life.font.pixelSize,score:score.width}
+            }
             for(const size of [[1100,760],[1920,1080]]) {
                 ui.width=size[0];ui.height=size[1];wait(100)
+                homeSizes.push(playerGeometry())
+                const hud=item("fieldStatusPanel")
+                hud.accountLoggedIn=true
+                compare(playerGeometry(),homeSizes[homeSizes.length-1],"登录只替换内容，不改变尺寸")
+                hud.accountLoggedIn=Qt.binding(()=>client.mycard.loggedIn)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/home-"+size[0]+".png")
                 const stage=item("duelStage"),point=prep.mapToItem(stage,0,0)
                 verify(point.x>=0 && point.x+prep.width<=stage.width)
                 verify(point.y+prep.height<=stage.height && point.y>stage.height*0.65)
@@ -63,6 +74,13 @@ Item {
             verify(item("opponentHandRow").visible);verify(item("playerFrame-1").visible)
             compare(item("playerLife-1").text,"8000");compare(client.session.info.opponentName,"机器人")
             verify(!item("fieldStatusPanel").homeProfile)
+            for(const [index,size] of [[1100,760],[1920,1080]].entries()) {
+                ui.width=size[0];ui.height=size[1];waitForRendering(ui.contentItem)
+                const actual=playerGeometry(),expected=homeSizes[index]
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/duel-"+size[0]+".png")
+                for(const key of Object.keys(expected))verify(Math.abs(actual[key]-expected[key])<0.01,
+                    "首页与对局的信息卡尺寸相同："+key+" "+actual[key]+" / "+expected[key])
+            }
             verify(!prep.visible);const undo=item("homeUndo"),timing=item("handTimingControls"),stage=item("duelStage")
             compare(undo.text,"撤销上一步");verify(undo.visible)
             const restart=item("homeRestart"),opponent=item("playerFrame-1")

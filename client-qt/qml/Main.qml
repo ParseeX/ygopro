@@ -288,8 +288,8 @@ ApplicationWindow {
                         ownHandCount: (window.scene.ownHand || []).length
                         opponentHandCount: (window.scene.opponentHand || []).length
                         avatarLookupEnabled: window.avatarLookupEnabled
-                        // 与对手手牌采用同一实际高度，窗口缩放时保持一致。
-                        targetPlayerHeight: window.preparingPractice ? Math.max(87,width*0.28/280*87) : opponentHand.heightFor(opponentHand.cards.length)
+                        // 首页、登录后和对局共用同一高度；只切换内容，不改变信息卡尺寸。
+                        targetPlayerHeight: opponentHand.heightFor(opponentHand.cards.length)
                     }
                     Item {
                         width: parent.width - 12; height: duelStage.sceneHeight * duelStage.sceneScale
