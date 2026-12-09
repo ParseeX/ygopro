@@ -6,7 +6,7 @@ Item {
     App.Main {id:ui;width:1440;height:940;avatarLookupEnabled:false}
     TestCase {
         name:"PracticeHome";when:windowShown
-        function item(name){const result=findChild(ui,name);verify(result!==null,name);return result}
+        function item(name){const result=findChild(ui.contentItem,name) || findChild(ui,name);verify(result!==null,name);return result}
         function test_preparationAndCustomOpening(){
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
@@ -60,7 +60,18 @@ Item {
                         "卡盒顶面必须与场地相机一致 "+JSON.stringify({actual:actual,expected:expected}))
                 }
             }
+            const projection=item("homeDeckProjection"),savedSections=client.deckEditor.sections
+            projection.sections=[{cards:Array.from({length:60},(_,i)=>savedSections[0].cards[i%savedSections[0].cards.length])},savedSections[1],savedSections[2]]
+            for(const size of [[1100,760],[1920,1080]]) {
+                ui.width=size[0];ui.height=size[1];wait(100)
+                verify(projection.y>=0);verify(projection.height<=projection.availableHeight+1)
+                const finalCard=item("projectedDeckCard-0-59"),p=finalCard.mapToItem(projection,0,0)
+                verify(p.y+finalCard.height<=projection.height)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/home-60-"+size[0]+".png")
+            }
+            projection.sections=Qt.binding(()=>client.deckEditor.sections)
             mouseClick(custom);const dialog=item("practiceOpeningDialog");tryCompare(dialog,"opened",true)
+            if(captureDirectory){wait(150);grabImage(ui.contentItem).save(captureDirectory+"/custom-real.png")}
             const confirm=findChild(dialog.contentItem,"practiceOpeningConfirm");verify(!confirm.enabled)
             for(let i=0;i<7;++i)mouseClick(findChild(dialog.contentItem,"practiceOpeningCard-"+i))
             compare(dialog.selected.length,7);verify(confirm.enabled)
@@ -88,16 +99,17 @@ Item {
             waitForRendering(ui.contentItem);wait(100)
             const up=undo.mapToItem(stage,0,0),tp=timing.mapToItem(stage,0,0)
             verify(up.y+undo.height<tp.y,JSON.stringify({up:up,undoH:undo.height,tp:tp}))
-            verify(Math.abs(up.x+undo.width-tp.x-timing.width)<1,JSON.stringify({up:up,undoW:undo.width,tp:tp,timingW:timing.width}))
+            verify(Math.abs(up.x-tp.x)<1,"撤销与下排第一颗按钮对齐")
             const save=item("practiceSaveReplay"),sp=save.mapToItem(stage,0,0)
             verify(save.visible);tryCompare(save,"enabled",true);compare(save.text,"保存录像")
-            verify(sp.x+save.width<up.x);verify(Math.abs(sp.y-up.y)<1)
+            verify(sp.x>up.x);verify(Math.abs(sp.y-up.y)<1)
+            const ep=restart.mapToItem(stage,0,0);compare(restart.text,"退出练习");verify(ep.x>sp.x);verify(Math.abs(ep.y-up.y)<1);verify(Math.abs(ep.x+restart.width-tp.x-timing.width)<1)
             mouseClick(item("homeRestart"));tryVerify(()=>!client.session.active && prep.visible)
             compare((client.scene.ownHand || []).length,0)
             mouseClick(random);tryVerify(()=>client.session.practiceMode && !client.engine.busy && client.session.info.phase===4,15000)
             compare(client.scene.ownHand.length,5)
             client.engine.stopPractice()
-            ui.editHomeDeck();const editor=item("deckEditorDialog");editor.close();wait(100)
+            mouseClick(item("projectedDeckCard-0-0"));const editor=item("deckEditorDialog");tryCompare(editor,"opened",true);tryCompare(editor,"reveal",1);editor.close();tryCompare(editor,"visible",false)
             verify(!client.session.active);verify(prep.visible)
             mouseClick(item("practiceChangeDeck"));const picker=item("practiceDeckPicker");tryCompare(picker,"opened",true)
             verify(picker.files.length>0);tryCompare(box,"opening",1)

@@ -8,10 +8,11 @@ AnimatedDialog {
     objectName: "mycardDialog"
     property bool profileMode: false
     property bool awaitingLogin: false
+    property bool avatarLookupEnabled:true
     readonly property bool showingHistory: profileMode && account.loggedIn
     function openProfile() {profileMode=true;open()}
     function openMatch() {profileMode=false;open()}
-    title: showingHistory ? "最近对局" : account.loggedIn ? "竞技匹配" : "登录 MyCard"
+    title: showingHistory ? "最近战绩" : account.loggedIn ? "竞技匹配" : "登录 MyCard"
     width: Math.min(showingHistory?620:420,parent.width-32)
     height: Math.min(content.implicitHeight+124,parent.height-24)
     padding:24;topPadding:20
@@ -20,13 +21,20 @@ AnimatedDialog {
     onOpened: {
         awaitingLogin=!account.loggedIn
         if(awaitingLogin)username.forceActiveFocus()
-        else if(profileMode)account.refreshHistory()
+        else if(profileMode){historyList.restoreY=-1;account.refreshHistory()}
     }
     onClosed: {password.clear();awaitingLogin=false}
     Connections {
         target:dialog.account
         function onChanged() {
             if(dialog.opened && dialog.awaitingLogin && dialog.account.loggedIn)dialog.close()
+        }
+        function onHistoryChanged() {
+            if(!dialog.account.historyLoading && historyList.restoreY>=0)Qt.callLater(function(){
+                if(historyList.restoreY<0)return
+                historyList.contentY=Math.max(historyList.originY,Math.min(historyList.restoreY,historyList.originY+Math.max(0,historyList.contentHeight-historyList.height)))
+                historyList.restoreY=-1
+            })
         }
     }
     Connections {target:client.session;function onChanged(){if(client.session.joined && !client.session.practiceMode)dialog.close()}}
@@ -39,8 +47,38 @@ AnimatedDialog {
             source:"art/mycard-icon.png";sourceSize:Qt.size(84,84);fillMode:Image.PreserveAspectFit
         }
         Text {x:80;y:22;text:"MyCard";color:Theme.text;font.pixelSize:24;font.weight:Font.DemiBold}
-        Text {x:81;y:53;text:dialog.showingHistory?dialog.account.username:dialog.account.loggedIn?"竞技匹配":"账号登录";textFormat:Text.PlainText;color:Theme.muted;font.pixelSize:12}
+        Text {objectName:"mycardSubtitle";x:81;y:53;text:dialog.showingHistory?"最近战绩":dialog.account.loggedIn?"竞技匹配":"账号登录";color:Theme.muted;font.pixelSize:12}
+        RowLayout {
+            visible:dialog.showingHistory;x:214;y:25;width:parent.width-x-24;spacing:8
+            Item {Layout.fillWidth:true}
+            AccountAvatar {Layout.preferredWidth:28;Layout.preferredHeight:28;accountName:dialog.account.username;lookupEnabled:dialog.avatarLookupEnabled && dialog.opened && dialog.showingHistory}
+            Label {
+                objectName:"mycardProfileName";text:dialog.account.username;textFormat:Text.PlainText;elide:Text.ElideRight
+                Layout.maximumWidth:Math.max(30,parent.width-116);color:Theme.text;font.family:"Microsoft YaHei UI";font.pixelSize:14
+            }
+            HeaderIconButton {objectName:"mycardHeaderLogout";logout:true;text:"退出登录";enabled:!dialog.account.busy && !client.session.active;onClicked:{dialog.account.logout();dialog.close()}}
+            HeaderIconButton {objectName:"mycardHeaderClose";text:"关闭";onClicked:dialog.close()}
+        }
         Rectangle {x:24;y:79;width:parent.width-48;height:1;color:Theme.borderSoft}
+    }
+    component HeaderIconButton: AbstractButton {
+        id:button
+        property bool logout:false
+        implicitWidth:28;implicitHeight:28;hoverEnabled:true
+        Accessible.name:text
+        ToolTip.visible:hovered;ToolTip.text:text
+        opacity:enabled?1:0.4
+        background:Rectangle {radius:4;color:button.hovered?Theme.buttonHover:"transparent";border.color:button.activeFocus?Theme.own:"transparent"}
+        contentItem:Canvas {
+            onPaint: {
+                const c=getContext("2d");c.reset();c.scale(width/28,height/28)
+                c.strokeStyle=button.logout?Theme.opponent:Theme.secondary;c.lineWidth=1.6;c.lineCap="round";c.lineJoin="round"
+                c.beginPath()
+                if(button.logout){c.moveTo(12,6);c.lineTo(6,6);c.lineTo(6,22);c.lineTo(12,22);c.moveTo(11,14);c.lineTo(23,14);c.moveTo(19,10);c.lineTo(23,14);c.lineTo(19,18)}
+                else{c.moveTo(9,9);c.lineTo(19,19);c.moveTo(19,9);c.lineTo(9,19)}
+                c.stroke()
+            }
+        }
     }
     component AccountInput: TextField {
         implicitHeight:44
@@ -79,12 +117,7 @@ AnimatedDialog {
             }
         }
         RowLayout {
-            visible:dialog.showingHistory;Layout.fillWidth:true
-            Label {text:"最近 10 场";color:Theme.text;font.pixelSize:16;Layout.fillWidth:true}
-            UiButton {objectName:"mycardHistoryRefresh";text:"刷新";enabled:!dialog.account.historyLoading;onClicked:dialog.account.refreshHistory()}
-        }
-        RowLayout {
-            visible:dialog.showingHistory;Layout.fillWidth:true;spacing:8
+            visible:dialog.showingHistory;Layout.fillWidth:true;Layout.rightMargin:12;spacing:8
             Label {text:"时间";color:Theme.muted;Layout.preferredWidth:116}
             Label {text:"对手";color:Theme.muted;Layout.fillWidth:true}
             Label {text:"结果";color:Theme.muted;Layout.preferredWidth:42}
@@ -93,13 +126,26 @@ AnimatedDialog {
         ListView {
             id:historyList;objectName:"mycardHistoryList"
             visible:dialog.showingHistory;Layout.fillWidth:true
-            Layout.preferredHeight:Math.max(80,Math.min(300,dialog.parent.height-280))
-            clip:true;spacing:4;boundsBehavior:Flickable.StopAtBounds
+            Layout.preferredHeight:Math.max(80,Math.min(318,dialog.parent.height-220))
+            clip:true;spacing:2;boundsBehavior:Flickable.StopAtBounds
+            property real restoreY:-1
+            function fetchMore() {
+                if(!dialog.showingHistory || dialog.account.historyLoading || !dialog.account.historyHasMore)return
+                restoreY=contentY;dialog.account.loadMoreHistory()
+            }
+            onMovementEnded:if(atYEnd)fetchMore()
+            WheelHandler {
+                target:null
+                onWheel:event=>{
+                    if((event.pixelDelta.y || event.angleDelta.y)<0 && historyList.atYEnd)historyList.fetchMore()
+                    event.accepted=false
+                }
+            }
             model:dialog.showingHistory?dialog.account.history:[]
             ScrollBar.vertical:ScrollBar {policy:ScrollBar.AsNeeded}
             delegate:Rectangle {
                 required property var modelData
-                width:historyList.width-12;height:48;radius:5;color:Theme.input
+                width:historyList.width-12;height:30;radius:4;color:Theme.input
                 RowLayout {
                     anchors.fill:parent;anchors.leftMargin:0;spacing:8
                     Label {text:modelData.time;color:Theme.secondary;font.pixelSize:11;Layout.preferredWidth:116}
@@ -113,12 +159,22 @@ AnimatedDialog {
                 text:dialog.account.historyLoading?"正在加载…":dialog.account.historyError || "暂无对局记录"
                 color:dialog.account.historyError?Theme.error:Theme.muted
             }
+            UiButton {
+                objectName:"mycardHistoryRetry";visible:historyList.count===0 && !!dialog.account.historyError && !dialog.account.historyLoading
+                anchors.horizontalCenter:parent.horizontalCenter;anchors.bottom:parent.bottom
+                text:"重试";onClicked:dialog.account.refreshHistory()
+            }
+            footer:Item {
+                width:historyList.width;height:historyList.count>0 && (dialog.account.historyLoading || !!dialog.account.historyError)?30:0
+                Label {anchors.centerIn:parent;visible:parent.height>0;text:dialog.account.historyLoading?"正在加载…":"加载失败，向下滚动重试";color:Theme.muted}
+            }
         }
         Label {visible:!dialog.showingHistory && (!!dialog.account.error || dialog.account.busy);Layout.fillWidth:true;wrapMode:Text.Wrap;text:dialog.account.error || dialog.account.status;color:dialog.account.error?Theme.error:Theme.own;textFormat:Text.PlainText}
         UiButton {id:loginButton;objectName:"mycardLogin";visible:!dialog.account.loggedIn;text:dialog.account.busy?"正在登录…":"登录";primary:true;Layout.fillWidth:true;implicitHeight:42;enabled:!dialog.account.busy && username.text.trim().length>0 && password.text.length>0;onClicked:{if(enabled){dialog.awaitingLogin=true;dialog.account.login(username.text,password.text)}}}
         UiButton {objectName:"mycardStartMatch";visible:dialog.account.loggedIn && !dialog.profileMode && !dialog.account.matching;text:"开始竞技匹配";primary:true;Layout.fillWidth:true;implicitHeight:42;enabled:!dialog.account.busy && !client.session.active;onClicked:dialog.account.match(client.deckEditor.data)}
         UiButton {visible:!dialog.profileMode && dialog.account.matching;text:"取消匹配";Layout.fillWidth:true;onClicked:dialog.account.cancel()}
         RowLayout {
+            visible:!dialog.showingHistory
             Layout.fillWidth:true
             UiButton {visible:dialog.account.loggedIn;text:"退出账号";enabled:!dialog.account.busy && !client.session.active;onClicked:dialog.account.logout()}
             Item {Layout.fillWidth:true}

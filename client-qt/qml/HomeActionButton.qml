@@ -5,14 +5,14 @@ UiButton {
     id: control
     property color accent: Theme.own
     property int symbol: 0
-    implicitHeight: 44
+    implicitHeight: 84
     font.family: "Microsoft YaHei UI"
-    font.pixelSize: 13
-    font.weight: Font.Medium
+    font.pixelSize: 15
+    font.weight: Font.DemiBold
     background: Rectangle {
-        radius: 8
-        color: control.down ? "#34414b" : control.hovered ? "#52626c" : "#3e4c57"
-        border.color: control.activeFocus || control.hovered ? control.accent : "#70818c"
+        radius: 10
+        color: Qt.tint(Theme.button,Qt.rgba(control.accent.r,control.accent.g,control.accent.b,control.down?0.28:control.hovered?0.22:0.12))
+        border.color: control.activeFocus || control.hovered ? control.accent : Qt.tint(Theme.borderSoft,Qt.rgba(control.accent.r,control.accent.g,control.accent.b,0.4))
         opacity: control.enabled ? 1 : 0.5
         Behavior on color { ColorAnimation { duration:120 } }
         Rectangle {
@@ -22,13 +22,13 @@ UiButton {
     }
     contentItem: Item {
         implicitWidth: label.implicitWidth+28
-        Row {
-            anchors.centerIn:parent;spacing:8
+        Column {
+            anchors.centerIn:parent;width:parent.width;spacing:9
             opacity:control.enabled?1:0.5
             Canvas {
-                width:18;height:20;anchors.verticalCenter:parent.verticalCenter
+                width:27;height:30;anchors.horizontalCenter:parent.horizontalCenter
                 onPaint: {
-                    const c=getContext("2d");c.reset();c.strokeStyle=control.accent;c.lineWidth=1.35;c.lineCap="round";c.lineJoin="round"
+                    const c=getContext("2d");c.reset();c.scale(width/18,height/20);c.strokeStyle=control.accent;c.lineWidth=1.2;c.lineCap="round";c.lineJoin="round"
                     if(control.symbol<2) {
                         c.strokeRect(2,6,9,12);c.strokeRect(6,2,9,12)
                         if(control.symbol===0){c.beginPath();c.moveTo(9,5);c.lineTo(12,5);c.lineTo(12,8);c.moveTo(12,5);c.lineTo(8,10);c.stroke()}
@@ -43,7 +43,7 @@ UiButton {
                     }
                 }
             }
-            Text {id:label;text:control.text;font:control.font;color:Theme.text;anchors.verticalCenter:parent.verticalCenter}
+            Text {id:label;width:parent.width;text:control.text;font:control.font;color:Theme.text;horizontalAlignment:Text.AlignHCenter;fontSizeMode:Text.HorizontalFit;minimumPixelSize:11}
         }
     }
 }

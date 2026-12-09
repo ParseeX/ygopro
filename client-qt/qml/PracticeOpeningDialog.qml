@@ -8,46 +8,119 @@ AnimatedDialog {
     objectName: "practiceOpeningDialog"
     title: "自定义起手练习"
     modal: true
-    width: Math.min(820,parent.width-40)
-    height: Math.min(620,parent.height-48)
+    width: Math.min(1180,parent.width-32)
+    height: fixedHeight+(mainRows*mainNaturalWidth+sideRows*sideNaturalWidth)*cardScale*254/177
     property var cards: []
+    property var sideCards: []
+    property var extraCodes: []
     property var selected: []
-    onOpened: {cards=client.deckEditor.sections[0].cards;selected=[]}
-    function toggle(index) {
-        const next=selected.slice(),at=next.indexOf(index)
-        if(at>=0)next.splice(at,1);else next.push(index)
-        selected=next
+    property string actionError: ""
+    readonly property int mainRows:Math.max(1,Math.ceil(cards.length/10))
+    readonly property int sideRows:Math.max(1,Math.ceil(sideCards.length/15))
+    readonly property real gap:6
+    readonly property real mainNaturalWidth:(width-leftPadding-rightPadding-gap*9)/10
+    readonly property real sideNaturalWidth:(width-leftPadding-rightPadding-gap*14)/15
+    readonly property bool selectedInSide:sideCards.some(card=>selected.indexOf(key(card))>=0)
+    readonly property string validationError:cards.length>60?"主卡组最多 60 张":sideCards.length>15?"副卡组最多 15 张":selectedInSide?"起手卡片需先移入主卡组":""
+    readonly property real fixedHeight:header.implicitHeight+topPadding+bottomPadding+countLabel.implicitHeight+sideLabel.implicitHeight+actions.implicitHeight
+        +32+gap*(mainRows+sideRows-2)+(errorLabel.visible?errorLabel.implicitHeight+8:0)
+    readonly property real cardScale:Math.min(1,Math.max(0.1,(parent.height-32-fixedHeight)/((mainRows*mainNaturalWidth+sideRows*sideNaturalWidth)*254/177)))
+    onOpened: {
+        cards=client.deckEditor.sections[0].cards.map((card,i)=>Object.assign({},card,{practiceId:"main-"+i}))
+        sideCards=client.deckEditor.sections[2].cards.map((card,i)=>Object.assign({},card,{practiceId:"side-"+i}))
+        extraCodes=client.deckEditor.data.extra.slice();selected=[];actionError=""
     }
-    ColumnLayout {
-        anchors.fill: parent;spacing:12
-        Label {objectName:"practiceOpeningCount";text:"已选 "+dialog.selected.length+" 张";color:Theme.own}
-        GridView {
-            id: grid
-            Layout.fillWidth:true;Layout.fillHeight:true;clip:true
-            cellWidth:width/8;cellHeight:(cellWidth-8)*254/177+10
-            model:dialog.cards
-            ScrollBar.vertical:ScrollBar{}
-            delegate:CardTile {
-                required property var modelData
-                required property int index
-                objectName:"practiceOpeningCard-"+index
-                width:grid.cellWidth-8;height:width*254/177
-                cardData:modelData;showName:false;chosen:dialog.selected.indexOf(index)>=0
-                onClicked:dialog.toggle(index)
-                onHoveredChanged:if(hovered)client.inspectCode(modelData.code)
+    function key(card){return card.practiceId || String(card.instance)}
+    function toggle(index,side) {
+        const card=(side?sideCards:cards)[index]
+        if(!card)return
+        const id=key(card),next=selected.slice(),at=next.indexOf(id)
+        if(at>=0)next.splice(at,1);else next.push(id)
+        selected=next;actionError=""
+    }
+    function move(fromSide,index,toSide,target) {
+        const source=(fromSide?sideCards:cards).slice()
+        if(index<0 || index>=source.length)return
+        const card=source[index]
+        if(!toSide && (Number(card.type)&(0x40|0x2000|0x800000|0x4000000))){actionError="这张卡属于额外卡组";return}
+        source.splice(index,1)
+        const destination=fromSide===toSide?source:(toSide?sideCards:cards).slice()
+        let position=target<0?destination.length:target
+        if(fromSide===toSide && target>index)--position
+        destination.splice(Math.max(0,Math.min(position,destination.length)),0,card)
+        if(fromSide===toSide){if(toSide)sideCards=destination;else cards=destination}
+        else if(fromSide){sideCards=source;cards=destination}else{cards=source;sideCards=destination}
+        actionError=""
+    }
+    function practiceDeck(){return {main:cards.map(card=>card.code),extra:extraCodes.slice(),side:sideCards.map(card=>card.code)}}
+    component CardArea: GridView {
+        id:area
+        property bool side:false
+        readonly property int columns:side?15:10
+        readonly property int rows:side?dialog.sideRows:dialog.mainRows
+        readonly property real tileWidth:(side?dialog.sideNaturalWidth:dialog.mainNaturalWidth)*dialog.cardScale
+        model:side?dialog.sideCards:dialog.cards
+        cellWidth:tileWidth+dialog.gap;cellHeight:tileWidth*254/177+dialog.gap
+        Layout.alignment:Qt.AlignHCenter
+        Layout.preferredWidth:columns*cellWidth
+        Layout.preferredHeight:rows*cellHeight-dialog.gap
+        interactive:false;clip:false
+        delegate:Item {
+            id:entry
+            required property var modelData
+            required property int index
+            width:area.cellWidth;height:area.cellHeight
+            Item {
+                id:proxy;width:area.tileWidth;height:width*254/177
+                property bool fromSide:area.side
+                property int fromIndex:entry.index
+                Drag.active:mouse.drag.active;Drag.source:proxy;Drag.keys:["practiceCard"]
+                Drag.hotSpot.x:width/2;Drag.hotSpot.y:height/2
+                states:State {when:mouse.drag.active;ParentChange {target:proxy;parent:dialog.contentItem} PropertyChanges {target:proxy;z:1000}}
+                CardTile {anchors.fill:parent;cardData:entry.modelData;showName:false;chosen:dialog.selected.indexOf(dialog.key(entry.modelData))>=0}
+            }
+            MouseArea {
+                id:mouse;objectName:(area.side?"practiceOpeningSideCard-":"practiceOpeningCard-")+entry.index
+                width:proxy.width;height:proxy.height;hoverEnabled:true;preventStealing:true
+                acceptedButtons:Qt.LeftButton|Qt.RightButton;drag.target:proxy
+                onEntered:client.inspectCode(entry.modelData.code)
+                onReleased:{if(drag.active)proxy.Drag.drop();proxy.x=0;proxy.y=0}
+                onClicked:event=>{
+                    if(event.button===Qt.RightButton){const side=area.side,index=entry.index;Qt.callLater(()=>dialog.move(side,index,!side,-1))}
+                    else dialog.toggle(entry.index,area.side)
+                }
             }
         }
+        DropArea {
+            anchors.fill:parent;keys:["practiceCard"]
+            onDropped:event=>{
+                const fromSide=event.source.fromSide,fromIndex=event.source.fromIndex,toSide=area.side
+                const column=Math.max(0,Math.min(area.columns-1,Math.floor(event.x/area.cellWidth)))
+                const target=Math.min(area.count,Math.max(0,Math.floor(event.y/area.cellHeight))*area.columns+column)
+                Qt.callLater(()=>dialog.move(fromSide,fromIndex,toSide,target))
+                event.acceptProposedAction()
+            }
+        }
+    }
+    ColumnLayout {
+        anchors.fill:parent;spacing:8
+        Label {id:countLabel;objectName:"practiceOpeningCount";text:"主卡组 "+dialog.cards.length+" · 已选 "+dialog.selected.length+" 张";color:Theme.own}
+        CardArea {id:mainGrid;objectName:"practiceOpeningMainGrid"}
+        Label {id:sideLabel;text:"副卡组 "+dialog.sideCards.length;color:Theme.secondary}
+        CardArea {id:sideGrid;objectName:"practiceOpeningSideGrid";side:true}
+        Label {id:errorLabel;visible:!!text;Layout.fillWidth:true;wrapMode:Text.Wrap;text:dialog.actionError || dialog.validationError;color:Theme.error}
         RowLayout {
-            Layout.fillWidth:true
+            id:actions;Layout.fillWidth:true
             UiButton {text:"清空";enabled:dialog.selected.length>0;onClicked:dialog.selected=[]}
             Item {Layout.fillWidth:true}
             UiButton {text:"取消";onClicked:dialog.close()}
             UiButton {
                 objectName:"practiceOpeningConfirm";text:"确定";primary:true
-                enabled:dialog.selected.length>0 && !client.engine.busy
+                enabled:dialog.selected.length>0 && !dialog.validationError && !client.engine.busy
                 onClicked: {
-                    const opening=dialog.selected.map(i=>dialog.cards[i].code)
-                    if(client.engine.startCustomPractice(client.deckEditor.data,opening))dialog.close()
+                    const opening=dialog.cards.filter(card=>dialog.selected.indexOf(dialog.key(card))>=0).map(card=>card.code)
+                    if(client.engine.startCustomPractice(dialog.practiceDeck(),opening))dialog.close()
+                    else dialog.actionError=client.engine.error
                 }
             }
         }

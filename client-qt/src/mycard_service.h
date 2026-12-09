@@ -16,6 +16,7 @@ class MyCardService : public QObject {
     Q_PROPERTY(QVariantList history READ history NOTIFY historyChanged)
     Q_PROPERTY(bool historyLoading READ historyLoading NOTIFY historyChanged)
     Q_PROPERTY(QString historyError READ historyError NOTIFY historyChanged)
+    Q_PROPERTY(bool historyHasMore READ historyHasMore NOTIFY historyChanged)
 public:
     explicit MyCardService(DuelSession& session,QObject* parent=nullptr,const QUrl& endpoint=QUrl("https://sapi.moecube.com:444/"));
     bool loggedIn() const{return !username_.isEmpty() && !token_.isEmpty();}
@@ -27,7 +28,9 @@ public:
     QVariantList history() const{return history_;}
     bool historyLoading() const{return historyLoading_;}
     QString historyError() const{return historyError_;}
+    bool historyHasMore() const{return historyHasMore_;}
     Q_INVOKABLE void refreshHistory();
+    Q_INVOKABLE void loadMoreHistory();
     Q_INVOKABLE void login(const QString& account,const QString& password);
     Q_INVOKABLE bool match(const QVariantMap& deck);
     Q_INVOKABLE void cancel();
@@ -37,6 +40,7 @@ signals:
     void historyChanged();
 private:
     void clearHistory();
+    void loadHistory(int limit);
     void request(const QString& path,const QByteArray& body,const QByteArray& auth,bool post,std::function<void(const QJsonObject&)> done,bool longPoll=false);
     void fail(const QString& error);
     void authenticate(std::function<void()> done);
@@ -47,6 +51,8 @@ private:
     QVariantList history_;
     QString historyError_;
     bool historyLoading_=false;
+    bool historyHasMore_=false;
+    int historyRequested_=0;
     int historyGeneration_=0;
     QUrl endpoint_;
     QString token_,username_,secret_,status_,error_;

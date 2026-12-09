@@ -15,7 +15,17 @@ Canvas {
         ctx.reset();ctx.clearRect(0,0,width,height);ctx.scale(width/24,height/24)
         ctx.strokeStyle=ink;ctx.fillStyle=ink;ctx.lineWidth=1.7
         ctx.lineCap="round";ctx.lineJoin="round"
-        if(kind==="surrender") {
+        if(kind==="undo") {
+            ctx.beginPath();ctx.moveTo(9,4);ctx.lineTo(4,9);ctx.lineTo(9,14)
+            ctx.moveTo(4,9);ctx.lineTo(14,9);ctx.bezierCurveTo(22,9,22,20,14,20);ctx.lineTo(10,20);ctx.stroke()
+        } else if(kind==="replay-save") {
+            ctx.strokeRect(3,3,18,16)
+            for(let x=6;x<=18;x+=6){ctx.beginPath();ctx.moveTo(x,3);ctx.lineTo(x,6);ctx.stroke()}
+            ctx.beginPath();ctx.moveTo(12,9);ctx.lineTo(12,16);ctx.moveTo(8,12);ctx.lineTo(12,16);ctx.lineTo(16,12);ctx.stroke()
+        } else if(kind==="exit-practice") {
+            ctx.beginPath();ctx.moveTo(10,3);ctx.lineTo(4,3);ctx.lineTo(4,21);ctx.lineTo(10,21)
+            ctx.moveTo(10,12);ctx.lineTo(21,12);ctx.moveTo(16,7);ctx.lineTo(21,12);ctx.lineTo(16,17);ctx.stroke()
+        } else if(kind==="surrender") {
             ctx.beginPath();ctx.moveTo(6,21);ctx.lineTo(6,3);ctx.stroke()
             ctx.beginPath();ctx.moveTo(6,4);ctx.bezierCurveTo(11,1,14,7,20,4)
             ctx.lineTo(20,14);ctx.bezierCurveTo(14,17,11,11,6,14);ctx.closePath();ctx.fill()

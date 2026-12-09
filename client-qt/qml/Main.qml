@@ -157,7 +157,7 @@ ApplicationWindow {
                         Flow {
                             objectName: "mainTools"; Layout.fillWidth: true; spacing: 5
                             ActionButton { objectName: "connectButton"; text: "联机"; enabled: !client.mycard.busy; onClicked: {client.engine.stopPractice();connectionDialog.open()} }
-                            ActionButton { objectName: "deckEditorButton"; text: window.session.siding ? "换备" : "卡组编辑"; enabled: !client.mycard.busy && (!window.session.inDuel || window.session.practiceMode); onClicked: window.editHomeDeck() }
+                            ActionButton { objectName: "deckEditorButton"; visible:!window.preparingPractice; text: window.session.siding ? "换备" : "卡组编辑"; enabled: !client.mycard.busy && (!window.session.inDuel || window.session.practiceMode); onClicked: window.editHomeDeck() }
                             ActionButton { text: "保存录像"; enabled: window.session.replays.length>0; onClicked: replayDialog.open() }
                             ActionButton { text: "播放录像"; enabled: (!window.session.active || window.session.practiceMode) && !client.engine.busy && !client.mycard.busy; onClicked: {client.engine.stopPractice();replayOpenFile.open()} }
                             ActionButton { objectName: "searchButton"; text: "查找卡片"; enabled: client.cardCount>0; onClicked: searchDialog.open() }
@@ -262,17 +262,37 @@ ApplicationWindow {
                     radius: 8
                     border.color: Theme.border
                     clip: true
+                    DeckProjection {
+                        id:homeProjection;objectName:"homeDeckProjection";z:5
+                        sections:client.deckEditor.sections
+                        readonly property point lightSource:{
+                            const scale=duelStage.sceneScale,w=duelStage.width,h=duelStage.height,lift=practiceStorage.lidHeight
+                            const p=practiceStorage.projectionSource
+                            return practiceStorage.mapToItem(duelStage,p.x,p.y)
+                        }
+                        beamLength:Math.max(36,65*duelStage.sceneScale)
+                        sourceX:lightSource.x-x
+                        availableHeight:Math.max(100,lightSource.y-beamLength-fieldStatus.height-34)
+                        maximumWidth:Math.min(420,duelStage.width*0.44)
+                        anchors.horizontalCenter:parent.horizontalCenter
+                        y:lightSource.y-height-beamLength
+                        visible:window.preparingPractice && opacity>0
+                        opacity:practiceDeckPicker.visible || deckEditorDialog.visible?0:1
+                        enabled:!client.engine.busy && !client.mycard.busy && !deckEditorDialog.visible
+                        onEditRequested:deckEditorDialog.openFrom(homeProjection)
+                        Behavior on opacity {NumberAnimation {duration:180}}
+                    }
                     ColumnLayout {
-                        objectName:"practicePreparation";visible:window.preparingPractice;z:6
+                        id:practiceActions;objectName:"practicePreparation";visible:window.preparingPractice;z:6
                         anchors.horizontalCenter:parent.horizontalCenter
                         anchors.bottom:parent.bottom;anchors.bottomMargin:20
-                        width:Math.min(680,parent.width-32);spacing:8
+                        width:Math.min(940,parent.width-32);spacing:8
                         RowLayout {
                             Layout.fillWidth:true;spacing:8;uniformCellSizes:true
                             HomeActionButton {objectName:"practiceRandomStart";text:"随机起手练习";Layout.fillWidth:true;enabled:!client.engine.busy && !client.mycard.busy && client.deckEditor.data.main.length>=5;onClicked:client.restartPractice()}
-                            HomeActionButton {objectName:"practiceCustomStart";symbol:1;text:"自定义起手练习";accent:Theme.link;Layout.fillWidth:true;enabled:!client.engine.busy && !client.mycard.busy && client.deckEditor.data.main.length>=5;onClicked:practiceOpening.open()}
-                            HomeActionButton {objectName:"homeConnect";symbol:2;text:"自定义联机";accent:Theme.gold;Layout.fillWidth:true;enabled:!client.mycard.busy;onClicked:connectionDialog.open()}
-                            HomeActionButton {objectName:"homeMatch";symbol:3;text:"MyCard竞技匹配";accent:Theme.opponent;Layout.fillWidth:true;enabled:!client.mycard.busy;onClicked:mycardDialog.openMatch()}
+                            HomeActionButton {objectName:"practiceCustomStart";symbol:1;text:"自定义起手练习";accent:"#bdc9ef";Layout.fillWidth:true;enabled:!client.engine.busy && !client.mycard.busy && client.deckEditor.data.main.length>=5;onClicked:practiceOpening.open()}
+                            HomeActionButton {objectName:"homeConnect";symbol:2;text:"自定义联机";accent:Theme.link;Layout.fillWidth:true;enabled:!client.mycard.busy;onClicked:connectionDialog.open()}
+                            HomeActionButton {objectName:"homeMatch";symbol:3;text:"MyCard竞技匹配";accent:Theme.gold;Layout.fillWidth:true;enabled:!client.mycard.busy;onClicked:mycardDialog.openMatch()}
                         }
                     }
                     DuelStatusPanel {
@@ -392,28 +412,48 @@ ApplicationWindow {
                             enabled: !client.liveMode || window.session.inDuel
                         }
                     }
-                    UiButton {
-                        objectName:"homeRestart";text:"重新起手";z:6
-                        anchors.right:practiceUndo.right;anchors.bottom:practiceUndo.top;anchors.bottomMargin:8
-                        visible:window.session.practiceMode;enabled:!client.engine.busy && !client.mycard.busy
-                        onClicked:client.engine.stopPractice()
-                    }
-                    UiButton {
-                        id:practiceUndo
-                        objectName:"homeUndo";text:"撤销上一步";z:6
+                    Row {
+                        objectName:"practiceControls";z:6
+                        parent:duelStage
                         anchors.right:parent.right;anchors.rightMargin:10
                         anchors.bottom:parent.bottom;anchors.bottomMargin:16+handTimingControls.height
+                        height:handTimingControls.buttonHeight
+                        spacing:handTimingControls.spacing
                         visible:window.session.practiceMode
-                        enabled:client.engine.canUndo && !client.mycard.busy && !duelAnimations.presentationBusy
-                        onClicked:client.engine.undoPractice()
-                    }
-                    UiButton {
-                        objectName:"practiceSaveReplay";text:"保存录像";z:6
-                        anchors.right:practiceUndo.left;anchors.rightMargin:8
-                        anchors.verticalCenter:practiceUndo.verticalCenter
-                        visible:window.session.practiceMode
-                        enabled:client.engine.canSavePractice && !duelAnimations.presentationBusy
-                        onClicked:practiceReplaySaveFile.open()
+                        Repeater {
+                            model:[{name:"homeUndo",label:"撤销上一步",icon:"undo"},
+                                {name:"practiceSaveReplay",label:"保存录像",icon:"replay-save"},
+                                {name:"homeRestart",label:"退出练习",icon:"exit-practice"}]
+                            delegate:UiButton {
+                                id:practiceButton
+                                required property var modelData
+                                objectName:modelData.name;text:modelData.label
+                                readonly property color accent:modelData.icon==="undo"?Theme.link:modelData.icon==="replay-save"?Theme.own:Theme.opponent
+                                width:handTimingControls.buttonHeight;height:width
+                                Accessible.name:modelData.label
+                                enabled:modelData.icon==="undo" ? client.engine.canUndo && !client.mycard.busy && !duelAnimations.presentationBusy
+                                    : modelData.icon==="replay-save" ? client.engine.canSavePractice && !duelAnimations.presentationBusy
+                                    : !client.engine.busy && !client.mycard.busy
+                                background:Rectangle {
+                                    radius:6
+                                    color:practiceButton.enabled?Qt.tint(Theme.button,Qt.rgba(practiceButton.accent.r,practiceButton.accent.g,practiceButton.accent.b,practiceButton.down?0.3:practiceButton.hovered?0.24:0.12)):Theme.buttonDisabled
+                                    border.color:practiceButton.activeFocus?practiceButton.accent:Qt.tint(Theme.borderSoft,Qt.rgba(practiceButton.accent.r,practiceButton.accent.g,practiceButton.accent.b,0.4))
+                                }
+                                contentItem:Item {
+                                    ControlIcon {
+                                        anchors.centerIn:parent;width:practiceButton.width*0.62;height:width
+                                        kind:practiceButton.modelData.icon;ink:practiceButton.accent
+                                        opacity:practiceButton.enabled?1:0.45
+                                    }
+                                }
+                                ToolTip.visible:hovered;ToolTip.text:modelData.label
+                                onClicked:{
+                                    if(modelData.icon==="undo")client.engine.undoPractice()
+                                    else if(modelData.icon==="replay-save")practiceReplaySaveFile.open()
+                                    else client.engine.stopPractice()
+                                }
+                            }
+                        }
                     }
                 }
                 Rectangle {
@@ -520,7 +560,7 @@ ApplicationWindow {
             function onReplayReset() {duelAnimations.clear()}
         }
     }
-    MyCardDialog {id:mycardDialog;anchors.centerIn:parent}
+    MyCardDialog {id:mycardDialog;anchors.centerIn:parent;avatarLookupEnabled:window.avatarLookupEnabled}
     ConnectionDialog { id: connectionDialog; anchors.centerIn: parent; onEditDeckRequested: {connectionDialog.close();deckEditorDialog.open()} }
     AnimatedDialog {
         id: duelLogDialog; objectName: "duelLogDialog"
@@ -572,7 +612,7 @@ ApplicationWindow {
         // 与实际投影后的盒身下沿相接；小窗口打开时向上腾出完整两行的位置。
         readonly property real boxOpenY: {
             const scale=duelStage.sceneScale,stageHeight=duelStage.height
-            const limit=stageHeight-20-44-12-height-6
+            const limit=stageHeight-20-practiceActions.height-12-height-6
             let low=0,high=405
             for(let i=0;i<18;++i) {
                 const mid=(low+high)/2
@@ -602,7 +642,10 @@ ApplicationWindow {
         header:Item {
             implicitHeight:40
             Text {x:16;anchors.verticalCenter:parent.verticalCenter;text:"选择卡组";color:Theme.text;font.family:"Microsoft YaHei UI";font.pixelSize:14;font.weight:Font.Medium}
-            UiButton {anchors.right:parent.right;anchors.rightMargin:8;anchors.verticalCenter:parent.verticalCenter;text:"关闭";onClicked:practiceDeckPicker.close()}
+            Row {
+                anchors.right:parent.right;anchors.rightMargin:8;anchors.verticalCenter:parent.verticalCenter;spacing:8
+                UiButton {text:"关闭";onClicked:practiceDeckPicker.close()}
+            }
         }
         GridView {
             id:deckGrid;objectName:"practiceDeckGrid"

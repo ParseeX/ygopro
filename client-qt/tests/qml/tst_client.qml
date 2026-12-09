@@ -34,8 +34,11 @@ Item {
         property string historyError:""
         property var history:[]
         property int historyCalls:0
+        property int historyMoreCalls:0
+        property bool historyHasMore:false
         signal changed()
         function refreshHistory(){++historyCalls}
+        function loadMoreHistory(){++historyMoreCalls;historyLoading=true;historyChanged()}
         function cancel(){}
         function logout(){loggedIn=false;changed()}
         function login(account,password){busy=false;error="密码不正确";changed()}
@@ -97,6 +100,46 @@ Item {
             ui.height = 760
             waitForRendering(ui.contentItem)
         }
+        function test_customOpeningShowsEveryCard() {
+            const dialog=item("practiceOpeningDialog"),saved=JSON.stringify(client.deckEditor.data)
+            function card(index,side){return findChild(dialog.contentItem,(side?"practiceOpeningSideCard-":"practiceOpeningCard-")+index)}
+            try {
+                dialog.open();tryCompare(dialog,"opened",true)
+                for(const size of [[1100,760],[1920,1080]])for(const count of [40,60]) {
+                    ui.width=size[0];ui.height=size[1]
+                    dialog.cards=Array.from({length:count},(_,i)=>({code:89631139,name:"青眼白龙",practiceId:"main-"+i,instance:i}))
+                    dialog.sideCards=Array.from({length:15},(_,i)=>({code:55144522,name:"强欲之壶",practiceId:"side-"+i,instance:100+i}))
+                    waitForRendering(ui.contentItem);wait(50)
+                    const main=findChild(dialog,"practiceOpeningMainGrid"),side=findChild(dialog,"practiceOpeningSideGrid")
+                    compare(main.columns,10);compare(side.columns,15)
+                    verify(card(count-1,false)!==null,"最后一张主卡组无需滚动就已显示")
+                    const first=card(0,false).mapToItem(main,0,0),tenth=card(9,false).mapToItem(main,0,0),next=card(10,false).mapToItem(main,0,0)
+                    compare(first.y,tenth.y);verify(next.y>first.y)
+                    const last=card(count-1,false),lastPoint=last.mapToItem(main,0,0)
+                    verify(lastPoint.y+last.height<=main.height+1)
+                    const sideLast=card(14,true),sidePoint=sideLast.mapToItem(side,0,0)
+                    verify(sidePoint.x+sideLast.width<=side.width+1);compare(sidePoint.y,0)
+                    verify(dialog.height<=ui.height-24,"所有卡片和按钮应在窗口内")
+                    const button=findChild(dialog,"practiceOpeningConfirm"),point=button.mapToItem(dialog.contentItem,0,0)
+                    verify(point.y+button.height<=dialog.contentItem.height+1)
+                    if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/custom-"+count+"-"+size[0]+".png")
+                }
+                dialog.cards=dialog.cards.slice(0,40);wait(50)
+                mouseClick(card(14,true));compare(dialog.selected.length,1);verify(!findChild(dialog,"practiceOpeningConfirm").enabled)
+                mouseClick(card(14,true),5,5,Qt.RightButton);tryCompare(dialog,"cards",dialog.cards);tryVerify(()=>dialog.cards.length===41)
+                verify(findChild(dialog,"practiceOpeningConfirm").enabled);compare(dialog.sideCards.length,14)
+                const selectedId=dialog.selected[0];waitForRendering(ui.contentItem);wait(100)
+                testDriver.dragCard(card(40,false),findChild(dialog,"practiceOpeningSideGrid"));tryVerify(()=>dialog.cards.length===40 && dialog.sideCards.length===15)
+                verify(dialog.selected.indexOf(selectedId)>=0);verify(!findChild(dialog,"practiceOpeningConfirm").enabled)
+                waitForRendering(ui.contentItem);wait(100);const backIndex=dialog.sideCards.findIndex(c=>dialog.key(c)===selectedId)
+                testDriver.dragCard(card(backIndex,true),card(5,false));tryVerify(()=>dialog.cards.length===41)
+                verify(findChild(dialog,"practiceOpeningConfirm").enabled)
+                waitForRendering(ui.contentItem);wait(100);const moved=dialog.key(dialog.cards[0])
+                testDriver.dragCard(card(0,false),card(6,false));tryVerify(()=>dialog.key(dialog.cards[0])!==moved)
+                compare(dialog.cards.length,41);verify(dialog.cards.some(c=>dialog.key(c)===moved))
+                compare(JSON.stringify(client.deckEditor.data),saved,"临时换备不能修改保存的构筑")
+            } finally {dialog.close();wait(150)}
+        }
         function test_failedLoginKeepsPasswordForRetry() {
             const dialog=item("mycardDialog")
             dialog.account=accountFixture;accountFixture.loggedIn=false
@@ -114,7 +157,7 @@ Item {
             const dialog=item("mycardDialog")
             dialog.account=accountFixture
             try {
-                accountFixture.loggedIn=false;accountFixture.historyCalls=0
+                accountFixture.loggedIn=false;accountFixture.historyCalls=0;accountFixture.historyMoreCalls=0;accountFixture.historyLoading=false
                 for(const profile of [false,true]) {
                     if(profile)dialog.openProfile();else dialog.openMatch()
                     tryCompare(dialog,"opened",true)
@@ -127,13 +170,27 @@ Item {
                 const records=[]
                 for(let i=0;i<10;++i)records.push({time:"2026-12-10 12:00",opponent:"对手 "+i,result:i%2?"败北":"胜利",delta:i%2?-8:12.5,hasDelta:true})
                 accountFixture.history=records
+                accountFixture.historyHasMore=true
                 dialog.openProfile();tryCompare(dialog,"opened",true)
                 compare(accountFixture.historyCalls,1)
                 const list=findChild(dialog,"mycardHistoryList")
-                compare(list.count,10);verify(list.visible);verify(list.contentHeight>list.height)
+                compare(list.count,10);verify(list.visible);waitForRendering(list)
+                verify(list.contentHeight<=list.height+2,"首屏应能看完十条")
+                compare(findChild(dialog,"mycardSubtitle").text,"最近战绩")
+                compare(findChild(dialog,"mycardProfileName").text,accountFixture.username)
+                compare(findChild(dialog,"mycardHistoryRefresh"),null)
+                verify(findChild(dialog,"mycardHeaderLogout").visible);verify(findChild(dialog,"mycardHeaderClose").visible)
                 verify(!findChild(dialog,"mycardStartMatch").visible)
+                mouseWheel(list,40,40,0,-120);compare(accountFixture.historyMoreCalls,1)
+                mouseWheel(list,40,40,0,-120);compare(accountFixture.historyMoreCalls,1)
+                accountFixture.history=records.concat(records);accountFixture.historyLoading=false;accountFixture.historyChanged();wait(30)
+                compare(list.count,20);compare(list.contentY,0)
                 list.positionViewAtEnd();verify(list.contentY>0)
-                dialog.close();tryCompare(dialog,"visible",false)
+                const before=list.contentY
+                mouseWheel(list,40,40,0,-120);compare(accountFixture.historyMoreCalls,2)
+                accountFixture.history=records.concat(records,records);accountFixture.historyLoading=false;accountFixture.historyChanged();wait(30)
+                verify(Math.abs(list.contentY-before)<1,"追加记录后保留滚动位置")
+                mouseClick(findChild(dialog,"mycardHeaderClose"));tryCompare(dialog,"visible",false)
                 dialog.openMatch();tryCompare(dialog,"opened",true)
                 verify(findChild(dialog,"mycardStartMatch").visible);verify(!list.visible)
             } finally {

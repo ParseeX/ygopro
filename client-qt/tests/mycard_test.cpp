@@ -5,6 +5,8 @@
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QSslSocket>
+#include <QUrlQuery>
+#include <QDateTime>
 using namespace ygo::quick;
 class MyCardTest : public QObject {
     Q_OBJECT
@@ -37,7 +39,7 @@ private slots:
     }
     void recentHistoryIsIndependentAndUsesOwnSide() {
         QTcpServer http;QVERIFY(http.listen(QHostAddress::LocalHost));
-        int responseMode=0;QPointer<QTcpSocket> held;
+        int responseMode=0,historyCalls=0,lastLimit=0;QPointer<QTcpSocket> held;
         connect(&http,&QTcpServer::newConnection,this,[&]{
             auto* peer=http.nextPendingConnection();auto buffer=std::make_shared<QByteArray>();
             connect(peer,&QTcpSocket::disconnected,peer,&QObject::deleteLater);
@@ -47,7 +49,8 @@ private slots:
                 if(buffer->startsWith("POST /accounts/signin "))result={{"token","test-token"}};
                 else if(buffer->startsWith("GET /accounts/authUser "))result={{"username","tester"},{"u16Secret",1234}};
                 else {
-                    QVERIFY(buffer->startsWith("GET /ygopro/arena/history?"));QVERIFY(buffer->contains("page_num=10"));
+                    QVERIFY(buffer->startsWith("GET /ygopro/arena/history?"));++historyCalls;
+                    lastLimit=QUrlQuery(QUrl(QString::fromUtf8(buffer->split(' ')[1]))).queryItemValue("page_num").toInt();
                     QVERIFY(!buffer->contains("Authorization:"));
                     if(responseMode==3){held=peer;return;}
                     QJsonArray rows;
@@ -55,7 +58,12 @@ private slots:
                         QJsonObject{{"type","athletic"},{"usernamea","tester"},{"usernameb","first"},{"winner","tester"},{"start_time","2026-12-01T01:00:00Z"},{"pta",1013.25},{"pta_ex",1000}},
                         QJsonObject{{"type","athletic"},{"usernamea","second"},{"usernameb","tester"},{"winner","second"},{"start_time","2026-12-02T01:00:00Z"},{"ptb",1005.25},{"ptb_ex",1013.25}},
                         QJsonObject{{"type","athletic"},{"usernamea","third"},{"usernameb","tester"},{"winner",""},{"userscorea",1},{"userscoreb",1},{"start_time","2026-12-03T01:00:00Z"}}};
-                    result=responseMode==2?QJsonObject{{"bad",true}}:QJsonObject{{"data",rows}};
+                    if(responseMode==4)for(int i=0;i<std::min(lastLimit,25);++i) {
+                        rows.append(QJsonObject{{"type","athletic"},{"usernamea","tester"},{"usernameb",QString::number(i)},{"winner","tester"},
+                            {"start_time",QDateTime::fromString("2026-12-10T12:00:00Z",Qt::ISODate).addSecs(-3600*i).toString(Qt::ISODate)},{"pta",1010},{"pta_ex",1000}});
+                    }
+                    if(responseMode==4 && lastLimit==20)rows.append(rows[0]); // 重叠记录不重复显示。
+                    result=responseMode==2?QJsonObject{{"bad",true}}:QJsonObject{{"data",rows},{"total",responseMode==4?25:rows.size()}};
                 }
                 const auto body=QJsonDocument(result).toJson(QJsonDocument::Compact);
                 peer->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "+QByteArray::number(body.size())+"\r\n\r\n"+body);peer->disconnectFromHost();
@@ -69,7 +77,12 @@ private slots:
         QCOMPARE(account.history()[2].toMap()["delta"].toDouble(),13.25);QVERIFY(!account.matching());QVERIFY(!account.busy());
         responseMode=1;account.refreshHistory();QTRY_VERIFY(!account.historyLoading());QVERIFY(account.history().isEmpty());QVERIFY(account.historyError().isEmpty());
         responseMode=2;account.refreshHistory();QTRY_VERIFY(!account.historyLoading());QVERIFY(!account.historyError().isEmpty());QVERIFY(account.loggedIn());
-        responseMode=3;account.refreshHistory();QTRY_VERIFY(held);account.logout();QVERIFY(!account.historyLoading());QVERIFY(account.history().isEmpty());
+        responseMode=4;account.refreshHistory();QTRY_VERIFY(!account.historyLoading());QCOMPARE(account.history().size(),10);QVERIFY(account.historyHasMore());
+        responseMode=2;account.loadMoreHistory();QTRY_VERIFY(!account.historyLoading());QCOMPARE(account.history().size(),10);QVERIFY(!account.historyError().isEmpty());
+        responseMode=4;account.loadMoreHistory();account.loadMoreHistory();QTRY_VERIFY(!account.historyLoading());QCOMPARE(lastLimit,20);QCOMPARE(account.history().size(),20);
+        account.loadMoreHistory();QTRY_VERIFY(!account.historyLoading());QCOMPARE(lastLimit,30);QCOMPARE(account.history().size(),25);QVERIFY(!account.historyHasMore());
+        const auto calls=historyCalls;account.loadMoreHistory();QTest::qWait(30);QCOMPARE(historyCalls,calls);
+        responseMode=3;account.refreshHistory();QTRY_VERIFY(held);account.logout();QVERIFY(!account.historyLoading());QVERIFY(account.history().isEmpty());QVERIFY(!account.historyHasMore());
         QTRY_VERIFY(held.isNull() || held->state()==QAbstractSocket::UnconnectedState);
     }
     void liveAuthenticationTransport() {

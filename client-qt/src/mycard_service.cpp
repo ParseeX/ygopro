@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QDateTime>
 #include <QUrlQuery>
+#include <QSet>
 #include <algorithm>
 #include <cmath>
 #include <QDebug>
@@ -110,20 +111,26 @@ void MyCardService::logout(){if(joining_)return;cancel();token_.clear();username
 void MyCardService::clearHistory() {
     ++historyGeneration_;
     if(historyReply_){historyReply_->abort();historyReply_=nullptr;}
-    history_.clear();historyError_.clear();historyLoading_=false;emit historyChanged();
+    history_.clear();historyError_.clear();historyLoading_=false;historyHasMore_=false;historyRequested_=0;emit historyChanged();
 }
 void MyCardService::refreshHistory() {
     clearHistory();
-    if(!loggedIn())return;
+    if(loggedIn())loadHistory(10);
+}
+void MyCardService::loadMoreHistory() {
+    if(loggedIn() && !historyLoading_ && historyHasMore_)loadHistory(historyRequested_+10);
+}
+void MyCardService::loadHistory(int limit) {
     const auto name=username_;const int ticket=historyGeneration_;
     auto url=endpoint_.resolved(QUrl("ygopro/arena/history"));
-    QUrlQuery query;query.addQueryItem("username",name);query.addQueryItem("type","1");query.addQueryItem("page_num","10");url.setQuery(query);
+    // 官方 page_num 是从最新一场起的数量；扩大前缀后替换列表，避免将前一批重复追加。
+    QUrlQuery query;query.addQueryItem("username",name);query.addQueryItem("type","1");query.addQueryItem("page_num",QString::number(limit));url.setQuery(query);
     QNetworkRequest req(url);req.setTransferTimeout(15000);
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
     // 历史记录是公开接口；单独请求，不携带登录凭据，也不改变匹配状态。
-    auto* reply=network_.get(req);historyReply_=reply;historyLoading_=true;emit historyChanged();
+    auto* reply=network_.get(req);historyReply_=reply;historyLoading_=true;historyError_.clear();emit historyChanged();
     connect(reply,&QNetworkReply::readyRead,this,[reply]{if(reply->bytesAvailable()>1024*1024)reply->abort();});
-    connect(reply,&QNetworkReply::finished,this,[this,reply,ticket,name]{
+    connect(reply,&QNetworkReply::finished,this,[this,reply,ticket,name,limit]{
         reply->deleteLater();if(ticket!=historyGeneration_ || name!=username_)return;
         historyReply_=nullptr;historyLoading_=false;
         const auto document=QJsonDocument::fromJson(reply->readAll());
@@ -132,7 +139,9 @@ void MyCardService::refreshHistory() {
         else if(!document.isObject() || !document.object()["data"].isArray())
             historyError_=QStringLiteral("对局记录格式不正确，请稍后重试");
         else {
-            for(const auto& value:document.object()["data"].toArray()) {
+            QVariantList loaded;QSet<QString> seen;
+            const auto records=document.object()["data"].toArray();
+            for(const auto& value:records) {
                 const auto row=value.toObject();const auto a=row["usernamea"].toString(),b=row["usernameb"].toString();
                 if(row["type"].toString()!="athletic" || (name!=a && name!=b))continue;
                 const QString side=name==a?"a":"b",opponent=name==a?b:a;
@@ -143,12 +152,18 @@ void MyCardService::refreshHistory() {
                 const QString result=winner==name?QStringLiteral("胜利"):winner==opponent?QStringLiteral("败北"):
                     row["userscorea"].isDouble() && row["userscoreb"].isDouble() && row["userscorea"]==row["userscoreb"]?QStringLiteral("平局"):QStringLiteral("未知");
                 if(opponent.isEmpty() || !at.isValid())continue;
-                history_.append(QVariantMap{{"time",at.toLocalTime().toString("yyyy-MM-dd HH:mm")},{"timestamp",at.toMSecsSinceEpoch()},
+                const auto identity=QStringList{a,b,row["start_time"].toString(),row["end_time"].toString()}.join(QChar(0));
+                if(seen.contains(identity))continue;seen.insert(identity);
+                loaded.append(QVariantMap{{"time",at.toLocalTime().toString("yyyy-MM-dd HH:mm")},{"timestamp",at.toMSecsSinceEpoch()},
                     {"opponent",opponent},{"result",result},{"hasDelta",hasDelta},{"delta",hasDelta?after.toDouble()-before.toDouble():0.0}});
             }
-            std::stable_sort(history_.begin(),history_.end(),[](const QVariant& a,const QVariant& b){return a.toMap()["timestamp"].toLongLong()>b.toMap()["timestamp"].toLongLong();});
-            if(history_.size()>10)history_=history_.mid(0,10);
-            if(history_.isEmpty() && !document.object()["data"].toArray().isEmpty())historyError_=QStringLiteral("对局记录格式不正确，请稍后重试");
+            std::stable_sort(loaded.begin(),loaded.end(),[](const QVariant& a,const QVariant& b){return a.toMap()["timestamp"].toLongLong()>b.toMap()["timestamp"].toLongLong();});
+            if(loaded.isEmpty() && !records.isEmpty())historyError_=QStringLiteral("对局记录格式不正确，请稍后重试");
+            else {
+                history_=loaded.mid(0,limit);historyRequested_=limit;
+                const auto total=document.object()["total"];
+                historyHasMore_=total.isDouble()?total.toDouble()>limit:records.size()>=limit;
+            }
         }
         emit historyChanged();
     });

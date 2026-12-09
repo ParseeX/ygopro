@@ -30,8 +30,30 @@ FocusScope {
     signal closed()
     visible:false;z:30
     width: parent.width; height: parent.height
-    function open(){visible=true;forceActiveFocus()}
-    function close(){visible=false}
+    property bool fromProjection:false
+    property real reveal:1
+    property real sourceScale:1
+    property point sourceOffset:Qt.point(0,0)
+    transformOrigin:Item.TopLeft
+    scale:fromProjection?sourceScale+(1-sourceScale)*reveal:1
+    x:fromProjection?sourceOffset.x*(1-reveal):0
+    y:fromProjection?sourceOffset.y*(1-reveal):0
+    opacity:fromProjection?reveal:1
+    enabled:!projectionExpand.running && !projectionCollapse.running
+    function open(){projectionCollapse.stop();projectionExpand.stop();fromProjection=false;reveal=1;visible=true;forceActiveFocus()}
+    function openFrom(source){
+        if(visible)return
+        const center=source.mapToItem(parent,source.width/2,source.height/2)
+        sourceScale=Math.min(source.width/width,source.height/height)
+        sourceOffset=Qt.point(center.x-width*sourceScale/2,center.y-height*sourceScale/2)
+        fromProjection=true;reveal=0;visible=true;forceActiveFocus();projectionExpand.start()
+    }
+    function close(){
+        if(fromProjection && visible){projectionExpand.stop();projectionCollapse.start()}
+        else visible=false
+    }
+    NumberAnimation {id:projectionExpand;target:dialog;property:"reveal";to:1;duration:280;easing.type:Easing.OutCubic}
+    NumberAnimation {id:projectionCollapse;target:dialog;property:"reveal";to:0;duration:200;easing.type:Easing.InCubic;onFinished:{dialog.visible=false;dialog.fromProjection=false;dialog.reveal=1}}
     Rectangle {anchors.fill:parent;color:Theme.panelRaised;radius:8;border.color:Theme.border}
     Rectangle {
         width:parent.width;height:44;color:Theme.header;radius:8

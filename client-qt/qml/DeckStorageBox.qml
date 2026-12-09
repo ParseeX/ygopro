@@ -16,6 +16,7 @@ AbstractButton {
     readonly property real lidThickness: 5
     property real lift: hovered || lidMouse.containsMouse || activeFocus || opened ? 6 : 0
     readonly property real lidHeight: bodyHeight + lidThickness + lift
+    readonly property var projectionSource:pointAt(width/2,18,lidHeight)
     property real opening: opened ? 1 : 0
     Behavior on opening { NumberAnimation { duration:380;easing.type:Easing.InOutCubic } }
     readonly property var lidCorners: lidAt(lidHeight, 3)
@@ -106,6 +107,23 @@ AbstractButton {
                 border.color:"#8c9fa5"
                 Rectangle {anchors.fill:parent;anchors.margins:4;radius:2;color:"transparent";border.color:"#467f969f"}
                 Rectangle {x:24;y:1;width:7;height:parent.height-2;color:Theme.own;opacity:0.8}
+                Item {
+                    objectName:"deckProjectorLens"
+                    x:parent.width/2-16;y:2;width:32;height:32
+                    opacity:Math.max(0,1-box.opening*4)
+                    Rectangle {anchors.centerIn:parent;width:66;height:48;radius:24;color:"#0ca8e2cf"}
+                    Rectangle {anchors.centerIn:parent;width:44;height:38;radius:19;color:"#18a8e2cf"}
+                    Rectangle {anchors.fill:parent;radius:16;color:"#283a43";border.color:"#738e94"}
+                    Rectangle {anchors.fill:parent;anchors.margins:4;radius:12;color:"#183e43";border.color:Theme.own}
+                    Rectangle {
+                        anchors.centerIn:parent;width:14;height:14;radius:7;color:"#d6fff1"
+                        SequentialAnimation on opacity {
+                            running:box.visible && !box.opened;loops:Animation.Infinite
+                            NumberAnimation {from:0.65;to:0.95;duration:1800;easing.type:Easing.InOutSine}
+                            NumberAnimation {from:0.95;to:0.65;duration:1800;easing.type:Easing.InOutSine}
+                        }
+                    }
+                }
                 Item {
                     anchors.fill:parent;opacity:Math.max(0,1-box.opening*4)
                     Text {
