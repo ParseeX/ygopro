@@ -201,11 +201,6 @@ ApplicationWindow {
                                 objectName: "duelLogButton"; text: "对局记录"
                                 onClicked: duelLogDialog.open()
                             }
-                            OperationButton {
-                                objectName: "surrenderButton"; text: "投降"
-                                visible: window.session.inDuel && !window.session.observer && !window.session.info.finished
-                                onClicked: surrenderDialog.open()
-                            }
                         }
                         Flow {
                             Layout.fillWidth: true; spacing: 4
@@ -325,9 +320,9 @@ ApplicationWindow {
                         FieldPrompt {
                             objectName: "fieldActivityPrompt"
                             parent: duelStage
-                            anchors.right: parent.right; anchors.rightMargin: 10
-                            anchors.bottom: handTimingControls.top; anchors.bottomMargin: 6 * duelStage.handControlScale
-                            horizontalAlignment: Text.AlignRight
+                            anchors.left: parent.left; anchors.leftMargin: 10
+                            anchors.bottom: parent.bottom; anchors.bottomMargin: 8
+                            horizontalAlignment: Text.AlignLeft
                             maximumWidth: duelStage.handControlSpace - 16
                             uiScale: duelStage.handControlScale
                             z: 5
@@ -343,7 +338,10 @@ ApplicationWindow {
                             objectName: "handTimingControls"
                             parent: duelStage
                             squareButtons: true; compact: true
-                            width: 3 * buttonHeight + 2 * spacing
+                            showSurrender: true
+                            surrenderEnabled: window.session.inDuel && !window.session.observer && !window.session.info.finished
+                            onSurrenderRequested: surrenderDialog.open()
+                            width: buttonCount * buttonHeight + (buttonCount-1) * spacing
                             anchors.right: parent.right; anchors.rightMargin: 10
                             anchors.bottom: parent.bottom; anchors.bottomMargin: 8
                             spacing: 6 * duelStage.handControlScale
@@ -591,13 +589,13 @@ ApplicationWindow {
         onAccepted:window.session.saveReplayById(replayDialog.selectedReplayId,selectedFile)
     }
     AnimatedDialog {
-        id: surrenderDialog; anchors.centerIn: parent; width: 320; title: "确认投降？"
+        id: surrenderDialog; objectName: "surrenderDialog"; anchors.centerIn: parent; width: 320; title: "确认投降？"
         modal: true; closePolicy: Popup.NoAutoClose; rightClickEnabled: true; onRightClicked: close()
         ColumnLayout {
             width: parent.width
             Label { text: "投降将结束本局对战。"; color: Theme.text }
             RowLayout {
-                UiButton { text: "继续对战"; onClicked: surrenderDialog.close() }
+                UiButton { objectName: "cancelSurrenderButton"; text: "继续对战"; onClicked: surrenderDialog.close() }
                 UiButton { text: "投降"; onClicked: { window.session.surrender(); surrenderDialog.close() } }
             }
         }

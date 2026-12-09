@@ -828,19 +828,20 @@ Item {
                 const start=prompt.mapToItem(stage,0,0),end=prompt.mapToItem(stage,prompt.width,prompt.height)
                 const hand=item("ownHandRow"),controls=item("handTimingControls")
                 const controlStart=controls.mapToItem(stage,0,0),controlEnd=controls.mapToItem(stage,controls.width,controls.height)
-                verify(Math.abs(end.x-(stage.width-10))<0.01,"文字固定右边距")
-                verify(Math.abs(controlEnd.x-(stage.width-10))<0.01,"按钮与文字右对齐")
+                verify(Math.abs(start.x-10)<0.01,"文字固定左边距")
+                verify(Math.abs(end.y-(stage.height-8))<0.01,"文字固定底边距")
+                verify(Math.abs(controlEnd.x-(stage.width-10))<0.01,"按钮固定右边距")
                 verify(Math.abs(controlEnd.y-(stage.height-8))<0.01,"按钮固定底边距")
-                verify(end.y+5<=controlStart.y,"文字在按钮上方并留出空隙")
-                verify(start.x>=hand.mapToItem(stage,hand.width-hand.rightInset,0).x,"提示不能挤进手牌区")
+                verify(end.x<=hand.mapToItem(stage,hand.leftInset,0).x,"提示不能挤进手牌区")
                 verify(controls.mapToItem(stage,0,0).x>=hand.mapToItem(stage,hand.width-hand.rightInset,0).x,"时点按钮在手牌右侧")
-                const buttons=[1,2,3].map(mode=>findChild(controls,"timingMode-"+mode))
+                const buttons=[findChild(controls,"surrenderButton"),...([1,2,3].map(mode=>findChild(controls,"timingMode-"+mode)))]
                 for(let i=0;i<buttons.length;++i) {
                     compare(buttons[i].width,buttons[i].height,"时点按钮保持正方形")
                     compare(buttons[i].y,buttons[0].y,"三个按钮横向排列")
                     if(i>0)verify(buttons[i].x>=buttons[i-1].x+buttons[i-1].width+4)
-                    compare(buttons[i].text,["略","全","可"][i])
-                    compare(buttons[i].ToolTip.text,["忽略时点","全部时点","可用时点"][i])
+                    compare(buttons[i].text,"")
+                    compare(findChild(buttons[i],"controlIcon-"+i).kind,["surrender","ignore","all","available"][i])
+                    compare(buttons[i].ToolTip.text,["投降","忽略时点","全部时点","可用时点"][i])
                 }
                 compare(prompt.maximumLineCount,1)
                 const pile=item("cardPile-1-1"),hudBottom=hud.mapToItem(stage,0,hud.height).y
@@ -849,6 +850,21 @@ Item {
                 verify(top-hudBottom>=16,"信息栏与抬高的卡堆应至少相隔 16 像素："+size+" / "+(top-hudBottom))
             }
             client.cancelSelection();verify(!prompt.visible)
+        }
+        function test_whiteFlagOpensConfirmation() {
+            const controls=item("handTimingControls"),flag=item("surrenderButton"),dialog=item("surrenderDialog")
+            const savedMode=client.session.chainMode
+            verify(!controls.surrenderEnabled,"离线预览不能直接投降")
+            controls.surrenderEnabled=true
+            try {
+                mouseClick(flag);tryCompare(dialog,"opened",true)
+                compare(client.session.chainMode,savedMode,"白旗不能修改时点模式")
+                mouseClick(findChild(dialog.contentItem,"cancelSurrenderButton"))
+                tryCompare(dialog,"visible",false)
+            } finally {
+                dialog.close()
+                controls.surrenderEnabled=Qt.binding(()=>client.session.inDuel && !client.session.observer && !client.session.info.finished)
+            }
         }
         function test_manyHandsLeaveRoomForControls() {
             const hand=item("ownHandRow"),opponent=item("opponentHandRow"),controls=item("handTimingControls")
