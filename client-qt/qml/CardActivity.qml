@@ -3,7 +3,7 @@ import QtQuick
 Item {
     id: activity
     property bool effectActive: false
-    readonly property color accent: effectActive ? "#70e5ef" : "#ffdd78"
+    readonly property color accent: effectActive ? "#70e5ef" : "#ffed80"
     // 以 80 像素宽卡图为基准；场地透视会继续等比变换整张卡及其动画。
     readonly property real unitScale: Math.min(width/80, height/(80*254/177))
     readonly property real strokeWidth: 4.8*unitScale

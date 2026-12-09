@@ -928,13 +928,13 @@ Item {
                 const outline=slot.children.find(c=>c.phase!==undefined && c.accent!==undefined)
                 verify(outline!==undefined && outline.visible)
                 compare(slot.border.width,0,"未选格子不能叠加另一层实线")
-                compare(outline.accent,"#ffe16d","可用区域使用统一黄色")
+                compare(outline.accent,"#ffed80","可用区域使用统一黄色")
                 compare(outline.lineWidth,2.5)
             }
             board.control.activatePlace(0,4,0)
             const chosen=slots[0],outline=chosen.children.find(c=>c.phase!==undefined && c.accent!==undefined)
             verify(chosen.picked);verify(!outline.visible)
-            compare(chosen.border.color,"#ffe16d");compare(chosen.border.width,2.5)
+            compare(chosen.border.color,"#ffed80");compare(chosen.border.width,2.5)
         }
         function test_boardMaterialSelectionAndRequestReplacement() {
             const board = createTemporaryObject(boardFixture, ui.contentItem)

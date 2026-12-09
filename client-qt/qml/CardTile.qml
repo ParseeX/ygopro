@@ -22,7 +22,7 @@ AbstractButton {
     property bool effectActive: cardData.effectActive === true && client.session.active
     property color edgeColor: "#354254"
     readonly property real markerScale: Math.min(width/80, height/(80*254/177))
-    readonly property color operableColor: "#ccefce78"
+    readonly property color operableColor: "#e6ffed80"
     readonly property bool artworkReady: artwork.status === Image.Ready
     readonly property bool emptySlot: cardData.empty === true
     readonly property bool concealed: cardData.kind === "hidden"
@@ -143,7 +143,7 @@ AbstractButton {
         border.width: tile.chosen ? 4 : 1.8*tile.markerScale
         border.color: tile.chosen ? "#71dfc7" : tile.operableColor
     }
-    SelectionOutline { anchors.fill: parent; visible: tile.selectingCandidate; accent: "#ffe16d"; lineWidth: 2.8*tile.markerScale }
+    SelectionOutline { anchors.fill: parent; visible: tile.selectingCandidate; accent: "#ffed80"; lineWidth: 2.8*tile.markerScale }
     Rectangle {
         objectName: "cardRelationOutline"
         anchors.fill: parent; color: "transparent"; radius: 2

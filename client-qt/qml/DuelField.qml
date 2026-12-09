@@ -142,12 +142,12 @@ Item {
                                 x: 180 + (zoneRow.modelData.extra ? index * 2 + 1 : zoneRow.modelData.opponent ? 4 - index : index) * 128
                                 width: 128; height: 128
                                 color: picked ? "#9663bca9" : linked===2 ? "#665ce5a6" : linked===1 ? "#665aaaf4" : pick >= 0 ? "#305cbaa4" : "transparent"
-                                border.color: "#ffe16d"
+                                border.color: "#ffed80"
                                 border.width: picked ? 2.5 : 0
                                 antialiasing: true
                                 SelectionOutline {
                                     anchors.fill: parent; visible: !parent.picked && (parent.hinted || parent.pick>=0)
-                                    accent: parent.pick>=0 ? "#ffe16d" : "#5faaff"; lineWidth: 2.5
+                                    accent: parent.pick>=0 ? "#ffed80" : "#5faaff"; lineWidth: 2.5
                                 }
                                 HoverHandler { id: cellHover }
                                 Rectangle {
@@ -324,11 +324,11 @@ Item {
                         readonly property bool picked: !!field.interaction && field.interaction.placeChosen(player, 8, 5)
                         readonly property var slotCard: modelData.cards.length ? modelData.cards[0] : ({empty: true})
                         objectName: "fieldSlot-" + player + "-8-5"
-                        color: picked ? "#9663bca9" : pick >= 0 ? "#505cbaa4" : "transparent"; border.color: "#ffe16d"
+                        color: picked ? "#9663bca9" : pick >= 0 ? "#505cbaa4" : "transparent"; border.color: "#ffed80"
                         border.width: picked ? 2.5 : 0; antialiasing: true
                         SelectionOutline {
                             anchors.fill: parent; visible: !parent.picked && (parent.pick>=0 || (field.hintedZones & (1 << (parent.player*16+13)))!==0)
-                            accent: parent.pick>=0 ? "#ffe16d" : "#5faaff"; lineWidth: 2.5
+                            accent: parent.pick>=0 ? "#ffed80" : "#5faaff"; lineWidth: 2.5
                         }
                         Text {anchors.centerIn: parent;visible: parent.slotCard.zoneDisabled===true;text: "╳";color: "#9ba8b2";font.pixelSize: 100}
                         Text { anchors.centerIn: parent; text: "场地"; color: "#8b9eaf"; font.pixelSize: 14 }
