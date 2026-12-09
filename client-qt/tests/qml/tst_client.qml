@@ -22,6 +22,23 @@ Item {
     Component { id: activityComponent; App.CardActivity { width: 80; height: 80*254/177; visible: false } }
     Component { id: pileComponent; App.CardPile { width: 80; height: 80*254/177; back: true } }
     Component { id: handComponent; App.FieldRow { width: 460; height: 130 } }
+    QtObject {
+        id:accountFixture
+        property bool loggedIn:false
+        property bool busy:false
+        property bool matching:false
+        property string username:"测试玩家"
+        property string error:""
+        property string status:""
+        property bool historyLoading:false
+        property string historyError:""
+        property var history:[]
+        property int historyCalls:0
+        signal changed()
+        function refreshHistory(){++historyCalls}
+        function cancel(){}
+        function logout(){loggedIn=false;changed()}
+    }
     Component {
         id: boardFixture
         Item {
@@ -78,6 +95,36 @@ Item {
             ui.width = 1100
             ui.height = 760
             waitForRendering(ui.contentItem)
+        }
+        function test_accountLoginReturnsHomeAndProfileShowsHistory() {
+            const dialog=item("mycardDialog")
+            dialog.account=accountFixture
+            try {
+                accountFixture.loggedIn=false;accountFixture.historyCalls=0
+                for(const profile of [false,true]) {
+                    if(profile)dialog.openProfile();else dialog.openMatch()
+                    tryCompare(dialog,"opened",true)
+                    accountFixture.loggedIn=true;accountFixture.changed()
+                    tryCompare(dialog,"visible",false)
+                    compare(accountFixture.historyCalls,0)
+                    accountFixture.loggedIn=false
+                }
+                accountFixture.loggedIn=true
+                const records=[]
+                for(let i=0;i<10;++i)records.push({time:"2026-12-10 12:00",opponent:"对手 "+i,result:i%2?"败北":"胜利",delta:i%2?-8:12.5,hasDelta:true})
+                accountFixture.history=records
+                dialog.openProfile();tryCompare(dialog,"opened",true)
+                compare(accountFixture.historyCalls,1)
+                const list=findChild(dialog,"mycardHistoryList")
+                compare(list.count,10);verify(list.visible);verify(list.contentHeight>list.height)
+                verify(!findChild(dialog,"mycardStartMatch").visible)
+                list.positionViewAtEnd();verify(list.contentY>0)
+                dialog.close();tryCompare(dialog,"visible",false)
+                dialog.openMatch();tryCompare(dialog,"opened",true)
+                verify(findChild(dialog,"mycardStartMatch").visible);verify(!list.visible)
+            } finally {
+                dialog.close();wait(200);dialog.account=Qt.binding(()=>client.mycard)
+            }
         }
         function test_deckEditorSearchAndTransfer() {
             client.deckEditor.clear()
@@ -333,7 +380,7 @@ Item {
             hud.info={started:true,timeLimit:0,ownLP:8000,opponentLP:8000}
             compare(findChild(hud,"playerTime-0").value,"—","无计时房间不能显示虚构的秒数")
         }
-        function test_playerRatingSharesMetricsRow() {
+        function test_playerRatingBelowAvatarAndOrderBesideName() {
             const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true,ownHandCount:20,opponentHandCount:20,
                 info:{started:true,ownLP:8000,opponentLP:8000,timeLimit:999,ownTime:999,opponentTime:999}})
             wait(1)
@@ -344,12 +391,13 @@ Item {
                     rating.points=points
                     waitForRendering(hud)
                     const timer=findChild(hud,"playerTime-"+player),hand=findChild(hud,"playerHandCount-"+player)
-                    const score=findChild(hud,"playerScore-"+player)
-                    const p=label.mapToItem(score,0,0),t=timer.mapToItem(score,0,0),h=hand.mapToItem(score,0,0)
-                    verify(label.visible)
-                    verify(Math.abs(p.y-t.y)<1 && Math.abs(p.y-h.y)<1,"MC 分数与手牌、时间同一行")
-                    verify(p.x>=t.x+timer.width,"分数位于时间后面")
-                    verify(p.x+label.width<=score.width && p.y+label.height<=score.height,"分数不得超出玩家信息卡")
+                    const portrait=findChild(hud,"playerPortrait-"+player),avatar=findChild(hud,"playerAvatar-"+player)
+                    const score=findChild(hud,"playerScore-"+player),badge=findChild(hud,"firstBadge-"+player)
+                    const p=label.mapToItem(portrait,0,0),b=badge.mapToItem(score,0,0)
+                    verify(label.visible);compare(label.text,"D.P "+points)
+                    verify(p.y>=avatar.height,"积分在头像下面")
+                    verify(p.x>=0 && p.x+label.width<=portrait.width && p.y+label.height<=portrait.height,"积分不得超出头像栏")
+                    verify(b.x>=0 && b.x+badge.width<=score.width && b.y+badge.height<25*hud.hudScale,"先后攻在姓名栏内")
                     verify(label.contentWidth<=label.width+1,"MC 分数完整显示")
                     rating.points=-1;verify(!label.visible);compare(label.text,"")
                 }
@@ -369,7 +417,9 @@ Item {
             rating.points=1186;rating.rank=552;rating.winRate=68.5
             compare(findChild(hud,"homeAccountMetric-0").text,"排名 552")
             compare(findChild(hud,"homeAccountMetric-1").text,"胜率 68.5%")
-            compare(findChild(hud,"homeAccountMetric-2").text,"1186 PT")
+            compare(findChild(hud,"playerRatingLabel-0").text,"D.P 1186")
+            verify(!findChild(hud,"firstBadge-0").visible)
+            compare(findChild(hud,"homeAccountMetric-2"),null)
         }
         function test_playerHudKeepsProportionAcrossWindowSizes() {
             const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true,info:{ownLP:8000,opponentLP:8000}})

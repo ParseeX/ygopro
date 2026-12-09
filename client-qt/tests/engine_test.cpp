@@ -22,6 +22,8 @@ private slots:
             QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));
             const auto initial=session.state().scene();
             QCOMPARE(client.scene()["opponentHand"].toList().size(),5);QCOMPARE(client.scene()["opponentDeck"].toList().size(),35);
+            QCOMPARE(initial["opponentExtra"].toList().size(),15);
+            for(const auto& card:initial["opponentExtra"].toList())QCOMPARE(card.toMap()["code"].toUInt(),23995346u);
             QCOMPARE(session.info()["opponentName"].toString(),QStringLiteral("机器人"));QCOMPARE(session.state().lp[1],8000);
             for(const auto& card:initial["opponentHand"].toList())QCOMPARE(card.toMap()["code"].toUInt(),89631155u);
             for(int step=0;step<16 && session.state().scene()["ownGrave"].toList().isEmpty();++step) {

@@ -3,11 +3,49 @@
 #include <QTcpServer>
 #include <QSignalSpy>
 #include <QJsonDocument>
+#include <QJsonArray>
 #include <QSslSocket>
 using namespace ygo::quick;
 class MyCardTest : public QObject {
     Q_OBJECT
 private slots:
+    void recentHistoryIsIndependentAndUsesOwnSide() {
+        QTcpServer http;QVERIFY(http.listen(QHostAddress::LocalHost));
+        int responseMode=0;QPointer<QTcpSocket> held;
+        connect(&http,&QTcpServer::newConnection,this,[&]{
+            auto* peer=http.nextPendingConnection();auto buffer=std::make_shared<QByteArray>();
+            connect(peer,&QTcpSocket::disconnected,peer,&QObject::deleteLater);
+            connect(peer,&QTcpSocket::readyRead,this,[&,peer,buffer]{
+                *buffer+=peer->readAll();if(!buffer->contains("\r\n\r\n"))return;
+                QJsonObject result;
+                if(buffer->startsWith("POST /accounts/signin "))result={{"token","test-token"}};
+                else if(buffer->startsWith("GET /accounts/authUser "))result={{"username","tester"},{"u16Secret",1234}};
+                else {
+                    QVERIFY(buffer->startsWith("GET /ygopro/arena/history?"));QVERIFY(buffer->contains("page_num=10"));
+                    QVERIFY(!buffer->contains("Authorization:"));
+                    if(responseMode==3){held=peer;return;}
+                    QJsonArray rows;
+                    if(responseMode==0)rows={
+                        QJsonObject{{"type","athletic"},{"usernamea","tester"},{"usernameb","first"},{"winner","tester"},{"start_time","2026-12-01T01:00:00Z"},{"pta",1013.25},{"pta_ex",1000}},
+                        QJsonObject{{"type","athletic"},{"usernamea","second"},{"usernameb","tester"},{"winner","second"},{"start_time","2026-12-02T01:00:00Z"},{"ptb",1005.25},{"ptb_ex",1013.25}},
+                        QJsonObject{{"type","athletic"},{"usernamea","third"},{"usernameb","tester"},{"winner",""},{"userscorea",1},{"userscoreb",1},{"start_time","2026-12-03T01:00:00Z"}}};
+                    result=responseMode==2?QJsonObject{{"bad",true}}:QJsonObject{{"data",rows}};
+                }
+                const auto body=QJsonDocument(result).toJson(QJsonDocument::Compact);
+                peer->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "+QByteArray::number(body.size())+"\r\n\r\n"+body);peer->disconnectFromHost();
+            });
+        });
+        DuelSession session;MyCardService account(session,nullptr,QUrl(QString("http://127.0.0.1:%1/").arg(http.serverPort())));
+        account.login("tester","fixture");QTRY_VERIFY(account.loggedIn());
+        account.refreshHistory();QTRY_VERIFY(!account.historyLoading());QCOMPARE(account.history().size(),3);
+        auto row=account.history()[0].toMap();QCOMPARE(row["result"].toString(),QStringLiteral("平局"));QVERIFY(!row["hasDelta"].toBool());
+        row=account.history()[1].toMap();QCOMPARE(row["opponent"].toString(),QString("second"));QCOMPARE(row["delta"].toDouble(),-8.0);QCOMPARE(row["result"].toString(),QStringLiteral("败北"));
+        QCOMPARE(account.history()[2].toMap()["delta"].toDouble(),13.25);QVERIFY(!account.matching());QVERIFY(!account.busy());
+        responseMode=1;account.refreshHistory();QTRY_VERIFY(!account.historyLoading());QVERIFY(account.history().isEmpty());QVERIFY(account.historyError().isEmpty());
+        responseMode=2;account.refreshHistory();QTRY_VERIFY(!account.historyLoading());QVERIFY(!account.historyError().isEmpty());QVERIFY(account.loggedIn());
+        responseMode=3;account.refreshHistory();QTRY_VERIFY(held);account.logout();QVERIFY(!account.historyLoading());QVERIFY(account.history().isEmpty());
+        QTRY_VERIFY(held.isNull() || held->state()==QAbstractSocket::UnconnectedState);
+    }
     void liveAuthenticationTransport() {
         if(!qEnvironmentVariableIsSet("YGO_TEST_LIVE_NETWORK"))QSKIP("仅显式启用时检查公开认证端点，不发送账号密码");
         qInfo()<<"TLS backend"<<QSslSocket::activeBackend()<<"available"<<QSslSocket::availableBackends();

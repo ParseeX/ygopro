@@ -272,7 +272,7 @@ ApplicationWindow {
                             HomeActionButton {objectName:"practiceRandomStart";text:"随机起手练习";Layout.fillWidth:true;enabled:!client.engine.busy && !client.mycard.busy && client.deckEditor.data.main.length>=5;onClicked:client.restartPractice()}
                             HomeActionButton {objectName:"practiceCustomStart";symbol:1;text:"自定义起手练习";accent:Theme.link;Layout.fillWidth:true;enabled:!client.engine.busy && !client.mycard.busy && client.deckEditor.data.main.length>=5;onClicked:practiceOpening.open()}
                             HomeActionButton {objectName:"homeConnect";symbol:2;text:"自定义联机";accent:Theme.gold;Layout.fillWidth:true;enabled:!client.mycard.busy;onClicked:connectionDialog.open()}
-                            HomeActionButton {objectName:"homeMatch";symbol:3;text:"MyCard竞技匹配";accent:Theme.opponent;Layout.fillWidth:true;enabled:!client.mycard.busy;onClicked:mycardDialog.open()}
+                            HomeActionButton {objectName:"homeMatch";symbol:3;text:"MyCard竞技匹配";accent:Theme.opponent;Layout.fillWidth:true;enabled:!client.mycard.busy;onClicked:mycardDialog.openMatch()}
                         }
                     }
                     DuelStatusPanel {
@@ -281,7 +281,7 @@ ApplicationWindow {
                         practiceMode:window.session.practiceMode
                         accountLoggedIn:client.mycard.loggedIn
                         accountUsername:client.mycard.username
-                        onAccountClicked:mycardDialog.open()
+                        onAccountClicked:mycardDialog.openProfile()
                         anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
                         anchors.leftMargin: 10; anchors.rightMargin: 10; anchors.topMargin: 8; z: 5
                         info: window.session.info; live: client.liveMode

@@ -1,5 +1,9 @@
 #include "mycard_service.h"
 #include <QJsonDocument>
+#include <QJsonArray>
+#include <QDateTime>
+#include <QUrlQuery>
+#include <algorithm>
 #include <cmath>
 #include <QDebug>
 namespace ygo::quick {
@@ -46,7 +50,7 @@ void MyCardService::request(const QString& path,const QByteArray& body,const QBy
         if(code!=200 || reply->error()!=QNetworkReply::NoError) {
             // 仅记录端点路径和错误编号，不记录请求体、认证头或服务器返回的账号数据。
             qWarning()<<"MyCard request failed"<<reply->url().path()<<"http"<<code<<"network"<<int(reply->error());
-            if(code==401 || code==403){token_.clear();username_.clear();secret_.clear();}
+            if(code==401 || code==403){token_.clear();username_.clear();secret_.clear();clearHistory();}
             fail(code==409?QStringLiteral("账号已在其他客户端匹配，请先退出那边的匹配"):
                  code==401 || code==403?QStringLiteral("登录失效或账号密码不正确，请重新登录"):
                  code?QStringLiteral("MyCard 请求失败（%1），请稍后重试").arg(code):transportError(reply->error()));return;
@@ -68,6 +72,7 @@ void MyCardService::authenticate(std::function<void()> done) {
 }
 void MyCardService::login(const QString& account,const QString& password) {
     if(busy_ || joining_ || account.trimmed().isEmpty() || password.isEmpty())return;
+    clearHistory();
     ++generation_;busy_=true;error_.clear();status_=QStringLiteral("正在登录…");emit changed();
     request("accounts/signin",QJsonDocument(QJsonObject{{"account",account.trimmed()},{"password",password}}).toJson(QJsonDocument::Compact),{},true,[this](const QJsonObject& result){
         token_=result["token"].toString();
@@ -92,5 +97,52 @@ bool MyCardService::match(const QVariantMap& data) {
     });return true;
 }
 void MyCardService::cancel(){++generation_;if(reply_){reply_->abort();reply_=nullptr;}busy_=matching_=false;deck_.clear();status_=QStringLiteral("已取消");emit changed();}
-void MyCardService::logout(){if(joining_)return;cancel();token_.clear();username_.clear();secret_.clear();status_.clear();error_.clear();emit changed();}
+void MyCardService::logout(){if(joining_)return;cancel();token_.clear();username_.clear();secret_.clear();status_.clear();error_.clear();clearHistory();emit changed();}
+
+void MyCardService::clearHistory() {
+    ++historyGeneration_;
+    if(historyReply_){historyReply_->abort();historyReply_=nullptr;}
+    history_.clear();historyError_.clear();historyLoading_=false;emit historyChanged();
+}
+void MyCardService::refreshHistory() {
+    clearHistory();
+    if(!loggedIn())return;
+    const auto name=username_;const int ticket=historyGeneration_;
+    auto url=endpoint_.resolved(QUrl("ygopro/arena/history"));
+    QUrlQuery query;query.addQueryItem("username",name);query.addQueryItem("type","1");query.addQueryItem("page_num","10");url.setQuery(query);
+    QNetworkRequest req(url);req.setTransferTimeout(15000);
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
+    // 历史记录是公开接口；单独请求，不携带登录凭据，也不改变匹配状态。
+    auto* reply=network_.get(req);historyReply_=reply;historyLoading_=true;emit historyChanged();
+    connect(reply,&QNetworkReply::readyRead,this,[reply]{if(reply->bytesAvailable()>1024*1024)reply->abort();});
+    connect(reply,&QNetworkReply::finished,this,[this,reply,ticket,name]{
+        reply->deleteLater();if(ticket!=historyGeneration_ || name!=username_)return;
+        historyReply_=nullptr;historyLoading_=false;
+        const auto document=QJsonDocument::fromJson(reply->readAll());
+        if(reply->error()!=QNetworkReply::NoError || reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()!=200)
+            historyError_=QStringLiteral("对局记录暂时无法加载，请重试");
+        else if(!document.isObject() || !document.object()["data"].isArray())
+            historyError_=QStringLiteral("对局记录格式不正确，请稍后重试");
+        else {
+            for(const auto& value:document.object()["data"].toArray()) {
+                const auto row=value.toObject();const auto a=row["usernamea"].toString(),b=row["usernameb"].toString();
+                if(row["type"].toString()!="athletic" || (name!=a && name!=b))continue;
+                const QString side=name==a?"a":"b",opponent=name==a?b:a;
+                const auto at=QDateTime::fromString(row["start_time"].toString(),Qt::ISODate);
+                const auto winner=row["winner"].toString();
+                const auto after=row["pt"+side],before=row["pt"+side+"_ex"];
+                const bool hasDelta=after.isDouble() && before.isDouble() && std::isfinite(after.toDouble()) && std::isfinite(before.toDouble());
+                const QString result=winner==name?QStringLiteral("胜利"):winner==opponent?QStringLiteral("败北"):
+                    row["userscorea"].isDouble() && row["userscoreb"].isDouble() && row["userscorea"]==row["userscoreb"]?QStringLiteral("平局"):QStringLiteral("未知");
+                if(opponent.isEmpty() || !at.isValid())continue;
+                history_.append(QVariantMap{{"time",at.toLocalTime().toString("yyyy-MM-dd HH:mm")},{"timestamp",at.toMSecsSinceEpoch()},
+                    {"opponent",opponent},{"result",result},{"hasDelta",hasDelta},{"delta",hasDelta?after.toDouble()-before.toDouble():0.0}});
+            }
+            std::stable_sort(history_.begin(),history_.end(),[](const QVariant& a,const QVariant& b){return a.toMap()["timestamp"].toLongLong()>b.toMap()["timestamp"].toLongLong();});
+            if(history_.size()>10)history_=history_.mid(0,10);
+            if(history_.isEmpty() && !document.object()["data"].toArray().isEmpty())historyError_=QStringLiteral("对局记录格式不正确，请稍后重试");
+        }
+        emit historyChanged();
+    });
+}
 }

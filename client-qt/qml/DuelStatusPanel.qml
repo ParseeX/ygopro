@@ -104,13 +104,15 @@ Item {
             }
             Rectangle {
                 anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-                height: 26 * player.unit; color: player.accent
+                height: 26 * player.unit; color: player.accent; visible: rating.available
                 Text {
-                    objectName: "firstBadge-" + player.relativePlayer
-                    anchors.centerIn: parent
-                    visible: status.homeProfile || status.live && (status.info.started === true || status.info.finished === true)
-                    text: status.homeProfile ? (status.accountLoggedIn ? "MyCard" : "未登录") : player.first ? "先攻" : "后攻"; color: Theme.primaryInk
-                    font.pixelSize: 12 * player.unit; font.letterSpacing: 3 * player.unit
+                    objectName: "playerRatingLabel-" + player.relativePlayer
+                    anchors.fill: parent; anchors.margins: 3 * player.unit
+                    text: rating.available ? "D.P " + Math.round(rating.points) : ""
+                    color: Theme.primaryInk; font.family: status.uiFontFamily; font.weight: Font.DemiBold
+                    font.pixelSize: 10.5 * player.unit; font.letterSpacing: 0.1 * player.unit
+                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 1
+                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                 }
             }
         }
@@ -123,13 +125,30 @@ Item {
             Rectangle {
                 y: 3 * player.unit; width: parent.width; height: 22 * player.unit; color: Theme.buttonDown
                 Text {
-                    anchors.fill: parent; anchors.leftMargin: 9 * player.unit; anchors.rightMargin: 19 * player.unit
+                    anchors.fill: parent
+                    anchors.leftMargin: (player.opponent && turnOrder.visible ? 54 : 9) * player.unit
+                    anchors.rightMargin: (!player.opponent && turnOrder.visible ? 54 : 9) * player.unit
                     text: player.playerName; color: Theme.number; elide: Text.ElideRight
-                    font.pixelSize: 15 * player.unit; font.weight: Font.Bold
+                    font.family: status.uiFontFamily; font.pixelSize: 15 * player.unit; font.weight: Font.Bold
                     horizontalAlignment: player.opponent ? Text.AlignRight : Text.AlignLeft; verticalAlignment: Text.AlignVCenter
                 }
+                Rectangle {
+                    id: turnOrder
+                    x: player.opponent ? 17 * player.unit : parent.width-width-17 * player.unit
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 31 * player.unit; height: 16 * player.unit; radius: 3 * player.unit
+                    color: Theme.hud; border.color: player.accent
+                    visible: !status.homeProfile && status.live && (status.info.started === true || status.info.finished === true)
+                    Text {
+                        objectName: "firstBadge-" + player.relativePlayer
+                        anchors.centerIn: parent
+                        text: player.first ? "先攻" : "后攻"; color: player.accent
+                        font.family: status.uiFontFamily; font.pixelSize: 10 * player.unit
+                    }
+                }
                 Text {
-                    anchors.right: parent.right; anchors.rightMargin: 5 * player.unit; anchors.verticalCenter: parent.verticalCenter
+                    x: player.opponent ? 5 * player.unit : parent.width-width-5 * player.unit
+                    anchors.verticalCenter: parent.verticalCenter
                     text: player.opponent ? "◀" : "▶"; color: player.accent
                     font.pixelSize: 9 * player.unit; visible: player.current
                 }
@@ -161,45 +180,35 @@ Item {
                 Row {
                     visible: !status.homeProfile
                     anchors.verticalCenter: parent.verticalCenter
-                    width: rating.available ? parent.width - 18 * player.unit : implicitWidth
+                    width: implicitWidth
                     x: player.opponent ? parent.width - width - 9 * player.unit : 9 * player.unit
-                    spacing: (rating.available ? 6 : 9) * player.unit
+                    spacing: 9 * player.unit
                     Metric {
                         id: handMetric
                         objectName: "playerHandCount-" + player.relativePlayer; value: String(player.handCount)
-                        width: (rating.available ? 38 : 43) * player.unit
+                        width: 43 * player.unit
                     }
                     Metric {
                         id: timeMetric
                         objectName: "playerTime-" + player.relativePlayer
-                        width: (rating.available ? 64 : 71) * player.unit
+                        width: 71 * player.unit
                         timer: true; value: status.live && status.info.timeLimit > 0 ? player.timeLeft + "s" : "—"
                         ink: status.live && status.info.timeLimit > 0 && player.timeLeft <= 30 ? "#ffb67c"
                             : status.info.timePlayer === player.relativePlayer ? player.accent : Theme.secondary
-                    }
-                    Text {
-                        objectName: "playerRatingLabel-" + player.relativePlayer
-                        width: Math.max(0,parent.width-handMetric.width-timeMetric.width-parent.spacing*2)
-                        height: 22 * player.unit
-                        visible: rating.available
-                        text: rating.available ? "MC " + Math.round(rating.points) + " PT" : ""
-                        color: player.accent; font.family: status.uiFontFamily; font.pixelSize: 12 * player.unit
-                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 1
-                        verticalAlignment: Text.AlignVCenter
                     }
                 }
                 Row {
                     visible:status.homeProfile
                     x:9*player.unit;width:parent.width-18*player.unit;height:parent.height
                     Repeater {
-                        model:["排名 "+(rating.rank>0?rating.rank:"—"),"胜率 "+(rating.winRate>=0?rating.winRate.toFixed(1)+"%":"—"),rating.available?Math.round(rating.points)+" PT":"分数 —"]
+                        model:["排名 "+(rating.rank>0?rating.rank:"—"),"胜率 "+(rating.winRate>=0?rating.winRate.toFixed(1)+"%":"—")]
                         delegate:Text {
                             required property string modelData
                             required property int index
                             objectName:"homeAccountMetric-"+index
-                            width:parent.width/3;height:parent.height
-                            text:modelData;color:index===2?player.accent:Theme.secondary
-                            font.family:status.uiFontFamily;font.pixelSize:11*player.unit
+                            width:parent.width/2;height:parent.height
+                            text:modelData;color:Theme.secondary
+                            font.family:status.uiFontFamily;font.pixelSize:14*player.unit
                             fontSizeMode:Text.HorizontalFit;minimumPixelSize:6
                             verticalAlignment:Text.AlignVCenter
                         }

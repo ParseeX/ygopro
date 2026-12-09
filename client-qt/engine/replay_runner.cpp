@@ -84,13 +84,14 @@ public:
     for(const auto& code:extra)new_card(duel,quint32(code.toDouble()),0,0,64,0,8);
     // 机器人正常抽牌并接受效果处理，主动操作仍自动跳过。89631155 为“最强”青眼白龙异画。
     for(int i=0;i<40;++i)new_card(duel,89631155,1,1,1,0,8);
+    for(int i=0;i<15;++i)new_card(duel,23995346,1,1,64,0,8); // 青眼究极龙
     } else if(!waiting || history.size()!=response+1)throw wire::Error("练习响应步骤不一致");
     QSaveFile out(output);if(!out.open(QIODevice::WriteOnly))throw wire::Error("无法写入练习缓存");
     out.write(reset?"YQPR1\n":"YQPD1\n");
     auto frame=[&](const QByteArray& bytes){if(out.size()>64*1024*1024 || out.write(wire::integer(bytes.size()))!=4 || out.write(bytes)!=bytes.size())throw wire::Error("练习缓存写入失败");};
     if(reset) {
         QByteArray initial;wire::u8(initial,4);wire::u8(initial,0);wire::u8(initial,5);wire::u32(initial,8000);wire::u32(initial,8000);
-        wire::u16(initial,main.size());wire::u16(initial,extra.size());wire::u16(initial,40);wire::u16(initial,0);frame(initial);
+        wire::u16(initial,main.size());wire::u16(initial,extra.size());wire::u16(initial,40);wire::u16(initial,15);frame(initial);
         if(custom) {
             QByteArray draw;wire::u8(draw,90);wire::u8(draw,0);wire::u8(draw,opening.size());
             for(const auto& code:opening)wire::u32(draw,quint32(code.toDouble()));frame(draw);
