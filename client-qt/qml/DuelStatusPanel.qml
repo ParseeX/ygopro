@@ -103,10 +103,12 @@ Item {
                 lookupEnabled: player.avatarLookup
             }
             Rectangle {
+                objectName: "playerRatingStrip-" + player.relativePlayer
                 anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-                height: 26 * player.unit; color: player.accent; visible: rating.available
+                height: 26 * player.unit; color: player.accent
                 Text {
                     objectName: "playerRatingLabel-" + player.relativePlayer
+                    visible: rating.available
                     anchors.fill: parent; anchors.margins: 3 * player.unit
                     text: rating.available ? "D.P " + Math.round(rating.points) : ""
                     color: Theme.primaryInk; font.family: status.uiFontFamily; font.weight: Font.DemiBold
@@ -120,7 +122,7 @@ Item {
             id: score
             objectName: "playerScore-" + player.relativePlayer
             x: player.opponent ? 0 : 66 * player.unit
-            width: player.width - 66 * player.unit; height: parent.height; color: Theme.hud; radius: 6; border.color: Theme.hudBorder
+            width: player.width - 66 * player.unit; height: parent.height; color: Theme.hud
             Rectangle { width: parent.width; height: 3 * player.unit; color: player.accent }
             Rectangle {
                 y: 3 * player.unit; width: parent.width; height: 22 * player.unit; color: Theme.buttonDown
@@ -208,7 +210,7 @@ Item {
                             objectName:"homeAccountMetric-"+index
                             width:parent.width/2;height:parent.height
                             text:modelData;color:Theme.secondary
-                            font.family:status.uiFontFamily;font.pixelSize:14*player.unit
+                            font.family:status.uiFontFamily;font.pixelSize:11.5*player.unit
                             fontSizeMode:Text.HorizontalFit;minimumPixelSize:6
                             verticalAlignment:Text.AlignVCenter
                         }

@@ -44,12 +44,20 @@ void MyCardService::request(const QString& path,const QByteArray& body,const QBy
     req.setTransferTimeout(longPoll?0:15000);
     auto* reply=post?network_.post(req,body):network_.get(req);reply_=reply;const int ticket=generation_;
     connect(reply,&QNetworkReply::readyRead,this,[reply]{if(reply->bytesAvailable()>1024*1024)reply->abort();});
-    connect(reply,&QNetworkReply::finished,this,[this,reply,ticket,done]{
+    connect(reply,&QNetworkReply::finished,this,[this,reply,ticket,done,path]{
         reply->deleteLater();if(ticket!=generation_)return;reply_=nullptr;
         const int code=reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if(code!=200 || reply->error()!=QNetworkReply::NoError) {
             // 仅记录端点路径和错误编号，不记录请求体、认证头或服务器返回的账号数据。
             qWarning()<<"MyCard request failed"<<reply->url().path()<<"http"<<code<<"network"<<int(reply->error());
+            if(code==400 && path=="accounts/signin") {
+                // 官方用 400 同时表示账号不存在和密码错误；只翻译已确认的错误代码，不输出响应原文。
+                const auto reason=QJsonDocument::fromJson(reply->readAll()).object()["message"].toString();
+                if(reason=="i_user_unexists")fail(QStringLiteral("未找到此账号，请检查用户名或邮箱"));
+                else if(reason=="i_password_error")fail(QStringLiteral("密码不正确，请检查后重试"));
+                else fail(QStringLiteral("登录请求被服务器拒绝（400），请重试"));
+                return;
+            }
             if(code==401 || code==403){token_.clear();username_.clear();secret_.clear();clearHistory();}
             fail(code==409?QStringLiteral("账号已在其他客户端匹配，请先退出那边的匹配"):
                  code==401 || code==403?QStringLiteral("登录失效或账号密码不正确，请重新登录"):

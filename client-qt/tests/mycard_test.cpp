@@ -9,6 +9,32 @@ using namespace ygo::quick;
 class MyCardTest : public QObject {
     Q_OBJECT
 private slots:
+    void signinBadRequestReason_data() {
+        QTest::addColumn<QByteArray>("body");QTest::addColumn<QString>("expected");
+        QTest::newRow("account")<<QByteArray("{\"message\":\"i_user_unexists\"}")<<QStringLiteral("未找到此账号，请检查用户名或邮箱");
+        QTest::newRow("password")<<QByteArray("{\"message\":\"i_password_error\"}")<<QStringLiteral("密码不正确，请检查后重试");
+        QTest::newRow("unknown")<<QByteArray("{\"message\":\"private server detail\"}")<<QStringLiteral("登录请求被服务器拒绝（400），请重试");
+        QTest::newRow("html")<<QByteArray("<html>Bad Request</html>")<<QStringLiteral("登录请求被服务器拒绝（400），请重试");
+    }
+    void signinBadRequestReason() {
+        QFETCH(QByteArray,body);QFETCH(QString,expected);
+        QTcpServer http;QVERIFY(http.listen(QHostAddress::LocalHost));
+        connect(&http,&QTcpServer::newConnection,this,[&]{
+            auto* peer=http.nextPendingConnection();auto bytes=std::make_shared<QByteArray>();
+            connect(peer,&QTcpSocket::disconnected,peer,&QObject::deleteLater);
+            connect(peer,&QTcpSocket::readyRead,this,[&,peer,bytes]{
+                *bytes+=peer->readAll();const int split=bytes->indexOf("\r\n\r\n");if(split<0)return;
+                int size=0;for(const auto& line:bytes->left(split).split('\n'))if(line.toLower().startsWith("content-length:"))size=line.mid(15).trimmed().toInt();
+                if(bytes->size()<split+4+size)return;
+                const auto submitted=QJsonDocument::fromJson(bytes->mid(split+4,size)).object();
+                QCOMPARE(submitted["account"].toString(),QStringLiteral("fixture"));
+                QVERIFY(submitted["password"].toString()==QStringLiteral("  fixture-password  ")); // 密码不裁剪空白。
+                peer->write("HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "+QByteArray::number(body.size())+"\r\n\r\n"+body);peer->disconnectFromHost();
+            });
+        });
+        DuelSession session;MyCardService account(session,nullptr,QUrl(QString("http://127.0.0.1:%1/").arg(http.serverPort())));
+        account.login(" fixture ","  fixture-password  ");QTRY_VERIFY(!account.busy());QVERIFY(!account.loggedIn());QCOMPARE(account.error(),expected);
+    }
     void recentHistoryIsIndependentAndUsesOwnSide() {
         QTcpServer http;QVERIFY(http.listen(QHostAddress::LocalHost));
         int responseMode=0;QPointer<QTcpSocket> held;

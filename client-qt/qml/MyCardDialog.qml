@@ -115,7 +115,7 @@ AnimatedDialog {
             }
         }
         Label {visible:!dialog.showingHistory && (!!dialog.account.error || dialog.account.busy);Layout.fillWidth:true;wrapMode:Text.Wrap;text:dialog.account.error || dialog.account.status;color:dialog.account.error?Theme.error:Theme.own;textFormat:Text.PlainText}
-        UiButton {id:loginButton;objectName:"mycardLogin";visible:!dialog.account.loggedIn;text:dialog.account.busy?"正在登录…":"登录";primary:true;Layout.fillWidth:true;implicitHeight:42;enabled:!dialog.account.busy && username.text.trim().length>0 && password.text.length>0;onClicked:{if(enabled){dialog.awaitingLogin=true;dialog.account.login(username.text,password.text);password.clear()}}}
+        UiButton {id:loginButton;objectName:"mycardLogin";visible:!dialog.account.loggedIn;text:dialog.account.busy?"正在登录…":"登录";primary:true;Layout.fillWidth:true;implicitHeight:42;enabled:!dialog.account.busy && username.text.trim().length>0 && password.text.length>0;onClicked:{if(enabled){dialog.awaitingLogin=true;dialog.account.login(username.text,password.text)}}}
         UiButton {objectName:"mycardStartMatch";visible:dialog.account.loggedIn && !dialog.profileMode && !dialog.account.matching;text:"开始竞技匹配";primary:true;Layout.fillWidth:true;implicitHeight:42;enabled:!dialog.account.busy && !client.session.active;onClicked:dialog.account.match(client.deckEditor.data)}
         UiButton {visible:!dialog.profileMode && dialog.account.matching;text:"取消匹配";Layout.fillWidth:true;onClicked:dialog.account.cancel()}
         RowLayout {

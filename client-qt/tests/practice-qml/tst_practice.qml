@@ -103,7 +103,7 @@ Item {
             verify(picker.files.length>0);tryCompare(box,"opening",1)
             compare(item("practiceDeckName").parent.opacity,0)
             const grid=item("practiceDeckGrid"),actualFiles=picker.files
-            picker.files=Array.from({length:30},(_,i)=>({name:"预览卡组 "+i,modified:"2026-12-10 12:34",file:actualFiles[0].file}))
+            picker.files=Array.from({length:30},(_,i)=>({name:["黑猫卡牌","GENESYS 肃声","青眼白龙构筑","王之仆人黑魔术师","终极","魔术师与黑魔女"][i%6],modified:"2026-12-10 12:34",file:actualFiles[0].file}))
             for(const size of [[1100,760],[1920,1080]]) {
                 ui.width=size[0];ui.height=size[1];wait(500)
                 compare(Math.round(grid.width/grid.cellWidth),6)
@@ -112,6 +112,9 @@ Item {
                 verify(Math.abs(picker.y-bottom.y-6)<1,"选择面板贴着卡盒下沿")
                 verify(picker.y+picker.height<=prep.mapToItem(stage,0,0).y-4,"不遮住首页按钮")
                 grid.positionViewAtBeginning();wait(50)
+                const title=findChild(picker.contentItem,"practiceDeckTitle-1")
+                verify(!title.truncated,"长卡组名应能利用两行完整显示")
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-choices-"+size[0]+".png")
                 const first=findChild(picker.contentItem,"practiceDeckChoice-0")
                 mouseWheel(first,first.width/2,first.height/2,0,-120)
                 tryVerify(()=>grid.contentY>0)

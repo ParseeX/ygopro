@@ -38,6 +38,7 @@ Item {
         function refreshHistory(){++historyCalls}
         function cancel(){}
         function logout(){loggedIn=false;changed()}
+        function login(account,password){busy=false;error="密码不正确";changed()}
     }
     Component {
         id: boardFixture
@@ -95,6 +96,19 @@ Item {
             ui.width = 1100
             ui.height = 760
             waitForRendering(ui.contentItem)
+        }
+        function test_failedLoginKeepsPasswordForRetry() {
+            const dialog=item("mycardDialog")
+            dialog.account=accountFixture;accountFixture.loggedIn=false
+            try {
+                dialog.openProfile();tryCompare(dialog,"opened",true)
+                const name=findChild(dialog,"mycardAccount"),password=findChild(dialog,"mycardPassword"),login=findChild(dialog,"mycardLogin")
+                name.text="fixture";password.text="fixture-password"
+                mouseClick(login);compare(password.text,"fixture-password")
+                verify(dialog.opened);verify(login.enabled)
+                accountFixture.loggedIn=true;accountFixture.changed()
+                tryCompare(dialog,"visible",false);compare(password.text,"")
+            } finally {dialog.close();wait(200);accountFixture.error="";dialog.account=Qt.binding(()=>client.mycard)}
         }
         function test_accountLoginReturnsHomeAndProfileShowsHistory() {
             const dialog=item("mycardDialog")
@@ -407,6 +421,8 @@ Item {
             const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{width:1000,homeProfile:true})
             compare(findChild(hud,"playerLife-0").text,"8000")
             compare(findChild(hud,"playerFrame-0").playerName,"点击登录 MyCard")
+            verify(findChild(hud,"playerRatingStrip-0").visible)
+            compare(findChild(hud,"playerRatingLabel-0").text,"")
             verify(!findChild(hud,"playerFrame-1").visible)
             verify(!findChild(hud,"playerHandCount-0").visible)
             verify(!findChild(hud,"playerTime-0").visible)

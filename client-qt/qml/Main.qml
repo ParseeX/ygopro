@@ -607,7 +607,7 @@ ApplicationWindow {
         GridView {
             id:deckGrid;objectName:"practiceDeckGrid"
             anchors.fill:parent;clip:true;model:practiceDeckPicker.files
-            cellWidth:width/6;cellHeight:88
+            cellWidth:width/6;cellHeight:80
             boundsBehavior:Flickable.StopAtBounds
             flickableDirection:Flickable.VerticalFlick
             ScrollBar.vertical:ScrollBar {policy:ScrollBar.AsNeeded}
@@ -628,17 +628,30 @@ ApplicationWindow {
                     objectName:"practiceDeckChoice-"+index
                     x:4;y:4;width:parent.width-8;height:parent.height-8
                     hoverEnabled:true
-                    leftPadding:14;rightPadding:8;topPadding:8;bottomPadding:8
+                    leftPadding:10;rightPadding:6;topPadding:6;bottomPadding:6
                     background:Rectangle {
                         radius:6;color:parent.hovered?Theme.buttonHover:Theme.input
                         border.color:parent.hovered?Theme.own:Theme.borderSoft
-                        Rectangle {x:5;y:10;width:2;height:parent.height-20;radius:1;color:Theme.own;opacity:0.7}
+                        Rectangle {x:3;y:8;width:2;height:parent.height-16;radius:1;color:Theme.own;opacity:0.7}
                     }
-                    contentItem:Column {
-                        spacing:4
-                        Text {width:parent.width;height:32;text:modelData.name;color:Theme.text;font.family:"Microsoft YaHei UI";font.pixelSize:13;font.weight:Font.Medium;wrapMode:Text.Wrap;maximumLineCount:2;elide:Text.ElideRight}
-                        Text {width:parent.width;text:modelData.modified;color:Theme.muted;font.family:"Microsoft YaHei UI";font.pixelSize:10;wrapMode:Text.Wrap;maximumLineCount:2;elide:Text.ElideRight}
+                    contentItem:Item {
+                        Text {
+                            objectName:"practiceDeckTitle-"+index
+                            width:parent.width;anchors.top:parent.top;anchors.bottom:deckDate.top;anchors.bottomMargin:3
+                            text:modelData.name;textFormat:Text.PlainText;color:Theme.text
+                            font.family:"Microsoft YaHei UI";font.pixelSize:15;font.weight:Font.Medium
+                            wrapMode:Text.WrapAnywhere;maximumLineCount:2;elide:Text.ElideRight
+                            verticalAlignment:Text.AlignVCenter
+                        }
+                        Text {
+                            id:deckDate;anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom
+                            text:modelData.modified;textFormat:Text.PlainText;color:Theme.muted
+                            font.family:"Microsoft YaHei UI";font.pixelSize:10
+                            fontSizeMode:Text.HorizontalFit;minimumPixelSize:7
+                        }
                     }
+                    ToolTip.visible:hovered
+                    ToolTip.text:modelData.name
                     onClicked:{const file=modelData.file;practiceDeckPicker.close();deckEditorDialog.withSavedDraft(()=>client.deckEditor.open(file))}
                 }
             }
