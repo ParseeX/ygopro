@@ -9,7 +9,9 @@ Item {
     property int ownHandCount: 0
     property int opponentHandCount: 0
     property bool avatarLookupEnabled: true
-    readonly property real playerWidth: Math.min(280, Math.max(184, width * 0.28))
+    property real maximumPlayerWidth: Infinity
+    // 信息栏始终占场地区域同一比例，避免大窗口被固定像素上限压小。
+    readonly property real playerWidth: Math.min(width * 0.28, maximumPlayerWidth)
     readonly property real hudScale: playerWidth / 280
     implicitHeight: 87 * hudScale
     height: implicitHeight

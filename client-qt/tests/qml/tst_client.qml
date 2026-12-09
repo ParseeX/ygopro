@@ -295,6 +295,22 @@ Item {
             hud.info={started:true,timeLimit:0,ownLP:8000,opponentLP:8000}
             compare(findChild(hud,"playerTime-0").value,"—","无计时房间不能显示虚构的秒数")
         }
+        function test_playerHudKeepsProportionAcrossWindowSizes() {
+            const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true,info:{ownLP:8000,opponentLP:8000}})
+            let previous=null
+            for(const width of [600,900,1200,1800]) {
+                hud.width=width;waitForRendering(hud)
+                const player=findChild(hud,"playerFrame-0"),avatar=findChild(hud,"playerAvatar-0"),life=findChild(hud,"playerLife-0")
+                verify(Math.abs(player.width/width-0.28)<0.001,"玩家信息栏不能在大窗口触发固定宽度上限")
+                if(previous) {
+                    const factor=width/previous.width
+                    verify(Math.abs(player.height/previous.height-factor)<0.001)
+                    verify(Math.abs(avatar.width/previous.avatar-factor)<0.001)
+                    verify(Math.abs(life.font.pixelSize-previous.font*factor)<=1,"LP 字号随整个信息栏缩放")
+                }
+                previous={width:width,height:player.height,avatar:avatar.width,font:life.font.pixelSize}
+            }
+        }
         function test_turnOrderChoiceIsImmediate() {
             testSession.request={serial:931,mode:"turnOrder",title:"选择先后攻",min:1,max:1,options:[{label:"先攻"},{label:"后攻"}]}
             const dialog=createTemporaryObject(responseComponent,ui.contentItem,{session:testSession})
@@ -678,6 +694,13 @@ Item {
             const first=findChild(panel,"card-9119"),fifth=findChild(panel,"card-9115"),sixth=findChild(panel,"card-9114")
             verify(first!==null && fifth!==null && sixth!==null)
             compare(first.y,fifth.y);verify(sixth.y>first.y)
+            for(const width of [264,360]) {
+                panel.width=width;waitForRendering(panel)
+                const a=first.mapToItem(panel,0,0),b=fifth.mapToItem(panel,0,0)
+                verify(Math.abs((b.x-a.x)/4-first.width-2)<0.75,"侧栏变宽不能拉大卡片之间的横向空隙")
+                compare(first.height,66,"侧栏宽度变化不应单独改变卡图尺寸")
+                compare(first.y,fifth.y);verify(sixth.y>first.y)
+            }
             const lastVisible=findChild(panel,"card-9105")
             verify(lastVisible!==null)
             const point=lastVisible.mapToItem(grid,0,0)

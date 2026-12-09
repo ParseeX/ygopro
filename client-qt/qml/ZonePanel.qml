@@ -12,7 +12,7 @@ Rectangle {
     property int columns: 0
     property int visibleRows: 0
     property bool dimFaceDown: false
-    readonly property real cardGap: columns > 0 ? 3 : 8
+    readonly property real cardGap: columns > 0 ? 2 : 8
     readonly property real horizontalPadding: columns > 0 ? 7 : 12
     readonly property real verticalPadding: columns > 0 ? 5 : 12
     implicitHeight: visibleRows > 0 ? 46 + visibleRows * (cardHeight + cardGap) : 200
@@ -46,10 +46,14 @@ Rectangle {
         GridView {
             id: cardsView
             objectName: "zoneCardsView"
-            Layout.fillWidth: true
+            Layout.fillWidth: panel.columns <= 0
+            Layout.preferredWidth: panel.columns > 0 ? Math.ceil(panel.columns * cellWidth) : -1
+            Layout.maximumWidth: panel.width - 2 * panel.horizontalPadding
+            Layout.alignment: Qt.AlignHCenter
             Layout.fillHeight: true
             clip: true
-            cellWidth: panel.columns > 0 ? Math.floor(width / panel.columns) : panel.cardHeight * 177 / 254 + panel.cardGap
+            // 按卡图加固定间距排列；侧栏的余量留在两边，不摊入每个格子。
+            cellWidth: panel.cardHeight * 177 / 254 + panel.cardGap
             cellHeight: panel.cardHeight + panel.cardGap
             model: panel.locked ? [] : panel.cards.slice().reverse()
             ScrollBar.vertical: ScrollBar {}
