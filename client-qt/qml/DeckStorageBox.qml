@@ -8,7 +8,7 @@ AbstractButton {
     id: box
     property string deckName: ""
     property bool opened: false
-    property real fieldX: 270
+    property real fieldX: 307
     property real fieldY: 405
     property real tiltDegrees: 20
     property real cameraDistance: 90 * Math.sqrt(8*8 + 7.8*7.8)
@@ -25,7 +25,8 @@ AbstractButton {
         return [[-n,-n],[width+n,-n],[width+n,height+n],[-n,height+n]].map(p=>
             pointAt(p[0],-n+(p[1]+n)*Math.cos(a),z+(p[1]+n)*Math.sin(a)))
     }
-    implicitWidth: 460; implicitHeight: 120
+    implicitWidth: 386; implicitHeight: 120
+    readonly property int slotCount:5
     padding:0;hoverEnabled:true
     opacity:enabled?1:0.6
     Accessible.name:"当前卡组："+deckName+"，更换卡组"
@@ -79,8 +80,8 @@ AbstractButton {
             // 打开后露出的分隔槽与卡组脊背也放在实际盒身内。
             if(box.opening>0.01) {
                 c.globalAlpha=box.opening
-                for(let i=0;i<6;++i) {
-                    const x=18+i*(box.width-36)/6,w=(box.width-48)/6
+                for(let i=0;i<box.slotCount;++i) {
+                    const x=18+i*(box.width-36)/box.slotCount,w=(box.width-48)/box.slotCount
                     const top=[box.pointAt(x,12,box.bodyHeight-9),box.pointAt(x+w,12,box.bodyHeight-9),
                         box.pointAt(x+w,box.height-12,box.bodyHeight-9),box.pointAt(x,box.height-12,box.bodyHeight-9)]
                     face(top,i%2?"#647781":"#526970","#8a9ca2")
@@ -109,14 +110,13 @@ AbstractButton {
                 Rectangle {x:24;y:1;width:7;height:parent.height-2;color:Theme.own;opacity:0.8}
                 Item {
                     objectName:"deckProjectorLens"
-                    x:parent.width/2-16;y:2;width:32;height:32
+                    x:parent.width/2-8;y:10;width:16;height:16
                     opacity:Math.max(0,1-box.opening*4)
-                    Rectangle {anchors.centerIn:parent;width:66;height:48;radius:24;color:"#0ca8e2cf"}
-                    Rectangle {anchors.centerIn:parent;width:44;height:38;radius:19;color:"#18a8e2cf"}
-                    Rectangle {anchors.fill:parent;radius:16;color:"#283a43";border.color:"#738e94"}
-                    Rectangle {anchors.fill:parent;anchors.margins:4;radius:12;color:"#183e43";border.color:Theme.own}
+                    Rectangle {anchors.centerIn:parent;width:26;height:22;radius:11;color:"#10a8e2cf"}
+                    Rectangle {anchors.fill:parent;radius:8;color:"#283a43";border.color:"#738e94"}
+                    Rectangle {anchors.fill:parent;anchors.margins:3;radius:5;color:"#183e43";border.color:"#89b9aa"}
                     Rectangle {
-                        anchors.centerIn:parent;width:14;height:14;radius:7;color:"#d6fff1"
+                        anchors.centerIn:parent;width:6;height:6;radius:3;color:"#c0e6d9"
                         SequentialAnimation on opacity {
                             running:box.visible && !box.opened;loops:Animation.Infinite
                             NumberAnimation {from:0.65;to:0.95;duration:1800;easing.type:Easing.InOutSine}

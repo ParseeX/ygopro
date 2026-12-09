@@ -349,7 +349,7 @@ ApplicationWindow {
                             id:practiceStorage
                             objectName:"practiceChangeDeck"
                             parent:duelField.tableSurface
-                            x:270;y:practiceDeckPicker.visible ? practiceDeckPicker.boxOpenY : 405;width:460;height:120;z:4
+                            x:500-width/2;y:practiceDeckPicker.visible ? practiceDeckPicker.boxOpenY : 405;width:386;height:120;z:4
                             Behavior on y {NumberAnimation {duration:380;easing.type:Easing.InOutCubic}}
                             fieldX:x;fieldY:y
                             tiltDegrees:duelField.tiltDegrees
@@ -607,7 +607,7 @@ ApplicationWindow {
     PracticeOpeningDialog {id:practiceOpening;anchors.centerIn:parent}
     AnimatedDialog {
         id:practiceDeckPicker;objectName:"practiceDeckPicker";title:"选择卡组";modal:true;parent:duelStage
-        width:Math.min(960,parent.width-32);height:header.height+topPadding+bottomPadding+deckGrid.cellHeight*2
+        width:Math.min(820,parent.width-32);height:header.height+topPadding+bottomPadding+deckGrid.cellHeight*2
         padding:12;topPadding:8
         // 与实际投影后的盒身下沿相接；小窗口打开时向上腾出完整两行的位置。
         readonly property real boxOpenY: {
@@ -650,7 +650,7 @@ ApplicationWindow {
         GridView {
             id:deckGrid;objectName:"practiceDeckGrid"
             anchors.fill:parent;clip:true;model:practiceDeckPicker.files
-            cellWidth:width/6;cellHeight:80
+            cellWidth:width/5;cellHeight:84
             boundsBehavior:Flickable.StopAtBounds
             flickableDirection:Flickable.VerticalFlick
             ScrollBar.vertical:ScrollBar {policy:ScrollBar.AsNeeded}
@@ -668,29 +668,51 @@ ApplicationWindow {
                 required property int index
                 width:deckGrid.cellWidth;height:deckGrid.cellHeight
                 AbstractButton {
+                    id:deckChoice
                     objectName:"practiceDeckChoice-"+index
                     x:4;y:4;width:parent.width-8;height:parent.height-8
                     hoverEnabled:true
-                    leftPadding:10;rightPadding:6;topPadding:6;bottomPadding:6
-                    background:Rectangle {
-                        radius:6;color:parent.hovered?Theme.buttonHover:Theme.input
-                        border.color:parent.hovered?Theme.own:Theme.borderSoft
-                        Rectangle {x:3;y:8;width:2;height:parent.height-16;radius:1;color:Theme.own;opacity:0.7}
+                    leftPadding:12;rightPadding:9;topPadding:9;bottomPadding:14
+                    background:Item {
+                        // 盒盖、正面和右侧面共用五像素厚度，呼应桌面上的实体卡盒。
+                        Canvas {
+                            anchors.fill:parent
+                            onWidthChanged:requestPaint()
+                            onHeightChanged:requestPaint()
+                            onPaint:{
+                                const c=getContext("2d");c.reset();c.lineWidth=1
+                                c.fillStyle="#5e727c";c.strokeStyle="#82969e"
+                                c.beginPath();c.moveTo(1,6);c.lineTo(6,1);c.lineTo(width-1,1);c.lineTo(width-6,6);c.closePath();c.fill();c.stroke()
+                                c.fillStyle="#293b44";c.strokeStyle="#647b85"
+                                c.beginPath();c.moveTo(width-6,6);c.lineTo(width-1,1);c.lineTo(width-1,height-6);c.lineTo(width-6,height-1);c.closePath();c.fill();c.stroke()
+                            }
+                        }
+                        Rectangle {
+                            x:1;y:6;width:parent.width-7;height:parent.height-7;radius:3
+                            color:deckChoice.hovered?"#455e68":"#344a55"
+                            border.color:deckChoice.hovered || deckChoice.activeFocus?Theme.own:"#6b818b"
+                            Behavior on color {ColorAnimation {duration:120}}
+                            Rectangle {x:4;y:4;width:3;height:parent.height-12;radius:1;color:Theme.own;opacity:0.65}
+                            Rectangle {x:1;y:parent.height-7;width:parent.width-2;height:1;color:"#647c86"}
+                            Rectangle {anchors.horizontalCenter:parent.horizontalCenter;y:parent.height-7;width:12;height:4;radius:1;color:"#263d46";border.color:"#81999f"}
+                        }
                     }
                     contentItem:Item {
+                        Column {
+                            anchors.verticalCenter:parent.verticalCenter;width:parent.width;spacing:4
                         Text {
                             objectName:"practiceDeckTitle-"+index
-                            width:parent.width;anchors.top:parent.top;anchors.bottom:deckDate.top;anchors.bottomMargin:3
+                            width:parent.width
                             text:modelData.name;textFormat:Text.PlainText;color:Theme.text
-                            font.family:"Microsoft YaHei UI";font.pixelSize:15;font.weight:Font.Medium
+                            font.family:"Microsoft YaHei UI";font.pixelSize:13;font.weight:Font.Medium
                             wrapMode:Text.WrapAnywhere;maximumLineCount:2;elide:Text.ElideRight
-                            verticalAlignment:Text.AlignVCenter
                         }
                         Text {
-                            id:deckDate;anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom
-                            text:modelData.modified;textFormat:Text.PlainText;color:Theme.muted
+                            id:deckDate;width:parent.width
+                            text:modelData.modified;textFormat:Text.PlainText;color:"#9aabb7"
                             font.family:"Microsoft YaHei UI";font.pixelSize:10
                             fontSizeMode:Text.HorizontalFit;minimumPixelSize:7
+                        }
                         }
                     }
                     ToolTip.visible:hovered
