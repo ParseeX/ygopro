@@ -7,6 +7,39 @@ Item {
     TestCase {
         name:"PracticeHome";when:windowShown
         function item(name){const result=findChild(ui.contentItem,name) || findChild(ui,name);verify(result!==null,name);return result}
+        function test_projectionStraightPath_data(){
+            return [{tag:"40-small",count:40,w:1100,h:760},{tag:"60-small",count:60,w:1100,h:760},
+                    {tag:"40-large",count:40,w:1920,h:1080},{tag:"60-large",count:60,w:1920,h:1080}]
+        }
+        function test_projectionStraightPath(data){
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const projection=item("homeDeckProjection"),picker=item("practiceDeckPicker")
+            ui.width=data.w;ui.height=data.h
+            const saved=client.deckEditor.sections
+            projection.sections=[data.count,15,15].map((count,index)=>({cards:Array.from({length:count},(_,i)=>{
+                const cards=saved[index].cards.length?saved[index].cards:saved[0].cards
+                return cards[i%cards.length]
+            })}))
+            tryVerify(()=>!projection.loading && projection.mainCount===data.count,10000)
+            wait(100)
+            function frame(){return {p:picker.zoom,x:projection.x,y:projection.y,width:projection.width,height:projection.height}}
+            const closed=frame(),samples=[]
+            picker.open()
+            for(let i=0;i<28;++i){wait(20);samples.push(frame());compare(projection.opacity,1)}
+            tryCompare(picker,"opened",true)
+            const opened=frame()
+            picker.close()
+            for(let i=0;i<28;++i){wait(20);samples.push(frame());compare(projection.opacity,1)}
+            tryCompare(picker,"visible",false)
+            projection.sections=Qt.binding(()=>picker.targetOpen?picker.previewSections:client.deckEditor.sections)
+            for(const sample of samples)for(const key of ["x","y","width","height"]){
+                const expected=closed[key]+(opened[key]-closed[key])*sample.p
+                verify(Math.abs(sample[key]-expected)<0.75,
+                       "开合盖应沿两端点直达，不在中途改变轨迹 "+JSON.stringify({key:key,progress:sample.p,actual:sample[key],expected:expected}))
+            }
+        }
         function test_preparationAndCustomOpening(){
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))

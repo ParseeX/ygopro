@@ -38,8 +38,11 @@ Item {
         +(displayedSections.length>1 && displayedSections[1].cards.length ? Math.ceil(displayedSections[1].cards.length/15)*2/3:0)
         +(displayedSections.length>2 && displayedSections[2].cards.length ? Math.ceil(displayedSections[2].cards.length/15)*2/3:0)
     // 按固定容量预算单卡尺寸，实际张数只决定行数，40/60 卡不会各自缩放。
-    readonly property real unit: Math.max(8,Math.min((maximumWidth-8)/10,
-        (availableHeight-14)/(16/3*254/177),(maximumHeight-14)/(22/3*254/177)))
+    function unitForSize(widthLimit,available,maximum){
+        return Math.max(8,Math.min((widthLimit-8)/10,
+            (available-14)/(16/3*254/177),(maximum-14)/(22/3*254/177)))
+    }
+    property real unit:unitForSize(maximumWidth,availableHeight,maximumHeight)
     width: unit*10+8
     height:sectionCount?unit*rowUnits*254/177+3*Math.max(0,sectionCount-1)+8:48
     Item {

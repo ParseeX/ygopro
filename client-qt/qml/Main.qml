@@ -280,13 +280,19 @@ ApplicationWindow {
                             return tabletopRig.y+duelField.y+projected*py/720*duelStage.layoutDepthScale(py)*s
                         }
                         readonly property real closedBottom:closedSourceY-Math.max(18,26*duelStage.sceneScale)
+                        readonly property real closedAvailable:Math.max(100,(closedSourceY-Math.max(36,65*duelStage.sceneScale)-fieldStatus.height-34)*1.12)
+                        readonly property real closedMaximum:Math.max(100,closedBottom-Math.max(20,duelStage.height*0.03))
                         property point lightSource:Qt.point(0,0)
                         beamLength:Math.max(0,lightSource.y-y-height)
                         sourceX:lightSource.x-x
-                        availableHeight:blend(Math.max(100,(closedSourceY-Math.max(36,65*duelStage.sceneScale)-fieldStatus.height-34)*1.12),practiceDeckPicker.projectionSpace)
-                        maximumHeight:blend(Math.max(100,closedBottom-Math.max(20,duelStage.height*0.03)),practiceDeckPicker.projectionSpace)
+                        availableHeight:blend(closedAvailable,practiceDeckPicker.projectionSpace)
+                        maximumHeight:blend(closedMaximum,practiceDeckPicker.projectionSpace)
                         maximumWidth:blend(Math.min(470,duelStage.width*0.46),Math.min(620,duelStage.width*0.72))
+                        // 先求两端尺寸再插值；逐帧对约束取最小值会换挡，导致顶部先上后下。
+                        unit:blend(unitForSize(Math.min(470,duelStage.width*0.46),closedAvailable,closedMaximum),
+                                   unitForSize(Math.min(620,duelStage.width*0.72),practiceDeckPicker.projectionSpace,practiceDeckPicker.projectionSpace))
                         anchors.horizontalCenter:parent.horizontalCenter
+                        anchors.alignWhenCentered:false
                         y:blend(closedBottom,practiceDeckPicker.projectionBottom)-height
                         visible:window.preparingPractice && opacity>0
                         opacity:deckEditorDialog.visible?0:1
