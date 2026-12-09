@@ -493,6 +493,36 @@ private slots:
         for(int seat:{0,1,7}) for(bool swapped:{false,true})
             QTest::newRow(qPrintable(QString("seat-%1-swapped-%2").arg(seat).arg(swapped)))<<seat<<swapped;
     }
+    void chatIdentityDuringQueuedStart_data() { chatNamesFollowTurnOrder_data(); }
+    void chatIdentityDuringQueuedStart() {
+        QFETCH(int,seat);QFETCH(bool,swapped);
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester","",seat==7));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        auto a=wire::utf16("Alice",20);wire::u8(a,0);auto b=wire::utf16("Bob",20);wire::u8(b,1);
+        const auto chat=[](int player) {QByteArray b;wire::u16(b,player);b+=wire::utf16("hello",6);return wire::packet(0x19,b);};
+        peer->write(room(seat)+wire::packet(0x20,a)+wire::packet(0x20,b));QTRY_VERIFY(s.joined());
+        s.setPresentationEnabled(true);
+        const int perspective=(seat==1?1:0)^int(swapped);
+        // 猜拳演出尚未结束：开局消息排队，但聊天必须立即以新的编号显示。
+        peer->write(wire::packet(5,QByteArray::fromHex("0102"))+chat(0)+chat(1)
+            +wire::packet(1,start((seat==7?0x10:0)|perspective))+chat(0)+chat(1));
+        QTRY_COMPARE(s.chatEntries().size(),4);
+        QVERIFY(!s.state().started);
+        QCOMPARE(s.chatMessages()[0],QStringLiteral("Alice：hello"));
+        QCOMPARE(s.chatMessages()[1],QStringLiteral("Bob：hello"));
+        QCOMPARE(s.chatMessages()[2],swapped?QStringLiteral("Bob：hello"):QStringLiteral("Alice：hello"));
+        QCOMPARE(s.chatMessages()[3],swapped?QStringLiteral("Alice：hello"):QStringLiteral("Bob：hello"));
+        QCOMPARE(s.chatEntries()[2].toMap()["self"].toBool(),seat<2&&int(swapped)==seat);
+        QTRY_VERIFY(s.state().started);
+        // 换备通知同样可能排队；服务器已经还原房间座位，聊天不能沿用上一局编号。
+        peer->write(wire::packet(1,draw(0,100))+wire::packet(seat==7?8:7,{})+chat(0)+chat(1));
+        QTRY_COMPARE(s.chatEntries().size(),6);
+        QVERIFY(s.state().started);
+        QCOMPARE(s.chatMessages()[4],QStringLiteral("Alice：hello"));
+        QCOMPARE(s.chatMessages()[5],QStringLiteral("Bob：hello"));
+        QTRY_VERIFY(!s.state().started);
+    }
     void chatNamesFollowTurnOrder() {
         QFETCH(int,seat);QFETCH(bool,swapped);
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;

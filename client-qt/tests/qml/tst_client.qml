@@ -317,6 +317,28 @@ Item {
             hud.info={started:true,timeLimit:0,ownLP:8000,opponentLP:8000}
             compare(findChild(hud,"playerTime-0").value,"—","无计时房间不能显示虚构的秒数")
         }
+        function test_playerRatingSharesMetricsRow() {
+            const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true,ownHandCount:20,opponentHandCount:20,
+                info:{started:true,ownLP:8000,opponentLP:8000,timeLimit:999,ownTime:999,opponentTime:999}})
+            wait(1)
+            for(const width of [620,840,1400]) for(const points of [1186,12000]) {
+                hud.width=width
+                for(const player of [0,1]) {
+                    const rating=findChild(hud,"playerRating-"+player),label=findChild(hud,"playerRatingLabel-"+player)
+                    rating.points=points
+                    waitForRendering(hud)
+                    const timer=findChild(hud,"playerTime-"+player),hand=findChild(hud,"playerHandCount-"+player)
+                    const score=findChild(hud,"playerScore-"+player)
+                    const p=label.mapToItem(score,0,0),t=timer.mapToItem(score,0,0),h=hand.mapToItem(score,0,0)
+                    verify(label.visible)
+                    verify(Math.abs(p.y-t.y)<1 && Math.abs(p.y-h.y)<1,"MC 分数与手牌、时间同一行")
+                    verify(p.x>=t.x+timer.width,"分数位于时间后面")
+                    verify(p.x+label.width<=score.width && p.y+label.height<=score.height,"分数不得超出玩家信息卡")
+                    verify(label.contentWidth<=label.width+1,"MC 分数完整显示")
+                    rating.points=-1;verify(!label.visible);compare(label.text,"")
+                }
+            }
+        }
         function test_playerHudKeepsProportionAcrossWindowSizes() {
             const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true,info:{ownLP:8000,opponentLP:8000}})
             let previous=null

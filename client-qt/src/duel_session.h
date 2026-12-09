@@ -164,6 +164,7 @@ private:
     QStringList messages_;
     QStringList chatMessages_;
     QVariantList chatEntries_;
+    int chatSeatSwap_=0; // 按网络顺序更新，不使用可能仍在播放上一阶段的场面状态。
     QVariantMap request_;
     QVector<QByteArray> responses_;
     int serial_=0, responseOpcode_=1, requestMessage_=0;

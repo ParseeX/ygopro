@@ -82,15 +82,6 @@ Item {
             accountName: player.accountName
             lookupEnabled: player.avatarLookup
         }
-        Text {
-            objectName: "playerRatingLabel-" + player.relativePlayer
-            y: player.height + 4 * player.unit
-            width: parent.width
-            visible: rating.available
-            text: rating.available ? "MC  " + Math.round(rating.points) + " PT" : ""
-            color: player.accent; font.family: numberFont.name; font.pixelSize: 12 * player.unit
-            horizontalAlignment: player.opponent ? Text.AlignRight : Text.AlignLeft
-        }
         Item {
             id: portrait
             objectName: "playerPortrait-" + player.relativePlayer
@@ -161,13 +152,31 @@ Item {
                 y: 65 * player.unit; width: parent.width; height: 22 * player.unit; color: Theme.hud
                 Row {
                     anchors.verticalCenter: parent.verticalCenter
-                    x: player.opponent ? parent.width - width - 9 * player.unit : 9 * player.unit; spacing: 9 * player.unit
-                    Metric { objectName: "playerHandCount-" + player.relativePlayer; value: String(player.handCount) }
+                    width: rating.available ? parent.width - 18 * player.unit : implicitWidth
+                    x: player.opponent ? parent.width - width - 9 * player.unit : 9 * player.unit
+                    spacing: (rating.available ? 6 : 9) * player.unit
                     Metric {
+                        id: handMetric
+                        objectName: "playerHandCount-" + player.relativePlayer; value: String(player.handCount)
+                        width: (rating.available ? 38 : 43) * player.unit
+                    }
+                    Metric {
+                        id: timeMetric
                         objectName: "playerTime-" + player.relativePlayer
+                        width: (rating.available ? 64 : 71) * player.unit
                         timer: true; value: status.live && status.info.timeLimit > 0 ? player.timeLeft + "s" : "—"
                         ink: status.live && status.info.timeLimit > 0 && player.timeLeft <= 30 ? "#ffb67c"
                             : status.info.timePlayer === player.relativePlayer ? player.accent : Theme.secondary
+                    }
+                    Text {
+                        objectName: "playerRatingLabel-" + player.relativePlayer
+                        width: Math.max(0,parent.width-handMetric.width-timeMetric.width-parent.spacing*2)
+                        height: 22 * player.unit
+                        visible: rating.available
+                        text: rating.available ? "MC " + Math.round(rating.points) + " PT" : ""
+                        color: player.accent; font.family: numberFont.name; font.pixelSize: 12 * player.unit
+                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 1
+                        verticalAlignment: Text.AlignVCenter
                     }
                 }
             }

@@ -82,7 +82,7 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
         if(nickname.trimmed().isEmpty()) throw Error("请输入昵称");
         wire::utf16(nickname,20); wire::utf16(password,20);
     } catch(const Error& e) { error_=QString::fromUtf8(e.what()); emit changed(); return false; }
-    socket_.abort(); incoming_.clear(); state_=DuelState{}; pendingOverlayMoves_.clear(); clearRequest(); messages_.clear(); chatMessages_.clear(); chatEntries_.clear(); lastPrompt_.clear();
+    socket_.abort(); incoming_.clear(); state_=DuelState{}; chatSeatSwap_=0; pendingOverlayMoves_.clear(); clearRequest(); messages_.clear(); chatMessages_.clear(); chatEntries_.clear(); lastPrompt_.clear();
     presentationTimer_.stop();pendingPresentation_.clear();
     clockTimer_.stop();timeLimit_=0;timePlayer_=-1;timeLeft_[0]=timeLeft_[1]=0;
     lifeChangeMessage_=0;gameNumber_=0;matchWins_[0]=matchWins_[1]=matchDraws_=0;
@@ -152,6 +152,15 @@ void DuelSession::receive() {
             if(incoming_.size()<size+2) break;
             const auto data=incoming_.mid(2,size); incoming_.remove(0,size+2);
             const quint8 op=quint8(data[0]);
+            // 聊天不等动画：先后攻/换备的身份变化也必须在收包时生效。
+            if(op==1 && data.size()>1 && quint8(data[1])==4) {
+                DuelState startState;
+                startState.apply(data.mid(1)); // 先验证完整 MSG_START，再接受编号映射。
+                chatSeatSwap_=startState.perspectivePlayer^(seat_==1?1:0);
+            } else if(op==7 || op==8) {
+                Reader(data.mid(1)).end();
+                chatSeatSwap_=0;
+            }
             // 决斗场面和输入请求按原版播放顺序串行；聊天、计时确认等网络控制不等待动画。
             const bool ordered=op==1 || (op>=3 && op<=8) || op==0x15 || op==0x16;
             if(ordered && ((presentationEnabled_ && presentationTimer_.isActive()) || request_.value("localOnly").toBool() || !pendingPresentation_.isEmpty())) {
@@ -284,7 +293,7 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
     case 0x19: {
         const int player=r.u16();
         // 开局后聊天使用 core 编号；昵称仍按房间座位保存，需还原先后攻交换。
-        const int authorSeat=player<2&&state_.started ? player^state_.perspectivePlayer^(seat_==1?1:0) : player;
+        const int authorSeat=player<2 ? player^chatSeatSwap_ : player;
         const auto author=authorSeat<4&&!names_[authorSeat].isEmpty()?names_[authorSeat]:player<8?QStringLiteral("观战者"):QStringLiteral("系统");
         const auto text=wire::text(r.take(r.left()));
         const bool isPlayer=authorSeat<4;
