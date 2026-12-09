@@ -326,8 +326,10 @@ ApplicationWindow {
                             maximumWidth: duelStage.handControlSpace - 16
                             uiScale: duelStage.handControlScale
                             z: 5
-                            text: window.session.inDuel && !window.session.replayMode && !window.session.info.finished
-                                ? (duelInteraction.commandRequest ? "" : window.session.request.title || (window.session.info.waiting ? "等待对方" : ""))
+                            waiting: window.session.inDuel && !window.session.replayMode && !window.session.info.finished
+                                && window.session.info.waiting && !duelInteraction.commandRequest && !window.session.request.title
+                            message: window.session.inDuel && !window.session.replayMode && !window.session.info.finished
+                                ? (duelInteraction.commandRequest ? "" : window.session.request.title || "")
                                 : (!client.liveMode && client.selecting ? "请选择手牌" : "")
                             attention: !client.liveMode || window.session.request.serial !== undefined
                             suppressed: duelAnimations.presentationBusy || duelInteraction.promptOpen || responseDialog.visible

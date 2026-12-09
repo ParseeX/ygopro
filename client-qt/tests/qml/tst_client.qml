@@ -13,6 +13,7 @@ Item {
     Component { id: responseComponent; App.ResponseDialog {} }
     Component { id: avatarComponent; App.AccountAvatar { width: 58; height: 58 } }
     Component { id: timingComponent; App.TimingControls { session: testSession } }
+    Component { id: promptComponent; App.FieldPrompt { maximumWidth: 164; uiScale: 0.85; horizontalAlignment: Text.AlignLeft } }
     Component { id: statusComponent; App.CardStatus { width: 128; height: 128 } }
     Component { id: zoneComponent; App.ZonePanel { width: 290; height: 350 } }
     Component { id: animationComponent; App.DuelAnimations { width: 900; height: 600 } }
@@ -798,6 +799,34 @@ Item {
             mouseClick(findChild(controls, "timingMode-3")); compare(testSession.chainMode, 3)
             controls.forceActiveFocus()
             keyClick(Qt.Key_A); compare(testSession.chainMode, 3)
+        }
+        function test_waitingPromptCyclesWithoutBlinking() {
+            const prompt=createTemporaryObject(promptComponent,ui.contentItem,{waiting:true})
+            verify(prompt)
+            tryCompare(prompt,"visible",true)
+            const startX=prompt.x,startWidth=prompt.width
+            compare(prompt.text,"等待对方行动.")
+            const observed=[1]
+            for(let i=0;i<65;++i) {
+                wait(50)
+                verify(prompt.visible)
+                verify(!prompt.truncated)
+                compare(prompt.x,startX);compare(prompt.width,startWidth)
+                compare(prompt.Accessible.name,"等待对方行动")
+                if(observed[observed.length-1]!==prompt.dotCount) observed.push(prompt.dotCount)
+            }
+            compare(observed.slice(0,7),[1,2,3,4,5,6,1])
+            prompt.waiting=false;prompt.message="请选择要作为同调素材的卡"
+            tryCompare(prompt,"visible",true)
+            wait(550)
+            compare(prompt.dotCount,1)
+            compare(prompt.text,"请选择要作为同调素材的卡")
+            prompt.waiting=true
+            tryCompare(prompt,"visible",true)
+            compare(prompt.text,"等待对方行动.")
+            prompt.suppressed=true
+            verify(!prompt.visible)
+            wait(550);compare(prompt.dotCount,1)
         }
         function test_centerPromptYieldsToAnimationsAndDialogs() {
             const prompt=item("fieldActivityPrompt"),animations=item("duelAnimations")

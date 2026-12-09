@@ -9,7 +9,11 @@ Label {
     property bool suppressed: false
     property real maximumWidth: 360
     property real uiScale: 1
-    readonly property bool wanted: text.length > 0 && !suppressed
+    property string message: ""
+    property bool waiting: false
+    property int dotCount: 1
+    text: waiting ? "等待对方行动" + ".".repeat(dotCount) : message
+    readonly property bool wanted: (waiting || message.length > 0) && !suppressed
     property bool ready: false
     function refresh() {
         ready = false
@@ -17,9 +21,17 @@ Label {
         if(wanted) settle.start()
     }
     onWantedChanged: refresh()
-    onTextChanged: refresh()
+    onMessageChanged: refresh()
+    onWaitingChanged: { dotCount = 1; refresh() }
     Component.onCompleted: refresh()
     Timer { id: settle; interval: 150; onTriggered: prompt.ready = prompt.wanted }
+    // 点数变化不触发提示切换，避免每半秒重新淡出或隐藏。
+    Timer {
+        interval: 500
+        repeat: true
+        running: prompt.waiting && prompt.visible
+        onTriggered: prompt.dotCount = prompt.dotCount % 6 + 1
+    }
     visible: ready && wanted
     width: maximumWidth
     height: 24 * uiScale
@@ -36,5 +48,5 @@ Label {
     elide: Text.ElideNone
     background: null
     Accessible.role: Accessible.StaticText
-    Accessible.name: text
+    Accessible.name: waiting ? "等待对方行动" : message
 }
