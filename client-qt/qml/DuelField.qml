@@ -142,10 +142,13 @@ Item {
                                 x: 180 + (zoneRow.modelData.extra ? index * 2 + 1 : zoneRow.modelData.opponent ? 4 - index : index) * 128
                                 width: 128; height: 128
                                 color: picked ? "#9663bca9" : linked===2 ? "#665ce5a6" : linked===1 ? "#665aaaf4" : pick >= 0 ? "#305cbaa4" : "transparent"
-                                border.color: pick >= 0 ? "#ffff00" : zoneRow.modelData.extra ? "#84969e" : "#677f92"
-                                border.width: pick >= 0 ? 1.5 : 0
+                                border.color: "#ffe16d"
+                                border.width: picked ? 2.5 : 0
                                 antialiasing: true
-                                SelectionOutline { anchors.fill: parent; visible: parent.hinted || parent.pick>=0 && !parent.picked }
+                                SelectionOutline {
+                                    anchors.fill: parent; visible: !parent.picked && (parent.hinted || parent.pick>=0)
+                                    accent: parent.pick>=0 ? "#ffe16d" : "#5faaff"; lineWidth: 2.5
+                                }
                                 HoverHandler { id: cellHover }
                                 Rectangle {
                                     anchors.fill: parent; color: "#7397b2"; visible: cellHover.hovered; opacity: 0.1
@@ -264,7 +267,9 @@ Item {
                         x: modelData.x; y: modelData.y
                         width: 128; height: 128
                         objectName: "pile-" + modelData.player + "-" + modelData.location
-                        readonly property var topCard: modelData.cards && modelData.cards.length ? modelData.cards[modelData.cards.length - 1] : ({empty: true})
+                        // 飞入的卡尚未落到牌堆上，露出下面原有的顶牌，而不是隐藏整个牌面。
+                        readonly property var restingCards: (modelData.cards || []).filter(c => field.movingInstances.indexOf(c.instance)<0)
+                        readonly property var topCard: restingCards.length ? restingCards[restingCards.length - 1] : ({empty: true})
                         readonly property bool actionable: !!field.interaction && field.interaction.zoneSelectable(modelData.player, modelData.location)
                         color: "transparent"; border.color: "#8ee4cd"; border.width: actionable ? 2.5 : 0
                         antialiasing: true
@@ -285,7 +290,7 @@ Item {
                             height: 113; width: height * 177 / 254
                             horizontal: modelData.location===32
                             fieldCenterX: modelData.x + 64; fieldCenterY: modelData.y + 64
-                            count: modelData.cards ? modelData.cards.length : modelData.count || 0
+                            count: parent.restingCards.length
                             topCard: parent.topCard; back: (modelData.location===1 || modelData.location===64) && topCard.faceDown !== false; opponent: modelData.player === 1
                             moving: field.movingInstances.indexOf(topCard.instance) >= 0
                             activatable: !!field.interaction && field.interaction.zoneActivatable(modelData.player, modelData.location)
@@ -316,11 +321,15 @@ Item {
                         x: modelData.x; y: modelData.y; width: 128; height: 128
                         readonly property int player: modelData.opponent ? 1 : 0
                         readonly property int pick: field.placeIndex(player, 8, 5)
+                        readonly property bool picked: !!field.interaction && field.interaction.placeChosen(player, 8, 5)
                         readonly property var slotCard: modelData.cards.length ? modelData.cards[0] : ({empty: true})
                         objectName: "fieldSlot-" + player + "-8-5"
-                        color: pick >= 0 ? "#505cbaa4" : "transparent"; border.color: "#8ee4cd"
-                        border.width: pick >= 0 ? 1.5 : 0; antialiasing: true
-                        SelectionOutline {anchors.fill: parent;visible: parent.pick>=0 || (field.hintedZones & (1 << (parent.player*16+13)))!==0}
+                        color: picked ? "#9663bca9" : pick >= 0 ? "#505cbaa4" : "transparent"; border.color: "#ffe16d"
+                        border.width: picked ? 2.5 : 0; antialiasing: true
+                        SelectionOutline {
+                            anchors.fill: parent; visible: !parent.picked && (parent.pick>=0 || (field.hintedZones & (1 << (parent.player*16+13)))!==0)
+                            accent: parent.pick>=0 ? "#ffe16d" : "#5faaff"; lineWidth: 2.5
+                        }
                         Text {anchors.centerIn: parent;visible: parent.slotCard.zoneDisabled===true;text: "╳";color: "#9ba8b2";font.pixelSize: 100}
                         Text { anchors.centerIn: parent; text: "场地"; color: "#8b9eaf"; font.pixelSize: 14 }
                         CardTile {

@@ -168,6 +168,7 @@ Item {
         acceptedChainSerial = -1
         cardMenu.close(); cardGallery.close()
         chainQuestion.requestSerial = request.serial
+        chainQuestion.questionText = request.title || "是否要进行连锁？"
         chainQuestion.open()
     }
     function acceptChain() {
@@ -213,6 +214,7 @@ Item {
         id: chainQuestion
         objectName: "chainQuestion"
         property int requestSerial: -1
+        property string questionText: ""
         parent: interaction
         anchors.centerIn: parent
         width: Math.min(440, interaction.width - 24)
@@ -222,7 +224,7 @@ Item {
         closePolicy: Popup.NoAutoClose
         ColumnLayout {
             width: parent.width
-            Label { Layout.fillWidth: true; text: interaction.request.title || "是否要进行连锁？"; wrapMode: Text.Wrap }
+            Label { objectName: "chainQuestionText"; Layout.fillWidth: true; text: chainQuestion.questionText; wrapMode: Text.Wrap }
             RowLayout {
                 Button { objectName: "chainYes"; text: "是"; onClicked: interaction.acceptChain() }
                 Button {

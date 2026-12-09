@@ -134,6 +134,27 @@ Item {
             compare(flight.finalCard.code,89631139)
             animation.clear()
         }
+        function test_knownSetFromEverySource_data() {
+            const rows=[]
+            for(const source of [1,2,16,32,64])for(const target of [4,8])rows.push({tag:source+"-"+target,source:source,target:target})
+            return rows
+        }
+        function test_knownSetFromEverySource(data) {
+            const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:location=>({x:200,y:180,width:80,rotation:0})})
+            animation.play({kind:"move",duration:1000,from:{location:data.source},to:{location:data.target},
+                fromCard:{code:data.source===1?0:89631139,known:data.source!==1,faceDown:data.source===1 || data.source===64,location:data.source},
+                card:{code:89631139,known:true,faceDown:true,location:data.target,instance:99}})
+            const flight=animation.flights[0],card=findChild(flight,"card-99")
+            findChild(flight,"cardFlightTravel").pause()
+            verify(flight.knownSet);verify(!flight.flip)
+            for(const progress of [0,0.25,0.5,0.75,1]) {
+                flight.progress=progress
+                compare(card.cardData.code,89631139)
+                verify(!card.concealed,"盖放飞行全程不能切到卡背")
+            }
+            verify(Math.abs(card.faceOpacity-0.32)<0.001)
+            animation.clear()
+        }
         function test_overlayHoldWaitsForTargetWithoutTravelling() {
             const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:location=>({x:200,y:180,width:80,rotation:0})})
             const card={code:89631139,known:true,instance:901}
@@ -400,6 +421,30 @@ Item {
                 }
             }
         }
+        function test_gravePileKeepsExistingCardsDuringArrival() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const older=Object.assign({},client.cardInfo(89631139),{instance:611,known:true,location:16})
+            const incoming=Object.assign({},client.cardInfo(46986414),{instance:612,known:true,location:16})
+            board.field.scene={ownGrave:[older,incoming],opponentGrave:[older,incoming]}
+            board.field.movingInstances=[612]
+            waitForRendering(board)
+            for(const player of [0,1]) {
+                const pile=findChild(board.field,"cardPile-"+player+"-16")
+                compare(pile.topCard.instance,611,"新卡飞入期间必须保留原来的墓地顶牌")
+                compare(pile.count,1)
+                verify(findChild(pile,"card-611").visible)
+            }
+            board.field.movingInstances=[]
+            waitForRendering(board)
+            for(const player of [0,1]) {
+                const pile=findChild(board.field,"cardPile-"+player+"-16")
+                compare(pile.topCard.instance,612);compare(pile.count,2)
+                verify(findChild(pile,"card-612").visible)
+            }
+            board.field.movingInstances=[611,612]
+            waitForRendering(board)
+            compare(findChild(board.field,"cardPile-0-16").count,0)
+        }
         function test_gravePileShowsTopCardAfterMove() {
             const board = createTemporaryObject(boardFixture, ui.contentItem)
             const top = Object.assign({}, client.cardInfo(89631139), {instance: 611, known: true, location: 16})
@@ -585,6 +630,28 @@ Item {
             testSession.request={}
             verify(!board.control.activatable(11))
             verify(!board.control.zoneActivatable(0,16))
+        }
+        function test_declinedQuestionKeepsTextWhileClosing() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const original="对方发动了效果，是否进行连锁？"
+            testSession.request={serial:1080,message:16,title:original,min:1,max:1,options:[
+                {index:0,instance:11,location:2,action:"发动效果"},{index:1,decline:true,label:"不连锁"}]}
+            const question=findChild(board.control,"chainQuestion")
+            tryCompare(question,"opened",true)
+            mouseClick(findChild(question.contentItem,"chainNo"))
+            compare(testSession.answeredChoices,[1])
+            compare(findChild(question.contentItem,"chainQuestionText").text,original,"退出动画不能切换成默认询问文字")
+            tryCompare(question,"visible",false)
+        }
+        function test_effectQuestionKeepsLayoutWhileClosing() {
+            const dialog=createTemporaryObject(responseComponent,ui.contentItem,{session:testSession})
+            testSession.request={serial:1081,message:12,title:"是否发动这张卡的效果？",min:1,max:1,options:[{label:"是"},{label:"否"}]}
+            tryCompare(dialog,"opened",true)
+            const oldHeight=dialog.height
+            testSession.answer(1081,[1])
+            compare(dialog.title,"效果确认")
+            compare(dialog.height,oldHeight,"关闭时不能突然变成默认窗口尺寸")
+            tryCompare(dialog,"visible",false)
         }
         function test_chainQuestionReturnsToBoard() {
             const board = createTemporaryObject(boardFixture, ui.contentItem)
@@ -847,6 +914,27 @@ Item {
             mouseClick(card)
             compare(testSession.answeredSerial, 62)
             compare(testSession.answeredChoices, [7])
+        }
+        function test_placeHighlightsUseOneColorAndStroke() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            testSession.request={serial:96,message:18,mode:"places",min:2,max:2,options:[
+                {index:0,relativePlayer:0,location:4,sequence:0},
+                {index:1,relativePlayer:0,location:4,sequence:5},
+                {index:2,relativePlayer:0,location:8,sequence:5}]}
+            waitForRendering(board)
+            const slots=["fieldSlot-0-4-0","fieldSlot-extra-0","fieldSlot-0-8-5"].map(n=>findChild(board,n))
+            for(const slot of slots) {
+                verify(slot!==null && slot.pick>=0)
+                const outline=slot.children.find(c=>c.phase!==undefined && c.accent!==undefined)
+                verify(outline!==undefined && outline.visible)
+                compare(slot.border.width,0,"未选格子不能叠加另一层实线")
+                compare(outline.accent,"#ffe16d","可用区域使用统一黄色")
+                compare(outline.lineWidth,2.5)
+            }
+            board.control.activatePlace(0,4,0)
+            const chosen=slots[0],outline=chosen.children.find(c=>c.phase!==undefined && c.accent!==undefined)
+            verify(chosen.picked);verify(!outline.visible)
+            compare(chosen.border.color,"#ffe16d");compare(chosen.border.width,2.5)
         }
         function test_boardMaterialSelectionAndRequestReplacement() {
             const board = createTemporaryObject(boardFixture, ui.contentItem)

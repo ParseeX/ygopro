@@ -7,7 +7,9 @@ AnimatedDialog {
     objectName: "responseDialog"
     property var session: client.session
     property bool autoOpen: true
-    property var request: session.request
+    readonly property var incomingRequest: session.request
+    // 请求发送后仍保留本次展示，避免退出动画中途切成空请求的文字和尺寸。
+    property var request: ({})
     property var selected: []
     property int requestSerial: -1
     readonly property bool effectQuestion: request.message === 12 || request.message === 13
@@ -19,7 +21,8 @@ AnimatedDialog {
     modal: false
     onOpened: client.playUiSound(request.localOnly ? "info" : "question")
     closePolicy: Popup.NoAutoClose
-    rightClickEnabled: effectQuestion || request.cancelable === true
+    rightClickEnabled: requestSerial >= 0 && requestSerial === incomingRequest.serial
+        && (effectQuestion || request.cancelable === true)
     onRightClicked: {
         if(requestSerial !== request.serial)return
         if(effectQuestion)session.answer(requestSerial,[1])
@@ -30,12 +33,14 @@ AnimatedDialog {
         : immediateChoice ? Math.min(470, Math.max(220, (request.options || []).length * 64 + 120)) : 470
     function syncRequest() {
         selected = []
-        requestSerial = request.serial === undefined ? -1 : request.serial
-        if(requestSerial >= 0 && autoOpen) open(); else close()
+        requestSerial = incomingRequest.serial === undefined ? -1 : incomingRequest.serial
+        if(requestSerial >= 0 && autoOpen) { request = incomingRequest; open() }
+        else close()
     }
-    onRequestChanged: Qt.callLater(syncRequest)
+    onIncomingRequestChanged: Qt.callLater(syncRequest)
     onAutoOpenChanged: Qt.callLater(syncRequest)
     ColumnLayout {
+        enabled: dialog.requestSerial >= 0 && dialog.requestSerial === dialog.incomingRequest.serial
         anchors.fill: parent
         spacing: 10
         RowLayout {

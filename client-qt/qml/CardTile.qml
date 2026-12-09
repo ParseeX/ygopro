@@ -22,7 +22,7 @@ AbstractButton {
     property bool effectActive: cardData.effectActive === true && client.session.active
     property color edgeColor: "#354254"
     readonly property real markerScale: Math.min(width/80, height/(80*254/177))
-    readonly property color operableColor: "#b8e5c778"
+    readonly property color operableColor: "#ccefce78"
     readonly property bool artworkReady: artwork.status === Image.Ready
     readonly property bool emptySlot: cardData.empty === true
     readonly property bool concealed: cardData.kind === "hidden"
