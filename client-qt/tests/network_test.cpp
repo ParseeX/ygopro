@@ -109,9 +109,9 @@ private slots:
         QSignalSpy animations(&s,&DuelSession::animationRequested);
         peer->write(wire::packet(5,QByteArray::fromHex("0103"))+wire::packet(4,{}));
         QTRY_COMPARE(animations.size(),1);
-        QVERIFY(animations[0][0].toMap()["duration"].toInt()>=1800);
+        QCOMPARE(animations[0][0].toMap()["duration"].toInt(),1000);
         QTest::qWait(400);QVERIFY(s.request().isEmpty());
-        QTRY_COMPARE(s.request()["mode"].toString(),QStringLiteral("turnOrder"));
+        QTRY_COMPARE_WITH_TIMEOUT(s.request()["mode"].toString(),QStringLiteral("turnOrder"),1200);
     }
     void knownOwnSetDoesNotFlashUnknownBack() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;

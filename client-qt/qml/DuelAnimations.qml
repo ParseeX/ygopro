@@ -189,7 +189,7 @@ Item {
             property int instance: 0
             property int own: 0
             property int opponent: 0
-            property int duration: 2000
+            property int duration: 1000
             property real progress: 0
             readonly property string outcome: own===opponent ? "平局 · 再来一次" : (own-opponent+3)%3===1 ? "猜拳胜利" : "对方猜拳胜利"
             Rectangle {

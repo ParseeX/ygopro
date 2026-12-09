@@ -273,8 +273,8 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
         const int a=r.u8(),b=r.u8();r.end();const QStringList hands={"?",QStringLiteral("剪刀"),QStringLiteral("石头"),QStringLiteral("布")};
         if(a<1 || a>3 || b<1 || b>3)throw Error("猜拳结果无效");
         const QString text=QStringLiteral("猜拳：%1 / %2").arg(hands[a],hands[b]);log(text);
-        emit animationRequested({{"kind","rps"},{"own",a},{"opponent",b},{"duration",2000}});
-        if(presentationEnabled_)presentationTimer_.start(2000);break;
+        emit animationRequested({{"kind","rps"},{"own",a},{"opponent",b},{"duration",1000}});
+        if(presentationEnabled_)presentationTimer_.start(1000);break;
     }
     case 6: case 0x11: case 0x14: case 0x17: case 0x30: break;
     case 9: r.skip(12); r.end(); break;
@@ -442,7 +442,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         QString text;
         if(msg==133) {const int result=r.u8();const QStringList hands={"?",QStringLiteral("剪刀"),QStringLiteral("石头"),QStringLiteral("布")};
             const int a=result&3,b=(result>>2)&3;
-            events.append(QVariantMap{{"kind","rps"},{"own",state_.perspectivePlayer?b:a},{"opponent",state_.perspectivePlayer?a:b},{"duration",2000}});
+            events.append(QVariantMap{{"kind","rps"},{"own",state_.perspectivePlayer?b:a},{"opponent",state_.perspectivePlayer?a:b},{"duration",1000}});
             text=QStringLiteral("猜拳：%1 / %2").arg(hands[a],hands[b]);}
         else {r.u8();const int count=r.u8();QStringList results;for(int i=0;i<count;++i){const int value=r.u8();results.append(msg==130?(value?QStringLiteral("正面"):QStringLiteral("反面")):QString::number(value));}
             text=(msg==130?QStringLiteral("投掷硬币："):QStringLiteral("投掷骰子："))+results.join(" · ");}
