@@ -316,7 +316,12 @@ Item {
             pile.count=6;const six=pile.stackDepth;verify(six>0)
             pile.count=15;const fifteen=pile.stackDepth;compare(pile.layerCount,14)
             pile.count=40;verify(pile.stackDepth>six);compare(pile.layerCount,39)
-            verify(Math.abs(pile.stackDepth/fifteen-39/14)<0.001,"40 张与 15 张使用相同单张厚度")
+            verify(Math.abs(pile.stackDepth/fifteen-40/15)<0.001,"40 张与 15 张使用相同单张厚度")
+            verify(Math.abs(pile.stackDepth/pile.height-30/93)<0.0001,"40 张总厚 30 mm，卡套长 93 mm")
+            pile.height=186
+            compare(pile.stackDepth,60,"卡面与实体厚度必须同比缩放")
+            pile.count=15;compare(pile.stackDepth,22.5)
+            compare(Geometry.sleeveAspectRatio(),65/93)
             pile.count=0;compare(pile.stackDepth,0)
         }
         function test_cardBackDoesNotOpenEmptyTooltip() {
@@ -332,6 +337,22 @@ Item {
             compare(top.ToolTip.text,"测试公开卡")
             pile.topCard={empty:true}
             tryCompare(top.hoverTip,"visible",false)
+        }
+        function test_measuredStackUsesFieldCamera() {
+            const distance=90*Math.sqrt(8*8+7.8*7.8)
+            for(const degrees of [20,30,40])for(const count of [15,40,60])
+                for(const x of [116,884])for(const y of [104,232,360,488,616]) {
+                    const angle=degrees*Math.PI/180,s=Math.sin(angle),c=Math.cos(angle)
+                    const depth=count*(30/40)*113/93
+                    const lift=Geometry.stackLift(depth,x,y,degrees,distance)
+                    // 独立用相机坐标投影真实的三维顶面，再与二维牌堆结果比较。
+                    const cameraDepth=distance+(360-y)*s-depth*c
+                    const expectedX=(x-500)/cameraDepth
+                    const expectedY=((y-360)*c-depth*s)/cameraDepth
+                    const flatDepth=distance+(360-y-lift.y)*s
+                    verify(Math.abs((x+lift.x-500)/flatDepth-expectedX)<0.0000001)
+                    verify(Math.abs((y+lift.y-360)*c/flatDepth-expectedY)<0.0000001)
+                }
         }
         function test_pilePerspectiveAndLanding() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)

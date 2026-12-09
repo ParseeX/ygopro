@@ -49,9 +49,9 @@ Item {
         else return null
         const isPile = [1,16,32,64].indexOf(l) >= 0
         const key = (p === 0 ? "own" : "opponent") + ({1:"Deck",16:"Grave",32:"Banished",64:"Extra"})[l]
-        const depth = isPile ? Geometry.stackDepth((scene[key] || []).length) : 0
-        const lift = Geometry.stackLift(depth, x + 64, y + 64)
-        const h = (isPile ? 113 : 116) * lift.scale, w = h * 177 / 254
+        const depth = isPile ? Geometry.stackDepth((scene[key] || []).length, 113) : 0
+        const lift = Geometry.stackLift(depth, x + 64, y + 64, tiltDegrees, cameraDistance)
+        const h = (isPile ? 113 : 116) * lift.scale, w = h * (isPile ? Geometry.sleeveAspectRatio() : 177 / 254)
         const overlay = (location.location & 128) !== 0
         const offset = overlay ? 3*((location.sub === undefined ? location.position : location.sub)+1) : 0
         const cx = x + 64 + lift.x-offset, cy = y + 64 + lift.y+offset
@@ -287,7 +287,8 @@ Item {
                             objectName: "cardPile-" + modelData.player + "-" + modelData.location
                             anchors.centerIn: parent
                             anchors.alignWhenCentered: false
-                            height: 113; width: height * 177 / 254
+                            height: 113; width: height * Geometry.sleeveAspectRatio()
+                            tiltDegrees: field.tiltDegrees; cameraDistance: field.cameraDistance
                             horizontal: modelData.location===32
                             fieldCenterX: modelData.x + 64; fieldCenterY: modelData.y + 64
                             count: parent.restingCards.length

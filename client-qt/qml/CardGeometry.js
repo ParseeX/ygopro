@@ -1,11 +1,19 @@
 .pragma library
 
-// 以带卡套实卡的观感校准：每张增加相同高度，40 张明显厚于 15 张。
-function stackDepth(count) { return Math.max(0, count - 1) * 0.65 }
-// 卡堆共用高度轴消失点，升高时左右分向外侧，远近卡堆保持同一透视关系。
-function stackLift(depth, centerX, centerY) {
-    const scale = 1 / (1 - depth / 1400)
-    return {scale: scale, x: (centerX - 500) * (scale - 1), y: (centerY - 1440) * (scale - 1)}
+// 用户实测带卡套尺寸：65 × 93 mm，40 张共厚 30 mm。
+function sleeveAspectRatio() { return 65 / 93 }
+function stackDepth(count, cardHeight) {
+    // 保留单张贴场地的绘制方式；成堆后按实测总厚度换算为场地单位。
+    return count > 1 ? count * (30 / 40) * cardHeight / 93 : 0
+}
+// 将抬高的牌面沿相机射线投回场地平面，再交给场地矩阵统一投影。
+// 相机在场心后方 D*sin(倾角)、上方 D*cos(倾角)，不另设厚度专用消失点。
+function stackLift(depth, centerX, centerY, tiltDegrees, cameraDistance) {
+    const angle = tiltDegrees * Math.PI / 180
+    const cameraHeight = cameraDistance * Math.cos(angle)
+    const cameraY = 360 + cameraDistance * Math.sin(angle)
+    const scale = 1 / (1 - depth / cameraHeight)
+    return {scale: scale, x: (centerX - 500) * (scale - 1), y: (centerY - cameraY) * (scale - 1)}
 }
 function pose(corners, rotation) {
     const center = {x: 0, y: 0}

@@ -14,8 +14,10 @@ Item {
     readonly property color edgeColor: "#354254"
     property real fieldCenterX: 500
     property real fieldCenterY: 360
-    readonly property real stackDepth: Geometry.stackDepth(count)
-    readonly property var topLift: Geometry.stackLift(stackDepth, fieldCenterX, fieldCenterY)
+    property real tiltDegrees: 30
+    property real cameraDistance: 90 * Math.sqrt(8*8 + 7.8*7.8)
+    readonly property real stackDepth: Geometry.stackDepth(count, height)
+    readonly property var topLift: Geometry.stackLift(stackDepth, fieldCenterX, fieldCenterY, tiltDegrees, cameraDistance)
     readonly property int layerCount: Math.min(60, Math.max(0, count - 1))
     signal activated(int instance, var anchor)
     Canvas {
@@ -33,12 +35,14 @@ Item {
             function onCardRotationChanged() {stackSides.requestPaint()}
             function onFieldCenterXChanged() {stackSides.requestPaint()}
             function onFieldCenterYChanged() {stackSides.requestPaint()}
+            function onTiltDegreesChanged() {stackSides.requestPaint()}
+            function onCameraDistanceChanged() {stackSides.requestPaint()}
         }
         onPaint: {
             const ctx=getContext("2d");ctx.reset();ctx.clearRect(0,0,width,height);ctx.translate(margin,margin)
             const base=Geometry.rectangle(0,0,pile.width,pile.height,pile.cardRotation).corners
             function layer(fraction) {
-                const lift=Geometry.stackLift(pile.stackDepth*fraction,pile.fieldCenterX,pile.fieldCenterY)
+                const lift=Geometry.stackLift(pile.stackDepth*fraction,pile.fieldCenterX,pile.fieldCenterY,pile.tiltDegrees,pile.cameraDistance)
                 return base.map(p=>({x:pile.width/2+(p.x-pile.width/2)*lift.scale+lift.x,y:pile.height/2+(p.y-pile.height/2)*lift.scale+lift.y}))
             }
             const top=layer(1)
