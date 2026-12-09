@@ -111,6 +111,7 @@ QVariantMap ClientController::enrich(QVariantMap raw) const {
 
 bool ClientController::loadData(const QUrl& directory) {
     root_ = QDir(directory.isLocalFile() ? directory.toLocalFile() : directory.toString()).absolutePath();
+    engine_.setDataRoot(root_);
     session_.quickAnimation=false;session_.drawSingleChain=false;drawFieldSpell_=true;
     QFile config(QDir(root_).filePath("system.conf"));
     if(config.open(QIODevice::ReadOnly|QIODevice::Text)) {

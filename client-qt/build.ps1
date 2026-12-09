@@ -25,6 +25,7 @@ try {
         $deployPath = [System.IO.Path]::GetFullPath($DeployPath)
         New-Item -ItemType Directory -Path $deployPath -Force | Out-Null
         Copy-Item -LiteralPath (Join-Path $buildPath "$Configuration/YGOProQuick.exe") -Destination $deployPath
+        Copy-Item -LiteralPath (Join-Path $buildPath "$Configuration/YGOProEngine.exe") -Destination $deployPath
         & (Join-Path $QtPath 'bin/windeployqt.exe') "--$($Configuration.ToLowerInvariant())" --no-translations --verbose 0 --qmldir (Join-Path $PSScriptRoot 'qml') --dir $deployPath (Join-Path $deployPath 'YGOProQuick.exe')
         if ($LASTEXITCODE -ne 0) { throw 'Qt 运行库部署失败' }
         $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'

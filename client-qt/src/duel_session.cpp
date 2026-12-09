@@ -29,6 +29,8 @@ int locationString(int location,int sequence) {
 }
 }
 DuelSession::DuelSession(QObject* parent):QObject(parent) {
+    replayTimer_.setSingleShot(true);
+    connect(&replayTimer_,&QTimer::timeout,this,&DuelSession::stepReplay);
     presentationTimer_.setSingleShot(true);
     connect(&presentationTimer_,&QTimer::timeout,this,&DuelSession::drainPresentation);
     clockTimer_.setInterval(1000);
@@ -123,6 +125,7 @@ bool DuelSession::declareCard(int serial,quint32 code) {
     send(responseOpcode_,wire::integer(qint32(code)));timePlayer_=-1;clearRequest();emit changed();return true;
 }
 void DuelSession::leave() {
+    replayTimer_.stop();replayMode_=replayPlaying_=false;replaySteps_.clear();replayPosition_=0;emit replayReset();
     presentationTimer_.stop();pendingPresentation_.clear();
     active_=false; send(0x13); socket_.flush(); socket_.disconnectFromHost(); timeout_.stop();
     joined_=inDuel_=ready_=siding_=sideSubmitted_=false; password_.clear();createPacket_.clear(); clearRequest(); status_=QStringLiteral("已离开房间"); emit changed();
@@ -176,7 +179,7 @@ QVariantMap DuelSession::info() const {
     data.insert("match",roomMode_==1);data.insert("ownWins",matchWins_[0]);data.insert("opponentWins",matchWins_[1]);data.insert("draws",matchDraws_);
     // 先后攻会交换 core 玩家编号；房间昵称仍按入房座位排列。
     // 观战 MSG_START 的 0x10/0x11 已将场面转为房间 0 号玩家的视角。
-    const int ownSeat=seat_==1?1:0;
+    const int ownSeat=replayMode_?replayPerspective_:seat_==1?1:0;
     data.insert("ownName",names_[ownSeat]); data.insert("opponentName",names_[ownSeat^1]);
     data.insert("watchers",watchers_);data.insert("timeLimit",timeLimit_);
     data.insert("timePlayer",timePlayer_<0?-1:timePlayer_^state_.perspectivePlayer);
@@ -217,9 +220,9 @@ bool DuelSession::submitDeckData(const QVariantMap& data) {
 bool DuelSession::createRoom(const QString& address,int port,const QString& nickname,const QString& roomName,const QString& password,const QVariantMap& settings) {
     if(active_)return false;
     try {
-        const int mode=settings.value("mode",0).toInt(),rule=settings.value("rule",2).toInt();
+        const int mode=settings.value("mode",0).toInt(),rule=settings.value("rule",4).toInt();
         const int lp=settings.value("lp",8000).toInt(),hand=settings.value("hand",5).toInt(),draw=settings.value("draw",1).toInt(),time=settings.value("time",180).toInt();
-        if(mode<0 || mode>1 || rule<0 || rule>3 || lp<1 || hand<0 || hand>60 || draw<0 || draw>60 || time<0 || time>65535)throw Error("建房参数超出范围");
+        if(mode<0 || mode>1 || rule<0 || rule>5 || lp<1 || hand<0 || hand>60 || draw<0 || draw>60 || time<0 || time>65535)throw Error("建房参数超出范围");
         QByteArray data;wire::u32(data,settings.value("banlist",0).toUInt());wire::u8(data,rule);wire::u8(data,mode);wire::u8(data,5);
         wire::u8(data,settings.value("noCheck",false).toBool());wire::u8(data,settings.value("noShuffle",false).toBool());data.append(3,'\0');
         wire::u32(data,lp);wire::u8(data,hand);wire::u8(data,draw);wire::u16(data,time);

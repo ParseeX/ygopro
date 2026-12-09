@@ -1,7 +1,9 @@
 #include "config.h"
 #include "netserver.h"
 #include "single_duel.h"
+#ifndef YGOPRO_HEADLESS
 #include "tag_duel.h"
+#endif
 #include "deck_manager.h"
 #include <thread>
 
@@ -300,8 +302,12 @@ void NetServer::HandleCTOSPacket(DuelPlayer* dp, unsigned char* data, int len) {
 			duel_mode->etimer = event_new(net_evbase, 0, EV_TIMEOUT | EV_PERSIST, SingleDuel::SingleTimer, duel_mode);
 		}
 		else if (pkt->info.mode == MODE_TAG) {
+#ifdef YGOPRO_HEADLESS
+			return;
+#else
 			duel_mode = new TagDuel();
 			duel_mode->etimer = event_new(net_evbase, 0, EV_TIMEOUT | EV_PERSIST, TagDuel::TagTimer, duel_mode);
+#endif
 		}
 		else
 			return;

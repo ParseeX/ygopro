@@ -3,6 +3,7 @@
 #include "card_catalog.h"
 #include "selection_session.h"
 #include "duel_session.h"
+#include "engine_service.h"
 #include <QObject>
 #include <QUrl>
 
@@ -23,6 +24,7 @@ class ClientController : public QObject {
     Q_PROPERTY(QString feedback READ feedback NOTIFY feedbackChanged)
     Q_PROPERTY(QObject* session READ session CONSTANT)
     Q_PROPERTY(QObject* deckEditor READ deckEditor CONSTANT)
+    Q_PROPERTY(QObject* engine READ engine CONSTANT)
     Q_PROPERTY(bool liveMode READ liveMode NOTIFY sceneChanged)
     Q_PROPERTY(int hoveredInstance READ hoveredInstance WRITE setHoveredInstance NOTIFY hoveredChanged)
     Q_PROPERTY(QVariantMap hoveredCard READ hoveredCard NOTIFY hoveredChanged)
@@ -31,6 +33,7 @@ public:
     explicit ClientController(QObject* parent = nullptr);
     QObject* session() { return &session_; }
     QObject* deckEditor() {return &deckEditor_;}
+    QObject* engine() {return &engine_;}
     Q_INVOKABLE QVariantList deckFiles() const;
     Q_INVOKABLE QVariantList banlists() const;
     Q_INVOKABLE QVariantList deckSearch(const QString& text,const QVariantMap& filters) const {return catalog_.deckSearch(text,filters);}
@@ -88,6 +91,7 @@ private:
     QHash<QString, QVector<Instance>> zones_;
     SelectionSession selection_;
     DuelSession session_;
+    EngineService engine_{session_,this};
     DeckDocument deckEditor_;
     bool liveMode_ = false;
     int hoveredInstance_ = 0;

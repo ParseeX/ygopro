@@ -1,0 +1,39 @@
+#pragma once
+#include <QObject>
+#include <QProcess>
+#include <QTemporaryDir>
+#include <QTimer>
+#include "duel_session.h"
+namespace ygo::quick {
+class EngineService : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    Q_PROPERTY(bool hosting READ hosting NOTIFY changed)
+    Q_PROPERTY(QString error READ error NOTIFY changed)
+    Q_PROPERTY(QString status READ status NOTIFY changed)
+public:
+    explicit EngineService(DuelSession& session,QObject* parent=nullptr);
+    ~EngineService() override;
+    void setDataRoot(const QString& root){root_=root;}
+    bool busy() const{return busy_;}
+    bool hosting() const{return hosting_;}
+    QString error() const{return error_;}
+    QString status() const{return status_;}
+    Q_INVOKABLE bool openReplay(const QUrl& file);
+    Q_INVOKABLE bool hostRoom(int port,const QString& nickname,const QString& room,const QString& password,const QVariantMap& settings);
+    Q_INVOKABLE void cancel();
+signals:
+    void changed();
+private:
+    void launch(const QStringList& arguments);
+    DuelSession& session_;
+    QProcess process_;
+    QTemporaryDir work_;
+    QTimer deadline_;
+    QString root_,error_,status_,nickname_,room_,password_;
+    QVariantMap settings_;
+    QByteArray stdout_,stderr_;
+    int port_=0;
+    bool busy_=false,hosting_=false,ready_=false,replayJob_=false,cancelled_=false;
+};
+}

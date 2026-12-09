@@ -84,8 +84,9 @@ ApplicationWindow {
             ActionButton { objectName: "connectButton"; text: "联机"; onClicked: connectionDialog.open() }
             ActionButton { objectName: "deckEditorButton"; text: window.session.siding ? "换备" : "卡组编辑"; enabled: !window.session.inDuel; onClicked: deckEditorDialog.open() }
             ActionButton { text: "保存录像"; enabled: window.session.replays.length>0; onClicked: replayDialog.open() }
+            ActionButton { text: "播放录像"; enabled: !window.session.active && !client.engine.busy; onClicked: replayOpenFile.open() }
             ActionButton { objectName: "searchButton"; text: "查找卡片"; enabled: client.cardCount > 0; onClicked: searchDialog.open() }
-            ActionButton { text: "资源目录"; enabled: !window.session.active; onClicked: folderDialog.open() }
+            ActionButton { text: "资源目录"; enabled: !window.session.active && !client.engine.busy; onClicked: folderDialog.open() }
         }
 
         Rectangle {
@@ -132,11 +133,30 @@ ApplicationWindow {
                         objectName: "duelInformationPanel"
                         anchors.fill: parent; anchors.margins: 8
                         spacing: 3
-                        TimingControls { Layout.fillWidth: true; compact: true; visible: client.liveMode; enabled: window.session.inDuel && !window.session.observer }
+                        TimingControls { Layout.fillWidth: true; compact: true; visible: client.liveMode && !window.session.replayMode; enabled: window.session.inDuel && !window.session.observer }
+                        ColumnLayout {
+                            visible:window.session.replayMode;Layout.fillWidth:true;spacing:4
+                            Label {text:"录像回放";color:"#71dfc7";font.bold:true}
+                            RowLayout {
+                                Layout.fillWidth:true;spacing:4
+                                Button {objectName:"replayPlay";Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.preferredHeight:32;font.pixelSize:12;text:window.session.replayPlaying?"暂停":"播放";onClicked:window.session.playReplay(!window.session.replayPlaying)}
+                                Button {objectName:"replayPrevious";Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.preferredHeight:32;font.pixelSize:12;text:"上一步";enabled:window.session.replayPosition>1;onClicked:window.session.seekReplay(window.session.replayPosition-1)}
+                                Button {objectName:"replayNext";Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.preferredHeight:32;font.pixelSize:12;text:"下一步";enabled:window.session.replayPosition<window.session.replayLength;onClicked:{window.session.playReplay(false);window.session.stepReplay()}}
+                            }
+                            Slider {Layout.fillWidth:true;Layout.preferredHeight:22;from:1;to:Math.max(1,window.session.replayLength);stepSize:1;value:window.session.replayPosition;onMoved:window.session.seekReplay(Math.round(value))}
+                            RowLayout {
+                                Layout.fillWidth:true;spacing:4
+                                ComboBox {Layout.preferredWidth:66;Layout.preferredHeight:32;font.pixelSize:12;model:["0.5×","1×","2×","4×"];currentIndex:1;onActivated:window.session.replaySpeed=[0.5,1,2,4][currentIndex]}
+                                Button {objectName:"replaySwap";Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.preferredHeight:32;font.pixelSize:12;text:"切换视角";onClicked:window.session.swapReplayView()}
+                                Button {objectName:"replayExit";Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.preferredHeight:32;font.pixelSize:12;text:"退出录像";onClicked:window.session.leave()}
+                            }
+                        }
+                        Label {visible:client.engine.busy || !!client.engine.error;Layout.fillWidth:true;wrapMode:Text.Wrap;text:client.engine.error || client.engine.status;color:client.engine.error?"#ffbba5":"#83d8c1"}
+                        Button {visible:client.engine.busy;text:"取消加载";onClicked:client.engine.cancel()}
                         Label { visible: !client.liveMode; text: client.liveMode ? window.session.status : client.selecting ? "选择手牌  ·  " + client.selectedCount + " / 2" : "选卡交互"; color: "#71dfc7"; font.weight: Font.DemiBold }
                         Label {
                             Layout.fillWidth: true
-                            text: client.liveMode ? (window.session.error || window.session.request.title || (window.session.info.waiting ? "等待对方"+"·".repeat(window.waitTick+1) : window.session.eventText) || "等待服务器消息") : client.feedback
+                            text: window.session.replayMode ? (window.session.error || "第 "+window.session.replayPosition+" / "+window.session.replayLength+" 步") : client.liveMode ? (window.session.error || window.session.request.title || (window.session.info.waiting ? "等待对方"+"·".repeat(window.waitTick+1) : window.session.eventText) || "等待服务器消息") : client.feedback
                             maximumLineCount: 1; elide: Text.ElideRight
                             wrapMode: Text.Wrap
                             color: "#b7c8d9"
@@ -430,9 +450,11 @@ ApplicationWindow {
             target: window.session
             function onAnimationRequested(event) { duelAnimations.play(event) }
             function onChanged() { if(!window.session.active) duelAnimations.clear() }
+            function onReplayReset() {duelAnimations.clear()}
         }
     }
     ConnectionDialog { id: connectionDialog; anchors.centerIn: parent; onEditDeckRequested: {connectionDialog.close();deckEditorDialog.open()} }
+    FileDialog {id:replayOpenFile;title:"播放录像";nameFilters:["YGOPro 录像 (*.yrp)"];onAccepted:client.engine.openReplay(selectedFile)}
     DeckEditorDialog {id:deckEditorDialog;anchors.centerIn:parent}
     AnimatedDialog {
         id:replayDialog;anchors.centerIn:parent;title:"保存录像";width:570;height:400;modal:true
@@ -538,7 +560,7 @@ ApplicationWindow {
         Connections {
             target: window.session
             function onChanged() {
-                if(window.session.info.finished && !duelResult.shown) { duelResult.shown = true; duelResult.open() }
+                if(window.session.info.finished && !window.session.replayMode && !duelResult.shown) { duelResult.shown = true; duelResult.open() }
                 else if(!window.session.info.finished) { duelResult.shown = false; duelResult.close() }
             }
         }

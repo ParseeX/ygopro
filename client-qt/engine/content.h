@@ -1,0 +1,7 @@
+#pragma once
+#include <QString>
+namespace engine {
+void loadContent(const QString& root);
+QString contentError();
+void replay(const QString& file, const QString& output);
+}

@@ -29,6 +29,11 @@ class DuelSession : public QObject {
     Q_PROPERTY(bool sideSubmitted READ sideSubmitted NOTIFY changed)
     Q_PROPERTY(QVariantMap submittedDeck READ submittedDeck NOTIFY changed)
     Q_PROPERTY(QVariantList replays READ replays NOTIFY changed)
+    Q_PROPERTY(bool replayMode READ replayMode NOTIFY changed)
+    Q_PROPERTY(bool replayPlaying READ replayPlaying NOTIFY changed)
+    Q_PROPERTY(int replayPosition READ replayPosition NOTIFY changed)
+    Q_PROPERTY(int replayLength READ replayLength NOTIFY changed)
+    Q_PROPERTY(double replaySpeed READ replaySpeed WRITE setReplaySpeed NOTIFY changed)
 public:
     explicit DuelSession(QObject* parent=nullptr);
     ~DuelSession() override;
@@ -49,6 +54,17 @@ public:
     bool sideSubmitted() const {return sideSubmitted_;}
     QVariantMap submittedDeck() const {return deck_.data();}
     QVariantList replays() const;
+    bool replayMode() const {return replayMode_;}
+    bool replayPlaying() const {return replayPlaying_;}
+    int replayPosition() const {return replayPosition_;}
+    int replayLength() const {return int(replaySteps_.size());}
+    double replaySpeed() const {return replaySpeed_;}
+    void setReplaySpeed(double speed);
+    bool loadReplay(const QByteArray& cache);
+    Q_INVOKABLE void playReplay(bool playing);
+    Q_INVOKABLE void stepReplay();
+    Q_INVOKABLE void seekReplay(int position);
+    Q_INVOKABLE void swapReplayView();
     const DeckList& deck() const {return deck_;}
     Q_INVOKABLE bool sendChat(const QString& message);
     Q_INVOKABLE bool answer(int serial, const QVariantList& choices);
@@ -90,7 +106,13 @@ signals:
     void animationRequested(const QVariantMap& event);
     void soundRequested(const QString& sound);
     void sideStarted();
+    void replayReset();
 private:
+    QVector<QList<QByteArray>> replaySteps_;
+    QTimer replayTimer_;
+    bool replayMode_=false,replayPlaying_=false;
+    int replayPosition_=0,replayPerspective_=0;
+    double replaySpeed_=1;
     void receive();
     void drainPresentation();
     void handle(quint8 opcode, const QByteArray& body);

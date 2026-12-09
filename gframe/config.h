@@ -11,6 +11,9 @@
 #define NOMINMAX
 #include <WinSock2.h>
 #include <windows.h>
+#ifdef YGOPRO_HEADLESS
+#include <shellapi.h>
+#endif
 #include <ws2tcpip.h>
 
 #if defined(_MSC_VER) || defined(__MINGW32__)
@@ -78,7 +81,16 @@ inline FILE* mywfopen(const wchar_t* filename, const char* mode) {
 
 #define myfopen std::fopen
 
+#ifndef YGOPRO_HEADLESS
 #include <irrlicht.h>
+#else
+#define SIZE_QUERY_BUFFER 0x4000
+#define AVAIL_OCG 0x1
+#define AVAIL_TCG 0x2
+#define AVAIL_CUSTOM 0x4
+#define AVAIL_SC 0x8
+#define AVAIL_OCGTCG (AVAIL_OCG|AVAIL_TCG)
+#endif
 
 constexpr uint16_t PRO_VERSION = 0x1362;
 extern unsigned int enable_log;

@@ -52,7 +52,7 @@ private slots:
         QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();QByteArray incoming;
         QTRY_VERIFY_WITH_TIMEOUT((incoming+=peer->readAll()).size()>=150,3000);
         QByteArray create;while(incoming.size()>=2){const auto size=qFromLittleEndian<quint16>(incoming.constData());if(incoming.size()<size+2)break;if(quint8(incoming[2])==0x11)create=incoming.mid(3,size-1);incoming.remove(0,size+2);}
-        QCOMPARE(create.size(),100);QCOMPARE(quint8(create[5]),1);QCOMPARE(quint8(create[6]),5);
+        QCOMPARE(create.size(),100);QCOMPARE(quint8(create[4]),4);QCOMPARE(quint8(create[5]),1);QCOMPARE(quint8(create[6]),5);
         QCOMPARE(qFromLittleEndian<quint32>(create.constData()+12),12000u);QCOMPARE(qFromLittleEndian<quint16>(create.constData()+18),240);
         QCOMPARE(wire::text(create.mid(20,40)),QString("test room"));QCOMPARE(wire::text(create.mid(60,40)),QString("test-pass"));
         for(const auto& event:sent)QVERIFY(event[0].toInt()!=0x11);

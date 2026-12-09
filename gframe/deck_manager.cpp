@@ -1,5 +1,8 @@
 #include "deck_manager.h"
+#include "config.h"
+#ifndef YGOPRO_HEADLESS
 #include "game.h"
+#endif
 #include "myfilesystem.h"
 #include "network.h"
 
@@ -242,6 +245,7 @@ bool DeckManager::LoadSide(Deck& deck, uint32_t dbuf[], int mainc, int sidec) {
 	deck = ndeck;
 	return true;
 }
+#ifndef YGOPRO_HEADLESS
 void DeckManager::GetCategoryPath(wchar_t* ret, int index, const wchar_t* text) {
 	wchar_t catepath[256];
 	switch(index) {
@@ -401,4 +405,5 @@ bool DeckManager::SaveDeckArray(const DeckArray& deck, const wchar_t* name) {
 	std::fclose(fp);
 	return true;
 }
+#endif // YGOPRO_HEADLESS
 }

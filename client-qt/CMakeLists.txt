@@ -12,6 +12,7 @@ endif()
 qt_add_library(quick_client_model STATIC
     src/card_catalog.cpp src/card_catalog.h
     src/deck_document.cpp src/deck_document.h
+    src/replay_playback.cpp src/engine_service.cpp src/engine_service.h
     src/client_controller.cpp src/client_controller.h
     src/selection_session.h src/duel_protocol.h
     src/duel_session.cpp src/duel_session.h src/duel_state.cpp src/duel_state.h)
@@ -47,4 +48,13 @@ if(BUILD_TESTING)
     target_compile_definitions(quick_client_ui_tests PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/qml")
     add_test(NAME quick_client_ui COMMAND quick_client_ui_tests -o -,txt -o "${CMAKE_CURRENT_BINARY_DIR}/ui-test-results.txt,txt")
     set_tests_properties(quick_client_ui PROPERTIES TIMEOUT 90 ENVIRONMENT "QML_DISABLE_DISK_CACHE=1")
+endif()
+add_subdirectory(engine)
+add_dependencies(YGOProQuick YGOProEngine)
+if(BUILD_TESTING)
+    qt_add_executable(quick_client_engine_tests tests/engine_test.cpp)
+    target_link_libraries(quick_client_engine_tests PRIVATE quick_client_model Qt6::Test)
+    add_dependencies(quick_client_engine_tests YGOProEngine)
+    add_test(NAME quick_client_engine COMMAND quick_client_engine_tests -o -,txt)
+    set_tests_properties(quick_client_engine PROPERTIES TIMEOUT 90)
 endif()

@@ -1,0 +1,108 @@
+#include "client_controller.h"
+#include <QtTest>
+#include <QTcpServer>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QSqlDatabase>
+#include <QSqlQuery>
+using namespace ygo::quick;
+class EngineTest:public QObject {
+    Q_OBJECT
+private slots:
+    void playbackStepsSeekAndPerspective() {
+        QByteArray start;for(int v:{4,0,5})wire::u8(start,v);wire::u32(start,8000);wire::u32(start,8000);
+        for(int p=0;p<2;++p){wire::u16(start,40);wire::u16(start,15);}
+        QByteArray draw=QByteArray::fromHex("5a0001");wire::u32(draw,89631139);
+        QByteArray damage=QByteArray::fromHex("5b00");wire::u32(damage,1200);
+        const auto meta=QJsonDocument(QJsonObject{{"players",QJsonArray{"first","second"}}}).toJson();
+        QByteArray cache="YQRP1\n";cache+=wire::integer(meta.size());cache+=meta;
+        for(const auto& event:{start,draw,damage}){cache+=wire::integer(event.size());cache+=event;}
+        DuelSession session;QVERIFY(session.loadReplay(cache));QVERIFY(session.replayMode());QCOMPARE(session.replayPosition(),1);
+        session.stepReplay();QCOMPARE(session.state().scene()["ownHand"].toList().size(),1);session.stepReplay();QCOMPARE(session.state().lp[0],6800);
+        session.seekReplay(1);QCOMPARE(session.state().scene()["ownHand"].toList().size(),0);QCOMPARE(session.state().lp[0],8000);
+        session.seekReplay(3);session.swapReplayView();QCOMPARE(session.info()["ownName"].toString(),QString("second"));QCOMPARE(session.state().scene()["opponentHand"].toList().size(),1);
+        QVERIFY(session.request().isEmpty());session.leave();QVERIFY(!session.active());QVERIFY(!session.replayMode());
+        QVERIFY(!session.loadReplay(cache.chopped(1)));QVERIFY(!session.active());
+    }
+    void localMatchAndRecordedReplay() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("显式指定本地卡库后运行真实引擎联机测试");
+        QTcpServer reservation;QVERIFY(reservation.listen(QHostAddress::LocalHost,0));const int port=reservation.serverPort();reservation.close();
+        ClientController first,second;QVERIFY(first.loadData(QUrl::fromLocalFile(root)));QVERIFY(second.loadData(QUrl::fromLocalFile(root)));
+        auto& a=first.duelSession();auto& b=second.duelSession();auto* service=qobject_cast<EngineService*>(first.engine());
+        QVERIFY(service->hostRoom(port,"first","test match","",{{"mode",1},{"noShuffle",true},{"time",0}}));
+        QTRY_VERIFY_WITH_TIMEOUT(a.joined() || !service->error().isEmpty(),15000);QVERIFY2(a.joined(),qPrintable(service->error()+a.error()));
+        QVERIFY(b.join("127.0.0.1",port,"second",""));QTRY_VERIFY(b.joined());
+        DeckList deck;
+        {auto db=QSqlDatabase::addDatabase("QSQLITE","engine-test-deck");db.setDatabaseName(root+"/cards.cdb");db.setConnectOptions("QSQLITE_OPEN_READONLY");QVERIFY(db.open());
+            QSqlQuery query(db);QVERIFY(query.exec("SELECT id FROM datas WHERE type=17 AND alias=0 AND (ot&3)=3 AND (level&255)<=4 AND atk>0 AND atk<2000 ORDER BY id LIMIT 14"));
+            while(query.next())for(int n=0;n<3 && deck.zones[0].size()<40;++n)deck.zones[0].append(query.value(0).toUInt());}
+        QSqlDatabase::removeDatabase("engine-test-deck");QCOMPARE(deck.zones[0].size(),40);deck.zones[2].append(14558127);
+        QVERIFY(a.submitDeckData(deck.data()));QVERIFY(b.submitDeckData(deck.data()));a.setReady(true);b.setReady(true);
+        QTRY_VERIFY(a.players()[0].toMap()["ready"].toBool() && a.players()[1].toMap()["ready"].toBool());a.startDuel();
+        QVariantMap expectedScene;int expectedLp[2]{},expectedTurn=0;
+        for(int game=1;game<=3;++game) {
+            QElapsedTimer clock;clock.start();
+            while(clock.elapsed()<10000 && (!a.state().started || !b.state().started)) {
+                for(auto* s:{&a,&b}) {
+                    const auto request=s->request();const auto mode=request.value("mode").toString();
+                    if(mode=="rps")QVERIFY(s->answer(request["serial"].toInt(),{s==&a?1:0}));
+                    else if(mode=="turnOrder")QVERIFY(s->answer(request["serial"].toInt(),{0}));
+                }
+                QTest::qWait(10);
+            }
+            QVERIFY2(a.state().started && b.state().started,qPrintable(a.error()+b.error()+service->error()));
+            QCOMPARE(a.info()["gameNumber"].toInt(),game);
+            QTRY_COMPARE(a.state().scene()["ownHand"].toList().size(),5);
+            if(game==1) {
+                int actions=0,summons=0,attacks=0;clock.restart();
+                while(a.state().turn<4 && clock.elapsed()<10000) {
+                    for(auto* s:{&a,&b}) {
+                        const auto request=s->request();if(request.isEmpty())continue;
+                        const auto options=request["options"].toList();int chosen=0;bool found=false;
+                        for(const auto& label:QStringList{QStringLiteral("通常召唤"),QStringLiteral("攻击 ·"),QStringLiteral("进入战斗阶段"),QStringLiteral("结束回合"),QStringLiteral("不连锁")}) {
+                            for(int i=0;i<options.size();++i)if(options[i].toMap()["label"].toString().startsWith(label)){chosen=i;found=true;break;}
+                            if(found)break;
+                        }
+                        const auto label=options.value(chosen).toMap()["label"].toString();
+                        if(label.startsWith(QStringLiteral("通常召唤")))++summons;
+                        if(label.startsWith(QStringLiteral("攻击 ·")))++attacks;
+                        QVariantList choices;for(int i=0;i<request["min"].toInt();++i)choices.append(i?i:chosen);
+                        QVERIFY2(s->answer(request["serial"].toInt(),choices),qPrintable(request["title"].toString()));++actions;
+                    }
+                    QTest::qWait(10);
+                }
+                QVERIFY2(a.error().isEmpty() && b.error().isEmpty(),qPrintable(a.error()+b.error()));
+                QVERIFY(a.state().turn>=4);QVERIFY(summons>=2);QVERIFY(attacks>=1);QVERIFY(actions>10);
+                qInfo()<<"local gameplay actions"<<actions<<"summons"<<summons<<"attacks"<<attacks<<"turn"<<a.state().turn;
+                QTest::qWait(50);expectedScene=a.state().scene();expectedLp[0]=a.state().lp[0];expectedLp[1]=a.state().lp[1];expectedTurn=a.state().turn;
+            }
+            QVERIFY((game==2?b:a).surrender());
+            if(game<3){QTRY_VERIFY(a.siding() && b.siding());QVERIFY(a.submitDeckData(deck.data()));QVERIFY(b.submitDeckData(deck.data()));}
+            else {QTRY_VERIFY(!a.inDuel() && !b.inDuel());}
+        }
+        QTRY_COMPARE(a.replays().size(),3);QCOMPARE(a.info()["ownWins"].toInt(),1);QCOMPARE(a.info()["opponentWins"].toInt(),2);
+        QTemporaryDir temp;const auto file=QUrl::fromLocalFile(temp.filePath("match.yrp"));QVERIFY(a.saveReplay(0,file));
+        b.leave();a.leave();QTRY_VERIFY(!service->hosting());QTest::qWait(300);
+        QVERIFY(service->openReplay(file));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        QVERIFY2(a.replayMode(),qPrintable(service->error()+a.error()));a.seekReplay(a.replayLength());
+        QCOMPARE(a.state().turn,expectedTurn);QCOMPARE(a.state().lp[0],expectedLp[0]);QCOMPARE(a.state().lp[1],expectedLp[1]);
+        for(const auto& key:expectedScene.keys())QCOMPARE(a.state().scene()[key].toList().size(),expectedScene[key].toList().size());
+        for(const auto& key:{"ownMonsters","opponentMonsters","ownGrave","opponentGrave"}) {
+            const auto actual=a.state().scene()[key].toList(),expected=expectedScene[key].toList();
+            for(int i=0;i<actual.size();++i){QCOMPARE(actual[i].toMap()["code"],expected[i].toMap()["code"]);QCOMPARE(actual[i].toMap()["attack"],expected[i].toMap()["attack"]);}
+        }
+        a.leave();
+    }
+    void realReplayReconstruction() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA"),file=qEnvironmentVariable("YGO_ENGINE_TEST_REPLAY");
+        if(root.isEmpty() || file.isEmpty())QSKIP("显式指定原版录像后运行兼容性测试");
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));auto* service=qobject_cast<EngineService*>(client.engine());
+        QVERIFY(service->openReplay(QUrl::fromLocalFile(file)));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),65000);
+        auto& session=client.duelSession();QVERIFY2(session.replayMode(),qPrintable(service->error()+session.error()));
+        session.seekReplay(session.replayLength());QVERIFY(session.replayLength()>10);QVERIFY(session.request().isEmpty());
+        qInfo()<<"replay events"<<session.replayLength()<<"turn"<<session.state().turn<<"LP"<<session.state().lp[0]<<session.state().lp[1];
+    }
+};
+QTEST_GUILESS_MAIN(EngineTest)
+#include "engine_test.moc"

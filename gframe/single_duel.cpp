@@ -1,7 +1,9 @@
 #include "config.h"
 #include "single_duel.h"
 #include "netserver.h"
+#ifndef YGOPRO_HEADLESS
 #include "game.h"
+#endif
 #include "data_manager.h"
 #include "../ocgcore/mtrandom.h"
 
@@ -1583,7 +1585,11 @@ uint32_t SingleDuel::MessageHandler(intptr_t fduel, uint32_t type) {
 		return 0;
 	char msgbuf[1024];
 	get_log_message(fduel, msgbuf);
+#ifdef YGOPRO_HEADLESS
+	std::fprintf(stderr, "%s\n", msgbuf);
+#else
 	mainGame->AddDebugMsg(msgbuf);
+#endif
 	return 0;
 }
 void SingleDuel::SingleTimer(evutil_socket_t fd, short events, void* arg) {
