@@ -831,6 +831,14 @@ Item {
                 verify(start.y>=handTop && end.y<=handTop+hand.height,"提示应位于我方手牌左侧")
                 verify(end.x+8<=hand.mapToItem(stage,hand.leftInset,0).x,"提示不能挤进手牌区")
                 verify(controls.mapToItem(stage,0,0).x>=hand.mapToItem(stage,hand.width-hand.rightInset,0).x,"时点按钮在手牌右侧")
+                const buttons=[1,2,3].map(mode=>findChild(controls,"timingMode-"+mode))
+                for(let i=0;i<buttons.length;++i) {
+                    compare(buttons[i].width,buttons[i].height,"时点按钮保持正方形")
+                    compare(buttons[i].y,buttons[0].y,"三个按钮横向排列")
+                    if(i>0)verify(buttons[i].x>=buttons[i-1].x+buttons[i-1].width+4)
+                    compare(buttons[i].text,["略","全","可"][i])
+                    compare(buttons[i].ToolTip.text,["忽略时点","全部时点","可用时点"][i])
+                }
                 compare(prompt.maximumLineCount,1)
                 const pile=item("cardPile-1-1"),hudBottom=hud.mapToItem(stage,0,hud.height).y
                 const topCard=findChild(pile,"card-0")

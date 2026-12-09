@@ -338,13 +338,13 @@ ApplicationWindow {
                         }
                         TimingControls {
                             objectName: "handTimingControls"
-                            vertical: true; compact: true
-                            width: 112 * duelStage.handControlScale
+                            squareButtons: true; compact: true
+                            width: 3 * buttonHeight + 2 * spacing
                             x: parent.width - (duelStage.handControlSpace + width) / 2
-                            y: ownHand.y
-                            spacing: 3 * duelStage.handControlScale
-                            buttonHeight: (ownHand.height - 2 * spacing) / 3
-                            textSize: 14 * duelStage.handControlScale
+                            y: ownHand.y + (ownHand.height - height) / 2
+                            spacing: 6 * duelStage.handControlScale
+                            buttonHeight: 34 * duelStage.handControlScale
+                            textSize: 16 * duelStage.handControlScale
                             z: 5
                             visible: !window.session.replayMode && (!client.liveMode || !window.session.observer) && (client.liveMode || client.cardCount > 0)
                             enabled: !client.liveMode || window.session.inDuel
