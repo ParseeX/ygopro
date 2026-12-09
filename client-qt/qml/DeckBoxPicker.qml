@@ -1,10 +1,25 @@
 import QtQuick
 import "Theme.js" as Theme
+import "CardGeometry.js" as Geometry
 
 // 选择态只驱动桌面相机；卡盒和卡组始终留在原来的桌面场景中。
 Item {
     id:picker
     property var sourceBox
+    property var projectionItem
+    readonly property real openTableScale:sourceBox?Math.min(760,width*0.82)/sourceBox.width:1
+    function finalPoint(v){
+        const b=sourceBox,q=Geometry.stackLift(v.z,b.fieldX+v.x,b.fieldY+v.y,0,b.cameraDistance)
+        return Qt.point(width/2+(v.x+q.x-b.width/2)*openTableScale,
+                        height*0.78+(v.y+q.y-b.height/2)*openTableScale)
+    }
+    readonly property point finalLightSource:sourceBox?finalPoint({x:sourceBox.width/2,y:-5,z:sourceBox.bodyHeight-6}):Qt.point(width/2,height/2)
+    readonly property real finalLidTop:{
+        if(!sourceBox)return height/2
+        return Math.min(...sourceBox.lidProfile(1).map(p=>finalPoint(sourceBox.lidVertex(0,p,1)).y))
+    }
+    readonly property real projectionBottom:finalLightSource.y-Math.max(48,height*0.07,finalLightSource.y-finalLidTop+14)
+    readonly property real projectionSpace:Math.max(80,projectionBottom-Math.max(18,Math.min(28,height*0.025)))
     property var files:[]
     property var currentSections:[]
     property var previewSections:currentSections
@@ -23,13 +38,12 @@ Item {
     function preview(file){if(opened && String(file)!==previewFile){previewFile=String(file);previewDelay.restart()}}
     function cancelPreview(file){if(previewDelay.running && String(file)===previewFile){previewDelay.stop();previewFile=""}}
     function updateProjection(){
-        if(!sourceBox)return
+        if(!projectionItem || !sourceBox)return
         const p=sourceBox.projectionSource
-        projection.lightSource=sourceBox.mapToItem(picker,p.x,p.y)
-        const lid=sourceBox.lidSurface
-        projection.lidTop=Math.min(...lid.projectedOutline(picker).map(p=>p.y))
-        projection.refreshBeam()
+        projectionItem.lightSource=sourceBox.mapToItem(picker,p.x,p.y)
+        projectionItem.refreshBeam()
     }
+    Component.onCompleted:Qt.callLater(updateProjection)
     onOpenedChanged:Qt.callLater(updateProjection)
     onWidthChanged:Qt.callLater(updateProjection)
     onHeightChanged:Qt.callLater(updateProjection)
@@ -41,18 +55,6 @@ Item {
         onTriggered:picker.updateProjection()
     }
     Shortcut {sequence:"Escape";enabled:picker.targetOpen;onActivated:picker.close()}
-    DeckProjection {
-        id:projection;objectName:"pickerDeckProjection"
-        sections:picker.previewSections;enabled:false
-        beamOccluder:picker.sourceBox.lidSurface
-        property point lightSource:Qt.point(picker.width/2,picker.height/2)
-        property real lidTop:lightSource.y
-        maximumWidth:Math.min(560,picker.width*0.68)
-        availableHeight:Math.max(80,lightSource.y-beamLength-(picker.width<800?80:40))
-        beamLength:Math.max(48,picker.height*0.07,lightSource.y-lidTop+14);sourceX:lightSource.x-x
-        x:(picker.width-width)/2;y:lightSource.y-height-beamLength
-        opacity:Math.max(0,(picker.zoom-0.45)/0.55)
-    }
     UiButton {
         objectName:"deckBoxPickerClose";text:"×";Accessible.name:"关闭卡盒"
         anchors.right:parent.right;anchors.rightMargin:18;anchors.bottom:parent.bottom;anchors.bottomMargin:18

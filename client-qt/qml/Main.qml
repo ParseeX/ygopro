@@ -1,4 +1,5 @@
 import "Theme.js" as Theme
+import "CardGeometry.js" as Geometry
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -267,22 +268,29 @@ ApplicationWindow {
                     DeckProjection {
                         id:homeProjection;objectName:"homeDeckProjection";z:5
                         beamOccluder:practiceStorage.lidSurface
-                        sections:client.deckEditor.sections
-                        readonly property point lightSource:{
-                            const scale=duelStage.sceneScale,w=duelStage.width,h=duelStage.height,lift=practiceStorage.lidHeight
-                            const p=practiceStorage.projectionSource
-                            return practiceStorage.mapToItem(duelStage,p.x,p.y)
+                        sections:practiceDeckPicker.targetOpen?practiceDeckPicker.previewSections:client.deckEditor.sections
+                        // 同一份投影在两个确定端点之间移动；开盖中的盖沿只遮光，不挤动卡表。
+                        readonly property real progress:practiceDeckPicker.zoom
+                        function blend(closed,opened){return closed+(opened-closed)*progress}
+                        readonly property real closedSourceY:{
+                            const b=practiceStorage,s=duelStage.sceneScale
+                            const raised=Geometry.stackLift(b.bodyHeight-6,b.fieldX+b.width/2,b.fieldY-5,20,b.cameraDistance)
+                            const py=b.fieldY-5+raised.y
+                            const projected=720*Math.cos(20*Math.PI/180)/(1+duelStage.layoutDepthRatio)
+                            return tabletopRig.y+duelField.y+projected*py/720*duelStage.layoutDepthScale(py)*s
                         }
-                        beamLength:Math.max(18,26*duelStage.sceneScale)
+                        readonly property real closedBottom:closedSourceY-Math.max(18,26*duelStage.sceneScale)
+                        property point lightSource:Qt.point(0,0)
+                        beamLength:Math.max(0,lightSource.y-y-height)
                         sourceX:lightSource.x-x
-                        availableHeight:Math.max(100,lightSource.y-Math.max(36,65*duelStage.sceneScale)-fieldStatus.height-34)
-                        maximumHeight:Math.max(100,lightSource.y-beamLength-10)
-                        maximumWidth:Math.min(420,duelStage.width*0.44)
+                        availableHeight:blend(Math.max(100,(closedSourceY-Math.max(36,65*duelStage.sceneScale)-fieldStatus.height-34)*1.12),practiceDeckPicker.projectionSpace)
+                        maximumHeight:blend(Math.max(100,closedBottom-Math.max(20,duelStage.height*0.03)),practiceDeckPicker.projectionSpace)
+                        maximumWidth:blend(Math.min(470,duelStage.width*0.46),Math.min(620,duelStage.width*0.72))
                         anchors.horizontalCenter:parent.horizontalCenter
-                        y:lightSource.y-height-beamLength
+                        y:blend(closedBottom,practiceDeckPicker.projectionBottom)-height
                         visible:window.preparingPractice && opacity>0
-                        opacity:practiceDeckPicker.visible || deckEditorDialog.visible?0:1
-                        enabled:!client.engine.busy && !client.mycard.busy && !deckEditorDialog.visible
+                        opacity:deckEditorDialog.visible?0:1
+                        enabled:!client.engine.busy && !client.mycard.busy && !deckEditorDialog.visible && !practiceDeckPicker.visible
                         onEditRequested:deckEditorDialog.openFrom(homeProjection)
                         Behavior on opacity {NumberAnimation {duration:180}}
                     }
@@ -322,10 +330,10 @@ ApplicationWindow {
                     Item {
                         id:tabletopRig;objectName:"tabletopCameraRig"
                         readonly property point boxAnchor:{
-                            const z=practiceDeckPicker.zoom,w=duelStage.width,h=duelStage.height
-                            return practiceStorage.mapToItem(tabletopRig,practiceStorage.width/2,practiceStorage.height/2)
+                            const y=practiceStorage.y+practiceStorage.height/2
+                            return Qt.point(width/2,duelField.y+duelField.projectedHeight*y/720*duelField.depthScale(y)*duelStage.sceneScale)
                         }
-                        readonly property real targetScale:Math.min(760,duelStage.width*0.82)/(386*duelStage.sceneScale*duelField.depthScale(465))
+                        readonly property real targetScale:practiceDeckPicker.openTableScale/(duelStage.sceneScale*duelField.depthScale(465))
                         scale:1+(targetScale-1)*practiceDeckPicker.zoom
                         transform:Translate {
                             y:practiceDeckPicker.zoom*(duelStage.height*0.78-tabletopRig.y-tabletopRig.height/2-(tabletopRig.boxAnchor.y-tabletopRig.height/2)*tabletopRig.scale)
@@ -630,7 +638,7 @@ ApplicationWindow {
     DeckEditorDialog {id:deckEditorDialog;parent:duelStage;searchHost:editorSearchHost;libraryHost:editorLibraryHost}
     PracticeOpeningDialog {id:practiceOpening;anchors.centerIn:parent}
     DeckBoxPicker {
-        id:practiceDeckPicker;parent:duelStage;sourceBox:practiceStorage
+        id:practiceDeckPicker;parent:duelStage;sourceBox:practiceStorage;projectionItem:homeProjection
         currentSections:client.deckEditor.sections
         onDeckChosen:file=>{practiceDeckPicker.close();deckEditorDialog.withSavedDraft(()=>client.deckEditor.open(file))}
     }

@@ -65,17 +65,22 @@ Item {
                         "卡盒顶面必须与场地相机一致 "+JSON.stringify({actual:actual,expected:expected}))
                 }
             }
-            const projection=item("homeDeckProjection"),savedSections=client.deckEditor.sections
-            projection.sections=[{cards:Array.from({length:60},(_,i)=>savedSections[0].cards[i%savedSections[0].cards.length])},savedSections[1],savedSections[2]]
+            const projection=item("homeDeckProjection"),savedSections=client.deckEditor.sections,closedUnits={}
+            const fullSections=[60,15,15].map((count,index)=>({cards:Array.from({length:count},(_,i)=>{
+                const cards=savedSections[index].cards.length?savedSections[index].cards:savedSections[0].cards
+                return cards[i%cards.length]
+            })}))
+            projection.sections=fullSections
             tryVerify(()=>!projection.loading && findChild(projection,"projectedDeckCard-0-59")!==null,10000)
             for(const size of [[1100,760],[1920,1080]]) {
                 ui.width=size[0];ui.height=size[1];wait(100)
-                verify(projection.y>=0);verify(projection.height<=projection.maximumHeight+1)
+                verify(projection.y>=20);verify(projection.height<=projection.maximumHeight+1)
+                closedUnits[size[0]]=projection.unit
                 const finalCard=item("projectedDeckCard-0-59"),p=finalCard.mapToItem(projection,0,0)
                 verify(p.y+finalCard.height<=projection.height)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/home-60-"+size[0]+".png")
             }
-            projection.sections=Qt.binding(()=>client.deckEditor.sections)
+            projection.sections=Qt.binding(()=>item("practiceDeckPicker").targetOpen?item("practiceDeckPicker").previewSections:client.deckEditor.sections)
             mouseClick(custom);const dialog=item("practiceOpeningDialog");tryCompare(dialog,"opened",true)
             if(captureDirectory){wait(150);grabImage(ui.contentItem).save(captureDirectory+"/custom-real.png")}
             const confirm=findChild(dialog.contentItem,"practiceOpeningConfirm");verify(!confirm.enabled)
@@ -121,14 +126,27 @@ Item {
             verify(!item("projectedDeckCard-0-0").hovered)
             mouseClick(pointer);const editor=item("deckEditorDialog");tryCompare(editor,"opened",true);tryCompare(editor,"reveal",1);editor.close();tryCompare(editor,"visible",false)
             verify(!client.session.active);verify(prep.visible)
+            tryCompare(item("homeDeckProjection"),"opacity",1)
             mouseClick(item("practiceChangeDeck"));const picker=item("practiceDeckPicker")
             const openingGrid=findChild(picker.contentItem,"practiceDeckGrid")
             verify(!openingGrid.enabled,"视角与盒盖到位前禁止内部卡盒交互")
             const unopenedChoice=findChild(picker.contentItem,"practiceDeckChoice-0")
             if(unopenedChoice)mouseMove(unopenedChoice,unopenedChoice.width/2,unopenedChoice.height/2)
             wait(100);compare(picker.previewFile,"");verify(!openingGrid.enabled)
+            const movingProjection=item("homeDeckProjection")
+            const startWidth=movingProjection.width
+            for(let frame=0;frame<4;++frame){
+                wait(60)
+                compare(movingProjection.opacity,1,"开盖期间始终使用同一份可见投影")
+                verify(movingProjection.visible)
+            }
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-opening.png")
             tryCompare(picker,"opened",true);tryCompare(openingGrid,"enabled",true)
+            verify(movingProjection.width>startWidth,"投影连续放大到开盖尺寸")
+            const settledY=movingProjection.y,settledWidth=movingProjection.width
+            wait(100)
+            compare(movingProjection.y,settledY,"盖板到位后不再顶动投影")
+            compare(movingProjection.width,settledWidth)
             tryCompare(item("fieldStatusPanel"),"opacity",0)
             verify(picker.files.length>0);tryCompare(box,"opening",1)
             tryCompare(prep,"visible",false)
@@ -150,7 +168,7 @@ Item {
                 verify(grid.height>=grid.cellHeight-1,"完整显示一排竖式卡盒")
                 verify(item("tabletopCameraRig").scale>1,"整张桌子一起推进")
                 compare(item("duelField").tiltDegrees,0)
-                const projected=item("pickerDeckProjection"),source=box.projectionSource,sourceOnStage=box.mapToItem(stage,source.x,source.y)
+                const projected=item("homeDeckProjection"),source=box.projectionSource,sourceOnStage=box.mapToItem(stage,source.x,source.y)
                 verify(Math.abs(projected.y+projected.height+projected.beamLength-sourceOnStage.y)<2,"光束始终连接盒身背面的镜头")
                 grid.positionViewAtBeginning();wait(50)
                 const title=findChild(picker.contentItem,"practiceDeckTitle-1")
@@ -162,12 +180,22 @@ Item {
                 const lidTop=Math.min(...outline.map(p=>p.y)),lidBottom=Math.max(...outline.map(p=>p.y))
                 const caseHeight=Math.abs(firstBox.mapToItem(stage,0,firstBox.height).y-firstBox.mapToItem(stage,0,0).y)
                 verify(lidBottom-lidTop<caseHeight*0.45,"竖起的盒盖只露出窄幅内侧，不能大幅后仰")
-                verify(projected.y+projected.height<lidTop,"投影卡表应在完整盒盖（含前折边）上方")
+                verify(projected.y+projected.height<lidTop,"投影卡表应在完整盒盖（含前折边）上方 "+JSON.stringify({size:size,bottom:projected.y+projected.height,lidTop:lidTop,targetLid:picker.finalLidTop,targetSource:picker.finalLightSource,source:sourceOnStage,zoom:picker.zoom}))
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-choices-"+size[0]+".png")
+                const originalPreview=picker.previewSections,unitBefore=projected.unit
+                mouseMove(stage,2,2);wait(250)
+                picker.previewSections=fullSections
+                tryVerify(()=>!projected.loading && projected.mainCount===60,10000)
+                compare(projected.unit,unitBefore,"40 与 60 张卡组保持同样的单卡大小")
+                verify(projected.y>=16 && projected.y<=30,"60 张投影接近顶部，仍保留小段边距："+projected.y)
+                verify(projected.unit>closedUnits[size[0]],"开盖投影比合盖略大")
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-choices-60-"+size[0]+".png")
+                picker.previewSections=originalPreview
+                tryVerify(()=>!projected.loading && projected.mainCount===originalPreview[0].cards.length,10000)
                 const first=findChild(picker.contentItem,"practiceDeckChoice-0")
                 const before=JSON.stringify(client.deckEditor.data)
                 mouseMove(first,first.width/2,first.height/2);wait(250)
-                verify(picker.previewFile.length>0);compare(JSON.stringify(item("pickerDeckProjection").sections),JSON.stringify(client.previewDeck(picker.previewFile)))
+                verify(picker.previewFile.length>0);compare(JSON.stringify(item("homeDeckProjection").sections),JSON.stringify(client.previewDeck(picker.previewFile)))
                 const tip=findChild(first,"deckCaseTooltip-0")
                 tryCompare(tip,"visible",true)
                 const top=first.mapToItem(tip.parent,first.width/2,0)
@@ -176,7 +204,9 @@ Item {
                 const previousY=grid.contentY
                 mouseWheel(first,first.width/2,first.height/2,0,-120)
                 verify(grid.changingPage,"换组需要短暂过渡，不能直接跳页")
-                compare(grid.contentY,previousY,"旧组淡出前保留原位置")
+                verify(grid.contentY>previousY,"新组就位，由上一组托住叠化背景")
+                const oldPage=findChild(picker.contentItem,"previousDeckPage")
+                verify(oldPage.visible);compare(oldPage.opacity,1);compare(oldPage.cards.length,5)
                 verify(!first.enabled,"换组时不能误选正在消失的卡盒")
                 tryVerify(()=>grid.opacity<0.95)
                 tryVerify(()=>!grid.changingPage && grid.contentY>previousY)

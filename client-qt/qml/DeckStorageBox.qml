@@ -20,6 +20,7 @@ AbstractButton {
     property real cameraDistance: 90 * Math.sqrt(8*8 + 7.8*7.8)
     readonly property real bodyHeight: 112
     readonly property real lidThickness: 2.5
+    readonly property real edgeSoftness: 1.5
     readonly property real lift: 0
     readonly property real lidHeight: bodyHeight + lidThickness + lift
     readonly property var projectionSource:pointAt(width/2,-5,bodyHeight-6)
@@ -38,10 +39,10 @@ AbstractButton {
         return [[-n,-n],[width+n,-n],[width+n,height+n],[-n,height+n]].map(p=>
             pointAt(p[0],-n+(p[1]+n)*Math.cos(a)-thickness*Math.sin(a),base+(p[1]+n)*Math.sin(a)+thickness*Math.cos(a)))
     }
-    function lidProfile() {
+    function lidProfile(progress=opening) {
         // 硬质盖板只在折角留窄倒角，不用宽圆弧软化轮廓。
-        const t=lidThickness,length=height+6,flap=56,bevel=1.5
-        const fold=(90-100*Math.min(1,opening/0.18))*Math.PI/180
+        const t=lidThickness,length=height+6,flap=56,bevel=edgeSoftness
+        const fold=(90-100*Math.min(1,progress/0.18))*Math.PI/180
         const end=[length+flap*Math.cos(fold),t-flap*Math.sin(fold)]
         function trimCorner(start,corner,finish) {
             function near(point) {
@@ -51,13 +52,16 @@ AbstractButton {
             }
             return [start,near(start),near(finish),finish]
         }
-        const outer=trimCorner([0,t],[length,t],end)
-        const inner=trimCorner([0,0],[length-t*Math.tan(fold/2),0],
+        const outer=trimCorner([bevel,t],[length,t],end)
+        const inner=trimCorner([bevel,0],[length-t*Math.tan(fold/2),0],
             [end[0]-t*Math.sin(fold),end[1]-t*Math.cos(fold)])
+        // 后沿使用与前折角相同的窄倒角，薄盖板保留中间的实体厚度。
+        const edge=Math.min(bevel,t/3)
+        outer.unshift([0,t-edge]);inner.unshift([0,edge])
         return outer.concat(inner.reverse())
     }
-    function lidVertex(x,p) {
-        const a=lidAngle
+    function lidVertex(x,p,progress=opening) {
+        const a=Math.max(0,(progress-0.18)/0.82)*Math.PI*98/180
         return {x:x,y:-3+p[0]*Math.cos(a)-p[1]*Math.sin(a),
             z:bodyHeight+p[0]*Math.sin(a)+p[1]*Math.cos(a)}
     }
@@ -80,6 +84,19 @@ AbstractButton {
         const n=inset || 0
         return [[-n,-n],[width+n,-n],[width+n,height+n],[-n,height+n]].map(p=>pointAt(p[0],p[1],z))
     }
+    function surfacePath(c,points){
+        c.beginPath()
+        for(let i=0;i<points.length;++i){
+            const p=points[i],prev=points[(i+points.length-1)%points.length],next=points[(i+1)%points.length]
+            const before=Math.hypot(prev.x-p.x,prev.y-p.y),after=Math.hypot(next.x-p.x,next.y-p.y)
+            const r=Math.min(edgeSoftness,before/3,after/3)
+            const a={x:p.x+(prev.x-p.x)*r/Math.max(before,0.001),y:p.y+(prev.y-p.y)*r/Math.max(before,0.001)}
+            const b={x:p.x+(next.x-p.x)*r/Math.max(after,0.001),y:p.y+(next.y-p.y)*r/Math.max(after,0.001)}
+            if(i===0)c.moveTo(a.x,a.y);else c.lineTo(a.x,a.y)
+            c.quadraticCurveTo(p.x,p.y,b.x,b.y)
+        }
+        c.closePath()
+    }
     onLidCornersChanged:{shell.requestPaint();lidShell.requestPaint()}
     onOpeningChanged:lidShell.requestPaint()
     background: Canvas {
@@ -91,9 +108,7 @@ AbstractButton {
             const c=getContext("2d")
             c.reset();c.clearRect(0,0,width,height);c.translate(margin,margin)
             function face(points,fill,stroke) {
-                c.beginPath();c.moveTo(points[0].x,points[0].y)
-                for(let i=1;i<points.length;++i)c.lineTo(points[i].x,points[i].y)
-                c.closePath();c.fillStyle=fill;c.fill()
+                box.surfacePath(c,points);c.fillStyle=fill;c.fill()
                 if(stroke){c.strokeStyle=stroke;c.lineWidth=1;c.stroke()}
             }
             function sides(bottom,top,fill,stroke,skipFront) {
@@ -155,6 +170,25 @@ AbstractButton {
             visible:box.selectionEnabled
             opacity:box.opening
             transform:Matrix4x4 {matrix:Geometry.matrix(box.cornersAt(box.bodyHeight-8),width,height)}
+            Row {
+                id:previousPage;objectName:"previousDeckPage"
+                x:deckGrid.x;y:deckGrid.y;width:deckGrid.width;height:deckGrid.height
+                property var cards:[]
+                visible:deckGrid.changingPage
+                Repeater {
+                    model:previousPage.cards
+                    DeckCaseButton {
+                        required property var modelData
+                        required property int index
+                        objectName:"previousDeckChoice-"+index
+                        width:deckGrid.cellWidth;height:deckGrid.cellHeight
+                        enabled:false;compact:true
+                        // 最后一页不足五盒时，多余位置随过渡淡出，不在结束帧突然消失。
+                        opacity:index<box.files.length-Math.floor((deckGrid.contentY-deckGrid.originY)/deckGrid.cellHeight)*5?1:1-deckGrid.opacity
+                        deckName:modelData.name;modified:modelData.modified;boxKind:modelData.boxKind || "normal"
+                    }
+                }
+            }
             GridView {
                 id:deckGrid;objectName:"practiceDeckGrid"
                 enabled:box.selectionEnabled && box.interactionReady && box.opening>=0.999
@@ -164,25 +198,31 @@ AbstractButton {
                 property real pendingScrollY:0
                 readonly property bool changingPage:pageTransition.running
                 function resetPageTransition(){pageTransition.stop();opacity=1;pendingScrollY=contentY}
+                function startPageTransition(){
+                    // 旧组留在底层，新组直接覆盖淡入；整个过程不露出空盒底。
+                    const first=Math.round((contentY-originY)/cellHeight)*5
+                    previousPage.cards=box.files.slice(first,first+5)
+                    opacity=0
+                    contentY=pendingScrollY
+                    pageTransition.start()
+                }
                 function scrollBy(delta){
                     const base=changingPage?pendingScrollY:contentY
                     const next=Math.max(originY,Math.min(originY+Math.max(0,contentHeight-height),base-delta))
                     if(Math.abs(next-base)<0.01)return
                     pendingScrollY=next
-                    if(!changingPage)pageTransition.start()
+                    if(!changingPage)startPageTransition()
                 }
                 onEnabledChanged:if(!enabled)resetPageTransition()
                 onModelChanged:resetPageTransition()
                 onHeightChanged:resetPageTransition()
-                SequentialAnimation {
+                NumberAnimation {
                     id:pageTransition
-                    NumberAnimation {target:deckGrid;property:"opacity";to:0;duration:80;easing.type:Easing.InQuad}
-                    ScriptAction {script:deckGrid.contentY=deckGrid.pendingScrollY}
-                    NumberAnimation {target:deckGrid;property:"opacity";to:1;duration:120;easing.type:Easing.OutQuad}
+                    target:deckGrid;property:"opacity";to:1;duration:180;easing.type:Easing.InOutSine
                     onFinished:{
                         // 快速滚轮只保留最新目标，淡入中不重启动画或积压整串翻页。
                         if(Math.abs(deckGrid.pendingScrollY-deckGrid.contentY)>0.01)
-                            Qt.callLater(()=>{if(deckGrid.enabled && !pageTransition.running)pageTransition.start()})
+                            Qt.callLater(()=>{if(deckGrid.enabled && !pageTransition.running)deckGrid.startPageTransition()})
                     }
                 }
                 ScrollBar.vertical:ScrollBar {policy:ScrollBar.AsNeeded;width:3}
