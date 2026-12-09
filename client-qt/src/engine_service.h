@@ -22,6 +22,7 @@ public:
     QString status() const{return status_;}
     bool canUndo() const{return !busy_ && session_.practiceMode() && !practiceCheckpoints_.isEmpty();}
     Q_INVOKABLE bool startPractice(const QVariantMap& deck);
+    Q_INVOKABLE bool startCustomPractice(const QVariantMap& deck,const QVariantList& opening);
     Q_INVOKABLE bool undoPractice();
     Q_INVOKABLE void stopPractice();
     Q_INVOKABLE bool openReplay(const QUrl& file);
@@ -31,6 +32,7 @@ signals:
     void changed();
 private:
     bool runPractice(bool reset);
+    bool beginPractice(const QVariantMap& deck,const QVariantList* opening);
     QVariantMap practiceDeck_;
     QList<QByteArray> practiceResponses_;
     QList<int> practiceCheckpoints_;

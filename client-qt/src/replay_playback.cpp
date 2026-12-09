@@ -7,11 +7,12 @@ namespace ygo::quick {
 bool DuelSession::loadPractice(const QByteArray& cache,bool reset) {
     if(active_ && !practiceMode_)return false;
     try {
-        wire::Reader r(cache);if(r.take(6)!="YQPR1\n" || cache.size()>64*1024*1024)throw wire::Error("练习缓存格式错误");
+        wire::Reader r(cache);const auto magic=r.take(6);const bool delta=magic=="YQPD1\n";
+        if((magic!="YQPR1\n" && !delta) || (reset && delta) || cache.size()>64*1024*1024)throw wire::Error("练习缓存格式错误");
         QList<QByteArray> frames;
         while(r.left()){auto frame=r.take(int(r.u32()));if(frame.isEmpty() || frames.size()>200000)throw wire::Error("练习事件无效");frames.append(frame);}
-        if(frames.isEmpty() || quint8(frames.first()[0])!=4)throw wire::Error("缺少练习初始场面");
-        const int begin=reset?0:practiceFrames_;
+        if(frames.isEmpty() || (!delta && quint8(frames.first()[0])!=4) || (delta && !practiceMode_))throw wire::Error("缺少练习初始场面");
+        const int begin=reset || delta?0:practiceFrames_;
         if(begin>frames.size())throw wire::Error("练习步骤不一致");
         if(reset) {
             leave();state_=DuelState{};state_.cardType=cardType;pendingOverlayMoves_.clear();messages_.clear();
@@ -19,7 +20,7 @@ bool DuelSession::loadPractice(const QByteArray& cache,bool reset) {
             gameNumber_=0;matchWins_[0]=matchWins_[1]=matchDraws_=0;seat_=0;names_[0]=QStringLiteral("练习");names_[1].clear();
         }
         practiceMode_=active_=joined_=inDuel_=true;error_.clear();status_=QStringLiteral("自由练习");
-        practiceFrames_=int(frames.size());
+        practiceFrames_=delta?practiceFrames_+int(frames.size()):int(frames.size());
         // 回退直接恢复完整场面；继续操作则沿用原来的移动、召唤和连锁动画队列。
         if(reset) {
             const QScopedValueRollback<bool> presentation(presentationEnabled_,false);

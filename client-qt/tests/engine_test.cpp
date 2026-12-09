@@ -10,6 +10,39 @@ using namespace ygo::quick;
 class EngineTest:public QObject {
     Q_OBJECT
 private slots:
+    void homePreparesDeckWithoutDealing() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));client.enableHome();
+        auto* service=qobject_cast<EngineService*>(client.engine());auto* editor=qobject_cast<DeckDocument*>(client.deckEditor());
+        QVERIFY(client.homeMode());QVERIFY(!client.duelSession().active());QVERIFY(!service->busy());
+        QCOMPARE(client.scene()["ownHand"].toList().size(),0);
+        QCOMPARE(client.scene()["ownDeck"].toList().size(),editor->data()["main"].toList().size());
+        QCOMPARE(client.scene()["ownExtra"].toList().size(),editor->data()["extra"].toList().size());
+        QVERIFY(client.scene()["opponentDeck"].toList().isEmpty());
+    }
+    void customOpeningCountsAndUndo() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));auto* service=qobject_cast<EngineService*>(client.engine());auto& session=client.duelSession();
+        DeckList deck;for(int i=0;i<37;++i)deck.zones[0].append(89631139);deck.zones[0]+={14558127,55144522,55144522};deck.zones[1]={23995346};
+        QVERIFY(!service->startCustomPractice(deck.data(),{}));
+        QVERIFY(!service->startCustomPractice(deck.data(),{14558127,14558127}));
+        QVERIFY(!service->startCustomPractice(deck.data(),{23995346}));
+        const QVariantList opening{14558127,55144522,55144522,89631139,89631139,89631139,89631139};
+        QVERIFY(service->startCustomPractice(deck.data(),opening));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));
+        const auto initial=session.state().scene();QCOMPARE(initial["ownHand"].toList().size(),7);QCOMPARE(initial["ownDeck"].toList().size(),33);
+        QMap<quint32,int> counts;for(const auto& card:initial["ownHand"].toList())++counts[card.toMap()["code"].toUInt()];
+        QCOMPARE(counts[14558127],1);QCOMPARE(counts[55144522],2);QCOMPARE(counts[89631139],4);
+        QTRY_VERIFY(!session.request().isEmpty());const auto request=session.request();
+        QVERIFY(session.answer(request["serial"].toInt(),{0}));QTest::qWait(20);QTRY_VERIFY(!service->busy());
+        QVERIFY(service->canUndo());QVERIFY(service->undoPractice());QTRY_VERIFY(!service->busy());
+        QCOMPARE(session.state().scene(),initial);
+        QVERIFY(service->startCustomPractice(deck.data(),{14558127}));QTRY_VERIFY(!service->busy());
+        QCOMPARE(session.state().scene()["ownHand"].toList().size(),1);QCOMPARE(session.state().scene()["ownDeck"].toList().size(),39);
+        QVERIFY(service->startPractice(deck.data()));QTRY_VERIFY(!service->busy());
+        QCOMPARE(session.state().scene()["ownHand"].toList().size(),5);QVERIFY(!service->canUndo());
+        service->stopPractice();
+    }
     void practiceOpeningActionAndUndo() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
         ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));auto* service=qobject_cast<EngineService*>(client.engine());auto& session=client.duelSession();
@@ -33,13 +66,17 @@ private slots:
         QVERIFY(service->startPractice(deck.data()));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
         QTRY_VERIFY_WITH_TIMEOUT(!session.request().isEmpty() && !service->busy(),15000);
         const auto initial=session.state().scene();
+        QSignalSpy refreshes(&session,&DuelSession::stateChanged);QElapsedTimer responseTime;
         for(int step=0;step<15 && session.state().scene()["ownGrave"].toList().isEmpty();++step) {
             QTRY_VERIFY_WITH_TIMEOUT(!session.request().isEmpty() && !service->busy(),15000);
             const auto request=session.request();const auto options=request["options"].toList();int selected=0;
             for(int i=0;i<options.size();++i)if(options[i].toMap()["action"]==QStringLiteral("发动效果")){selected=i;break;}
+            refreshes.clear();responseTime.start();
             QVERIFY(session.answer(request["serial"].toInt(),{selected}));
             QTest::qWait(20);QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty(),15000);
             QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));
+            qInfo()<<"practice response ms"<<responseTime.elapsed()<<"scene refreshes"<<refreshes.size();
+            QVERIFY2(refreshes.size()<=24,"单次练习响应不应反复刷新大量相同场面");
         }
         QCOMPARE(session.state().scene()["ownGrave"].toList().size(),1);QCOMPARE(session.state().scene()["ownHand"].toList().size(),6);
         int undo=0;

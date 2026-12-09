@@ -13,6 +13,7 @@ int main(int argc,char** argv) {
     auto option=[&](const QString& flag){const int i=args.indexOf(flag);return i>=0?args.value(i+1):QString();};
     try {
         engine::loadContent(option("--data"));
+        if(args.contains("--practice-live")){engine::practiceStream(option("--practice-live"),option("--output"));return 0;}
         if(args.contains("--practice")){engine::practice(option("--practice"),option("--output"));return 0;}
         if(args.contains("--replay")){engine::replay(option("--replay"),option("--output"));return 0;}
         bool ok=false;const int port=option("--host").toInt(&ok);if(!ok || port<1 || port>65535)throw std::runtime_error("本机服务端口无效");

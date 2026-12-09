@@ -20,10 +20,15 @@ QString ClientController::fieldTexture(quint32 code) const {
 }
 
 ClientController::ClientController(QObject* parent):QObject(parent),session_(this) {
-    connect(&session_,&DuelSession::changed,this,[this]{emit sceneChanged();});
+    // 聊天、提示和引擎忙碌状态不需要重建整张场地；场面本身由 stateChanged 通知。
+    connect(&session_,&DuelSession::changed,this,[this,lastActive=false,lastPractice=false]() mutable {
+        const bool active=session_.active(),practice=session_.practiceMode();
+        if(active!=lastActive || practice!=lastPractice){lastActive=active;lastPractice=practice;emit sceneChanged();}
+    });
     connect(&deckEditor_,&DeckDocument::changed,this,[this]{
         if(homeEnabled_ && !deckEditor_.siding() && !deckEditor_.dirty() && !deckEditor_.file().isEmpty())
             QSettings().setValue("home/deck",deckEditor_.file());
+        if(homeMode() && !session_.practiceMode())emit sceneChanged();
     });
     deckEditor_.cardInfo=[this](quint32 code){return catalog_.card(code);};
     connect(&session_,&DuelSession::sideStarted,this,[this]{deckEditor_.beginSide(session_.deck());});
@@ -69,7 +74,7 @@ void ClientController::enableHome() {
         selected=QUrl::fromLocalFile(QDir(root_).filePath("deck/"+(category.isEmpty()?QString():category+"/")+deck+".ydk"));
         if(!QFileInfo::exists(selected.toLocalFile())) {const auto files=deckFiles();selected=files.isEmpty()?QUrl():files.first().toMap()["file"].toUrl();}
     }
-    if(!selected.isEmpty() && deckEditor_.open(selected))restartPractice();
+    if(!selected.isEmpty())deckEditor_.open(selected);
     emit detailChanged();emit sceneChanged();
 }
 bool ClientController::restartPractice(){return engine_.startPractice(deckEditor_.data());}
@@ -235,8 +240,13 @@ QVariantList ClientController::selectedInstances() const {
 
 QVariantMap ClientController::scene() const {
     QVariantMap result;
+    if(homeMode() && !session_.practiceMode()) {
+        const auto deck=deckEditor_.data();QVariantList main,extra;
+        for(const auto& code:deck["main"].toList()){Q_UNUSED(code);main.append(present({0,0,false,true}));}
+        for(const auto& code:deck["extra"].toList())extra.append(present({0,code.toUInt(),true,true}));
+        return {{"ownDeck",main},{"ownExtra",extra}};
+    }
     if(liveMode_) {
-        if(homeMode() && !session_.practiceMode())return {};
         const auto raw=session_.state().scene();
         for(auto i=raw.begin();i!=raw.end();++i) {
             if(homeMode() && (i.key()=="opponentDeck" || i.key()=="opponentExtra" || i.key()=="opponentHand"))continue;

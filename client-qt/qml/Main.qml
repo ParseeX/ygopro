@@ -33,9 +33,8 @@ ApplicationWindow {
     readonly property var session: client.session
     property bool avatarLookupEnabled: true
     property bool exitApproved: false
-    property bool resumeAfterEditor: false
+    readonly property bool preparingPractice: client.homeMode && !session.practiceMode
     function editHomeDeck() {
-        resumeAfterEditor=client.homeMode
         client.engine.stopPractice()
         deckEditorDialog.open()
     }
@@ -273,15 +272,25 @@ ApplicationWindow {
                             Label {text: "自由练习";color:Theme.text;font.pixelSize:20;font.weight:Font.DemiBold}
                             Item {Layout.fillWidth:true}
                             Label {text:client.mycard.loggedIn?client.mycard.username:"";color:Theme.muted}
+                            UiButton {objectName:"homeRestart";text:"重新起手";visible:window.session.practiceMode;enabled:!client.engine.busy;onClicked:client.engine.stopPractice()}
                             UiButton {objectName:"homeConnect";text:"联机";enabled:!client.mycard.busy;onClicked:{client.engine.stopPractice();connectionDialog.open()}}
                             UiButton {objectName:"homeMatch";text:"竞技匹配";primary:true;onClicked:{client.engine.stopPractice();mycardDialog.open()}}
                         }
+                    }
+                    ColumnLayout {
+                        objectName:"practicePreparation";visible:window.preparingPractice;z:6
+                        anchors.horizontalCenter:parent.horizontalCenter
+                        anchors.bottom:parent.bottom;anchors.bottomMargin:20
+                        width:Math.min(440,parent.width-32);spacing:10
                         RowLayout {
-                            width: parent.width; spacing: 8
-                            Label {text:client.deckEditor.title;elide:Text.ElideRight;Layout.fillWidth:true;color:Theme.secondary}
-                            UiButton {objectName:"homeEditDeck";text:"卡组编辑";enabled:!client.mycard.busy;onClicked:window.editHomeDeck()}
-                            UiButton {objectName:"homeRestart";text:"随机开局";enabled:!client.engine.busy && !client.mycard.busy;onClicked:client.restartPractice()}
-                            UiButton {objectName:"homeUndo";text:"回退";enabled:client.engine.canUndo && !client.mycard.busy;onClicked:client.engine.undoPractice()}
+                            Layout.fillWidth:true;spacing:8
+                            Label {objectName:"practiceDeckName";text:"当前卡组："+client.deckEditor.title;Layout.fillWidth:true;elide:Text.ElideRight;color:Theme.text;font.pixelSize:14}
+                            UiButton {objectName:"practiceChangeDeck";text:"更换卡组";enabled:!client.engine.busy && !client.mycard.busy;onClicked:practiceDeckPicker.open()}
+                        }
+                        RowLayout {
+                            Layout.fillWidth:true;spacing:8
+                            UiButton {objectName:"practiceRandomStart";text:"随机起手练习";primary:true;Layout.fillWidth:true;enabled:!client.engine.busy && !client.mycard.busy && client.deckEditor.data.main.length>=5;onClicked:client.restartPractice()}
+                            UiButton {objectName:"practiceCustomStart";text:"自定义起手练习";Layout.fillWidth:true;enabled:!client.engine.busy && !client.mycard.busy && client.deckEditor.data.main.length>=5;onClicked:practiceOpening.open()}
                         }
                     }
                     DuelStatusPanel {
@@ -323,10 +332,10 @@ ApplicationWindow {
                             scene: window.scene
                             homeMode: client.homeMode
                             interaction: duelInteraction
-                            phase: window.session.info.phase || 0
-                            turn: window.session.info.turn || 0
+                            phase: window.preparingPractice ? 0 : window.session.info.phase || 0
+                            turn: window.preparingPractice ? 0 : window.session.info.turn || 0
                             gameNumber: window.session.info.gameNumber || 1
-                            live: client.liveMode
+                            live: client.liveMode && !window.preparingPractice
                             movingInstances: duelAnimations.movingInstances
                             onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
                         }
@@ -378,9 +387,17 @@ ApplicationWindow {
                             buttonHeight: 34 * duelStage.handControlScale
                             textSize: 16 * duelStage.handControlScale
                             z: 5
-                            visible: !window.session.replayMode && (!client.liveMode || !window.session.observer) && (client.liveMode || client.cardCount > 0)
+                            visible: !window.preparingPractice && !window.session.replayMode && (!client.liveMode || !window.session.observer) && (client.liveMode || client.cardCount > 0)
                             enabled: !client.liveMode || window.session.inDuel
                         }
+                    }
+                    UiButton {
+                        objectName:"homeUndo";text:"撤销上一步";z:6
+                        anchors.right:parent.right;anchors.rightMargin:10
+                        anchors.bottom:parent.bottom;anchors.bottomMargin:16+handTimingControls.height
+                        visible:window.session.practiceMode
+                        enabled:client.engine.canUndo && !client.mycard.busy && !duelAnimations.presentationBusy
+                        onClicked:client.engine.undoPractice()
                     }
                 }
                 Rectangle {
@@ -525,9 +542,29 @@ ApplicationWindow {
         onOpened: duelLogList.positionViewAtEnd()
     }
     FileDialog {id:replayOpenFile;title:"播放录像";nameFilters:["YGOPro 录像 (*.yrp)"];onAccepted:client.engine.openReplay(selectedFile)}
-    DeckEditorDialog {id:deckEditorDialog;parent:duelStage;searchHost:editorSearchHost;libraryHost:editorLibraryHost;onClosed: {
-        if(window.resumeAfterEditor){window.resumeAfterEditor=false;client.restartPractice()}
-    }}
+    DeckEditorDialog {id:deckEditorDialog;parent:duelStage;searchHost:editorSearchHost;libraryHost:editorLibraryHost}
+    PracticeOpeningDialog {id:practiceOpening;anchors.centerIn:parent}
+    AnimatedDialog {
+        id:practiceDeckPicker;objectName:"practiceDeckPicker";title:"更换卡组";modal:true;anchors.centerIn:parent
+        width:Math.min(520,window.width-40);height:Math.min(500,window.height-60)
+        property var files:[]
+        onOpened:files=client.deckFiles()
+        ListView {
+            anchors.fill:parent;clip:true;spacing:4;model:practiceDeckPicker.files
+            ScrollBar.vertical:ScrollBar{}
+            delegate:ItemDelegate {
+                required property var modelData
+                required property int index
+                objectName:"practiceDeckChoice-"+index;width:ListView.view.width;height:56
+                contentItem:Column {
+                    spacing:4
+                    Label {width:parent.width;text:modelData.name;color:Theme.text;elide:Text.ElideRight}
+                    Label {text:modelData.modified;color:Theme.muted;font.pixelSize:11}
+                }
+                onClicked:{const file=modelData.file;practiceDeckPicker.close();deckEditorDialog.withSavedDraft(()=>client.deckEditor.open(file))}
+            }
+        }
+    }
     AnimatedDialog {
         id: exitDialog; objectName: "exitDialog"; anchors.centerIn: parent; z: 3000
         title: "退出游戏？"; width: 430; modal: true; closePolicy: Popup.NoAutoClose

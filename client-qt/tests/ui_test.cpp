@@ -19,6 +19,8 @@ class UiSetup : public QObject {
 signals:
     void sentChatsChanged();
 public slots:
+    QString practiceDataRoot() const {return qEnvironmentVariable("YGO_ENGINE_TEST_DATA");}
+    void enablePracticeAnimations() {controller_.duelSession().setPresentationEnabled(true);}
     void dragCard(QQuickItem* from, QQuickItem* to) {
         auto window=from->window();
         const auto start=from->mapToScene(QPointF(from->width()/2,from->height()/2)).toPoint();
