@@ -27,7 +27,7 @@ Item {
         const p=sourceBox.projectionSource
         projection.lightSource=sourceBox.mapToItem(picker,p.x,p.y)
         const lid=sourceBox.lidSurface
-        projection.lidTop=Math.min(...[[0,0],[lid.width,0],[lid.width,lid.height],[0,lid.height]].map(p=>lid.mapToItem(picker,p[0],p[1]).y))
+        projection.lidTop=Math.min(...lid.projectedOutline(picker).map(p=>p.y))
         projection.refreshBeam()
     }
     onOpenedChanged:Qt.callLater(updateProjection)

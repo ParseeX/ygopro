@@ -124,6 +124,7 @@ Item {
             const unopenedChoice=findChild(picker.contentItem,"practiceDeckChoice-0")
             if(unopenedChoice)mouseMove(unopenedChoice,unopenedChoice.width/2,unopenedChoice.height/2)
             wait(100);compare(picker.previewFile,"");verify(!openingGrid.enabled)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-opening.png")
             tryCompare(picker,"opened",true);tryCompare(openingGrid,"enabled",true)
             tryCompare(item("fieldStatusPanel"),"opacity",0)
             verify(picker.files.length>0);tryCompare(box,"opening",1)
@@ -135,10 +136,11 @@ Item {
             const hoveredChoice=findChild(picker.contentItem,"practiceDeckChoice-0")
             mouseMove(hoveredChoice,hoveredChoice.width/2,hoveredChoice.height/2);wait(120)
             mouseClick(hoveredChoice,hoveredChoice.width/2,hoveredChoice.height/2,Qt.RightButton)
+            if(captureDirectory){wait(150);grabImage(ui.contentItem).save(captureDirectory+"/deck-closing.png")}
             tryCompare(picker,"visible",false);compare(String(client.deckEditor.file),originalFile)
             compare(JSON.stringify(client.deckEditor.data),originalData);verify(prep.visible)
             mouseClick(box);tryCompare(picker,"opened",true)
-            picker.files=Array.from({length:30},(_,i)=>({name:["黑猫卡牌","GENESYS 肃声","青眼白龙构筑","王之仆人黑魔术师","终极","魔术师与黑魔女"][i%6],boxKind:["synchro","ritual","fusion","pendulum","link"][i%5],modified:"2026-12-10 12:34",file:actualFiles[i%actualFiles.length].file}))
+            picker.files=Array.from({length:30},(_,i)=>({name:["黑猫卡牌","GENESYS 肃声","青眼白龙构筑","王之仆人黑魔术师","终极","超量卡组","效果怪兽卡组","魔法卡组","陷阱卡组","通常怪兽卡组"][i%10],boxKind:["synchro","ritual","fusion","pendulum","link","xyz","effect","spell","trap","normal"][i%10],modified:"2026-12-10 12:34",file:actualFiles[i%actualFiles.length].file}))
             for(const size of [[1100,760],[1920,1080]]) {
                 ui.width=size[0];ui.height=size[1];wait(500)
                 compare(Math.round(grid.width/grid.cellWidth),5)
@@ -153,6 +155,11 @@ Item {
                 compare(title.color,findChild(picker.contentItem,"deckDateText-1").color,"两张贴纸采用统一字色")
                 const firstBox=findChild(picker.contentItem,"practiceDeckChoice-0")
                 compare(firstBox.width,grid.cellWidth,"卡盒之间不留额外空隙")
+                const outline=box.lidSurface.projectedOutline(stage)
+                const lidTop=Math.min(...outline.map(p=>p.y)),lidBottom=Math.max(...outline.map(p=>p.y))
+                const caseHeight=Math.abs(firstBox.mapToItem(stage,0,firstBox.height).y-firstBox.mapToItem(stage,0,0).y)
+                verify(lidBottom-lidTop<caseHeight*0.45,"竖起的盒盖只露出窄幅内侧，不能大幅后仰")
+                verify(projected.y+projected.height<lidTop,"投影卡表应在完整盒盖（含前折边）上方")
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-choices-"+size[0]+".png")
                 const first=findChild(picker.contentItem,"practiceDeckChoice-0")
                 const before=JSON.stringify(client.deckEditor.data)
@@ -165,6 +172,7 @@ Item {
                 compare(JSON.stringify(client.deckEditor.data),before,"悬停只预览，不替换当前卡组")
                 mouseWheel(first,first.width/2,first.height/2,0,-120)
                 tryVerify(()=>grid.contentY>0)
+                if(captureDirectory){wait(150);grabImage(ui.contentItem).save(captureDirectory+"/deck-colors-second-row-"+size[0]+".png")}
                 mouseWheel(grid,grid.width/2,grid.height/2,0,120)
                 tryVerify(()=>grid.contentY<=grid.originY)
             }

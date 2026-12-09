@@ -16,16 +16,17 @@ private slots:
         auto* service=qobject_cast<EngineService*>(client.engine());auto& session=client.duelSession();
         session.setChainMode(1);session.setPresentationEnabled(true);
         DeckList deck;for(int i=0;i<40;++i)deck.zones[0].append(89631139);
-        QList<int> phases;QList<qint64> times;QElapsedTimer clock;clock.start();
+        QList<int> phases,durations;QList<qint64> times;QElapsedTimer clock;clock.start();
         connect(&session,&DuelSession::animationRequested,this,[&](const QVariantMap& event){
             if(event["kind"]=="banner" && session.state().phase && event["text"]==session.info()["phaseName"]){
-                phases.append(session.state().phase);times.append(clock.elapsed());
+                phases.append(session.state().phase);durations.append(event["duration"].toInt());times.append(clock.elapsed());
             }
         });
         QVERIFY(service->startPractice(deck.data()));
         QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty() && session.state().phase==4,15000);
         QCOMPARE(phases,QList<int>({1,2,4}));
-        QVERIFY2(times[1]-times[0]>=600 && times[2]-times[1]>=600,"抽卡与准备阶段必须分别停留，不可覆盖提示");
+        QCOMPARE(durations,QList<int>({450,450,450}));
+        QVERIFY2(times[1]-times[0]>=400 && times[2]-times[1]>=400,"缩短停留后，抽卡与准备阶段仍须完整展示，不能覆盖提示");
         // 执行一个动作再撤销：恢复进度时不能重新播放整场开局。
         const auto initial=session.state().scene(),request=session.request();const auto options=request["options"].toList();int action=-1;
         for(int i=0;i<options.size();++i)if(options[i].toMap()["label"].toString().contains(QStringLiteral("结束回合"))){action=i;break;}

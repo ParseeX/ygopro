@@ -131,13 +131,13 @@ Item {
             c.fillStyle="#55c6ffeb";c.beginPath();c.ellipse(projection.sourceX-3,height-2,6,2);c.fill()
             c.strokeStyle="#24a8e2cf";c.lineWidth=1
             c.beginPath();c.moveTo(4,0);c.lineTo(projection.sourceX-2,height);c.moveTo(width-4,0);c.lineTo(projection.sourceX+2,height);c.stroke()
-            // 盒盖是不透明实体：用实际投影后的四角遮挡光束，而非固定遮罩。
+            // 盒盖是不透明实体，折边与厚度一起遮挡光束。
             const lid=projection.beamOccluder
             if(lid) {
-                const points=[[0,0],[lid.width,0],[lid.width,lid.height],[0,lid.height]].map(p=>lid.mapToItem(beam,p[0],p[1]))
+                const points=lid.projectedOutline?lid.projectedOutline(beam):[[0,0],[lid.width,0],[lid.width,lid.height],[0,lid.height]].map(p=>lid.mapToItem(beam,p[0],p[1]))
                 c.globalCompositeOperation="destination-out";c.fillStyle="#ffffff"
                 c.beginPath();c.moveTo(points[0].x,points[0].y)
-                for(let i=1;i<4;++i)c.lineTo(points[i].x,points[i].y)
+                for(let i=1;i<points.length;++i)c.lineTo(points[i].x,points[i].y)
                 c.closePath();c.fill();c.globalCompositeOperation="source-over"
             }
         }

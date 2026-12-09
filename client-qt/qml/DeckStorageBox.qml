@@ -19,15 +19,18 @@ AbstractButton {
     property real tiltDegrees: 20
     property real cameraDistance: 90 * Math.sqrt(8*8 + 7.8*7.8)
     readonly property real bodyHeight: 112
-    readonly property real lidThickness: 12
-    property real lift: hovered || lidMouse.containsMouse || activeFocus || opened ? 6 : 0
+    readonly property real lidThickness: 8
+    readonly property real lift: 0
     readonly property real lidHeight: bodyHeight + lidThickness + lift
     readonly property var projectionSource:pointAt(width/2,-5,bodyHeight-6)
     property real opening: opened ? 1 : 0
     Behavior on opening { NumberAnimation { duration:520;easing.type:Easing.InOutCubic } }
-    readonly property real lidAngle:Math.max(0,(opening-0.18)/0.82)*Math.PI*115/180
-    readonly property bool innerLid:lidAngle>Math.PI/2
-    readonly property var lidTopCorners:lidAt(lidHeight,3)
+    readonly property real lidAngle:Math.max(0,(opening-0.18)/0.82)*Math.PI*102/180
+    readonly property bool innerLid: {
+        const a=tiltDegrees*Math.PI/180
+        return -Math.sin(lidAngle)*(360+cameraDistance*Math.sin(a)-fieldY)
+            +Math.cos(lidAngle)*(cameraDistance*Math.cos(a)-bodyHeight)<0
+    }
     readonly property var lidCorners:lidAt(innerLid?bodyHeight+lift:lidHeight,3)
     property alias lidSurface:lid
     function lidAt(z,inset) {
@@ -35,19 +38,26 @@ AbstractButton {
         return [[-n,-n],[width+n,-n],[width+n,height+n],[-n,height+n]].map(p=>
             pointAt(p[0],-n+(p[1]+n)*Math.cos(a)-thickness*Math.sin(a),base+(p[1]+n)*Math.sin(a)+thickness*Math.cos(a)))
     }
-    function flapAt(thickness){
-        // 前侧磁吸折边先掀起，再随整片盒盖绕后铰链翻开。
-        const a=lidAngle,fold=(90-35*Math.min(1,opening/0.18))*Math.PI/180,b=a-fold
-        const y=-3+(height+6)*Math.cos(a),z=bodyHeight+lift+(height+6)*Math.sin(a)
-        return [[-3,0],[width+3,0],[width+3,26],[-3,26]].map(p=>
-            pointAt(p[0],y+p[1]*Math.cos(b)-thickness*Math.sin(b),z+p[1]*Math.sin(b)+thickness*Math.cos(b)))
+    function lidProfile() {
+        // 主盖与磁吸折边共用一个闭合截面，转角处不再拼接两块独立薄板。
+        const t=lidThickness,length=height+6,flap=26
+        const fold=(1-Math.min(1,opening/0.18))*Math.PI/2
+        const endY=length+flap*Math.cos(fold),endZ=t-flap*Math.sin(fold)
+        if(fold<0.0001)return [[0,t],[length+flap,t],[length+flap,0],[0,0]]
+        return [[0,t],[length,t],[endY,endZ],
+            [endY-t*Math.sin(fold),endZ-t*Math.cos(fold)],
+            [length-t*Math.tan(fold/2),0],[0,0]]
+    }
+    function lidVertex(x,p) {
+        const a=lidAngle
+        return {x:x,y:-3+p[0]*Math.cos(a)-p[1]*Math.sin(a),
+            z:bodyHeight+p[0]*Math.sin(a)+p[1]*Math.cos(a)}
     }
     implicitWidth: 386; implicitHeight: 120
     readonly property int slotCount:5
     padding:0;hoverEnabled:true
     opacity:enabled?1:0.6
     Accessible.name:"当前卡组："+deckName+"，更换卡组"
-    Behavior on lift { NumberAnimation { duration:150 } }
     function pointAt(px,py,z) {
         const raised=Geometry.stackLift(z,fieldX+px,fieldY+py,tiltDegrees,cameraDistance)
         return {x:px+raised.x,y:py+raised.y}
@@ -56,7 +66,8 @@ AbstractButton {
         const n=inset || 0
         return [[-n,-n],[width+n,-n],[width+n,height+n],[-n,height+n]].map(p=>pointAt(p[0],p[1],z))
     }
-    onLidCornersChanged:shell.requestPaint()
+    onLidCornersChanged:{shell.requestPaint();lidShell.requestPaint()}
+    onOpeningChanged:lidShell.requestPaint()
     background: Canvas {
         id:shell
         readonly property real margin:300
@@ -122,11 +133,6 @@ AbstractButton {
                 }
                 c.globalAlpha=1
             }
-            const bottom=box.lidAt(box.bodyHeight+box.lift,3)
-            sides(bottom,box.lidTopCorners,"#191d22","#677078")
-            const flap=box.flapAt(6)
-            sides(box.flapAt(0),flap,"#1f2429","#59636d")
-            face(flap,"#30363c","#777f87")
         }
     }
     contentItem: Item {
@@ -165,30 +171,75 @@ AbstractButton {
                 }
             }
         }
+        Canvas {
+            id:lidShell;z:3
+            readonly property real margin:300
+            x:-margin;y:-margin;width:box.width+margin*2;height:box.height+margin*2
+            antialiasing:true
+            onPaint: {
+                const c=getContext("2d");c.reset();c.translate(margin,margin)
+                const profile=box.lidProfile(),left=profile.map(p=>box.lidVertex(-3,p)),right=profile.map(p=>box.lidVertex(box.width+3,p))
+                const a=box.tiltDegrees*Math.PI/180
+                const camera={x:500-box.fieldX,y:360+box.cameraDistance*Math.sin(a)-box.fieldY,z:box.cameraDistance*Math.cos(a)}
+                const faces=[]
+                function add(points,color) {
+                    const p=points[0],u={x:points[1].x-p.x,y:points[1].y-p.y,z:points[1].z-p.z}
+                    const v={x:points[2].x-p.x,y:points[2].y-p.y,z:points[2].z-p.z}
+                    const normal={x:u.y*v.z-u.z*v.y,y:u.z*v.x-u.x*v.z,z:u.x*v.y-u.y*v.x}
+                    if(normal.x*(camera.x-p.x)+normal.y*(camera.y-p.y)+normal.z*(camera.z-p.z)<=0)return
+                    faces.push({points:points,color:color,depth:points.reduce((sum,q)=>sum+q.y*Math.sin(a)+q.z*Math.cos(a),0)/points.length})
+                }
+                for(let i=0;i<profile.length;++i){
+                    const j=(i+1)%profile.length
+                    const flat=profile.length===4
+                    const outer=flat?i===0:i<2,inner=flat?i===2:i===3 || i===4
+                    add([left[i],right[i],right[j],left[j]],outer?"#34393f":inner?"#3a4046":"#252a30")
+                }
+                add(left,"#292e34");add(right.slice().reverse(),"#292e34")
+                faces.sort((a,b)=>a.depth-b.depth)
+                const edges={}
+                for(const face of faces){
+                    const points=face.points.map(p=>box.pointAt(p.x,p.y,p.z))
+                    c.beginPath();c.moveTo(points[0].x,points[0].y)
+                    for(let i=1;i<points.length;++i)c.lineTo(points[i].x,points[i].y)
+                    c.closePath();c.fillStyle=face.color;c.fill()
+                    face.points.forEach((p,i)=>{
+                        const q=face.points[(i+1)%face.points.length]
+                        const key=[JSON.stringify(p),JSON.stringify(q)].sort().join("|")
+                        if(edges[key])edges[key].count++
+                        else edges[key]={p:p,q:q,count:1}
+                    })
+                }
+                // 只描可见表面的外轮廓，隐藏的背边与相邻面接缝都不透画出来。
+                c.strokeStyle="#596168";c.lineWidth=0.7
+                for(const edge of Object.values(edges)){
+                    if(edge.count!==1)continue
+                    const p=box.pointAt(edge.p.x,edge.p.y,edge.p.z),q=box.pointAt(edge.q.x,edge.q.y,edge.q.z)
+                    c.beginPath();c.moveTo(p.x,p.y);c.lineTo(q.x,q.y);c.stroke()
+                }
+            }
+        }
         Item {
             id:lid
-            z:3
+            z:4
             objectName:"deckBoxLid"
             width:box.width;height:box.height
             transform:Matrix4x4 {matrix:Geometry.matrix(box.lidCorners,lid.width,lid.height)}
-            Rectangle {
-                anchors.fill:parent;radius:3
-                gradient:Gradient {
-                    GradientStop {position:0;color:box.innerLid?"#41464c":"#34393f"}
-                    GradientStop {position:1;color:box.innerLid?"#30363c":"#252a30"}
+            function projectedOutline(target) {
+                // 光束遮挡包含展开后的前折边和盖子厚度，不能只取主盖四角。
+                const profile=box.lidProfile(),points=[]
+                for(const x of [-3,box.width+3])for(const p of profile){
+                    const v=box.lidVertex(x,p),q=box.pointAt(v.x,v.y,v.z)
+                    points.push(box.mapToItem(target,q.x,q.y))
                 }
-                border.color:"#777f87"
-                Rectangle {anchors.fill:parent;anchors.margins:4;radius:2;color:"transparent";border.color:"#1c2127"}
-                Canvas {
-                    anchors.fill:parent
-                    onPaint:{
-                        const c=getContext("2d");c.reset();c.fillStyle="#0bd0d5db"
-                        for(let y=8;y<height-8;y+=4)for(let x=8;x<width-8;x+=5){const n=(x*13+y*7)%11;if(n<4)c.fillRect(x,y,1,n===0?2:1)}
-                        c.fillStyle="#53737c85"
-                        for(let x=8;x<width-8;x+=5){c.fillRect(x,6,2,0.6);c.fillRect(x,height-7,2,0.6)}
-                        for(let y=10;y<height-10;y+=5){c.fillRect(6,y,0.6,2);c.fillRect(width-7,y,0.6,2)}
-                    }
-                }
+                points.sort((a,b)=>a.x-b.x || a.y-b.y)
+                function cross(a,b,c){return (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)}
+                function half(list){const result=[];for(const p of list){while(result.length>1 && cross(result[result.length-2],result[result.length-1],p)<=0)result.pop();result.push(p)}return result}
+                const lower=half(points),upper=half(points.slice().reverse())
+                return lower.slice(0,-1).concat(upper.slice(0,-1))
+            }
+            Item {
+                anchors.fill:parent
                 Rectangle {visible:!box.innerLid;x:24;y:7;width:3;height:parent.height-14;color:"#929da8"}
                 Item {
                     anchors.fill:parent;opacity:Math.max(0,1-box.opening*4)

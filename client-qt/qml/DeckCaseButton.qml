@@ -9,28 +9,37 @@ AbstractButton {
     property string modified:""
     property int deckIndex:0
     property string boxKind:"normal"
-    readonly property color faceColor:({fusion:"#574364",ritual:"#36546e",synchro:"#929b99",xyz:"#262c35",link:"#285a7c",pendulum:"#805336",effect:"#805336",spell:"#316454",trap:"#75435f",normal:"#897044"})[boxKind] || "#897044"
+    // 保留卡面类型色；用低反差的漫反射明暗表现哑光，不靠压暗底色制造厚度。
+    readonly property color faceColor:({fusion:"#aa82c5",ritual:"#6b9fca",synchro:"#dcded8",xyz:"#303138",link:"#397eb6",pendulum:"#c28b58",effect:"#c28b58",spell:"#399c8b",trap:"#b76c97",normal:"#d8bd73"})[boxKind] || "#d8bd73"
+    property color surfaceColor:hovered?Qt.lighter(faceColor,1.025):faceColor
+    Behavior on surfaceColor {ColorAnimation {duration:130}}
     readonly property color ink:"#34464c"
     objectName:"practiceDeckChoice-"+deckIndex
     hoverEnabled:true
     padding:0
     background:Item {
-        // 翻盖套盒的正投影：上盖包住盒身，双道包边延续参考卡盒的结构。
+        // 上盖包住盒身；各类卡盒共用柔和面光与单道压边。
         Rectangle {
             x:1;y:2;width:parent.width-2;height:parent.height-3;radius:4
-            color:control.hovered?Qt.lighter(control.faceColor,1.05):control.faceColor
-            border.color:control.hovered || control.activeFocus?Theme.own:Qt.darker(control.faceColor,1.35)
-            Behavior on color {ColorAnimation {duration:130}}
-            Rectangle {visible:control.boxKind==="pendulum";x:1;y:parent.height*0.43;width:parent.width-2;height:parent.height*0.57-1;radius:3;color:"#316454"}
-            Rectangle {x:5;y:7;width:parent.width-10;height:parent.height-13;radius:1;color:"transparent";border.color:Qt.lighter(control.faceColor,1.18)}
-            Rectangle {x:8;y:9;width:parent.width-16;height:parent.height-18;color:"transparent";border.color:Qt.darker(control.faceColor,1.12)}
-            Rectangle {x:1;y:parent.height*0.43-1;width:parent.width-2;height:4;color:Qt.darker(control.faceColor,1.6)}
-            Rectangle {x:1;y:parent.height-4;width:parent.width-2;height:3;radius:1;color:Qt.darker(control.faceColor,1.4)}
+            gradient:Gradient {
+                GradientStop {position:0;color:control.surfaceColor}
+                GradientStop {position:1;color:Qt.darker(control.surfaceColor,1.055)}
+            }
+            border.color:control.hovered || control.activeFocus?Theme.own:Qt.darker(control.faceColor,1.24)
+            Rectangle {
+                visible:control.boxKind==="pendulum";x:1;y:parent.height*0.43;width:parent.width-2;height:parent.height*0.57-1;radius:3
+                gradient:Gradient {GradientStop {position:0;color:"#399c8b"} GradientStop {position:1;color:"#369384"}}
+            }
+            Rectangle {x:5;y:7;width:parent.width-10;height:parent.height-13;radius:2;color:"transparent";border.color:Qt.darker(control.faceColor,1.09)}
+            Rectangle {x:1;y:parent.height*0.43-1;width:parent.width-2;height:3;color:Qt.darker(control.faceColor,1.22)}
+            Rectangle {x:1;y:parent.height-3;width:parent.width-2;height:2;radius:1;color:Qt.darker(control.faceColor,1.2)}
             Rectangle {
                 x:-1;y:-1;width:parent.width+2;height:parent.height*0.43;radius:4
-                color:control.hovered?Qt.lighter(control.faceColor,1.1):Qt.lighter(control.faceColor,1.04)
-                border.color:Qt.lighter(control.faceColor,1.18)
-                Rectangle {x:5;y:3;width:parent.width-10;height:parent.height-4;radius:2;color:"transparent";border.color:Qt.lighter(control.faceColor,1.12)}
+                gradient:Gradient {
+                    GradientStop {position:0;color:Qt.lighter(control.surfaceColor,1.015)}
+                    GradientStop {position:1;color:Qt.darker(control.surfaceColor,1.025)}
+                }
+                border.color:Qt.darker(control.faceColor,1.12)
             }
         }
     }
@@ -38,8 +47,8 @@ AbstractButton {
         Rectangle {
             objectName:"deckNameSticker-"+control.deckIndex
             x:7;y:5;width:parent.width-14;height:parent.height*0.43-9
-            color:"#c8ccbf";radius:1;rotation:-0.6
-            border.color:"#a5ac9f";border.width:0.5
+            color:"#e3e1d3";radius:1;rotation:-0.6
+            border.color:"#babdb2";border.width:0.5
             Text {
                 objectName:"practiceDeckTitle-"+control.deckIndex
                 anchors.fill:parent;anchors.margins:3
@@ -51,7 +60,7 @@ AbstractButton {
         }
         Rectangle {
             x:9;y:parent.height*0.72;width:parent.width-18;height:control.compact?20:30
-            radius:1;color:"#c8ccbf";rotation:-1
+            radius:1;color:"#e3e1d3";rotation:-1
             Text {
                 anchors.centerIn:parent
                 objectName:"deckDateText-"+control.deckIndex
