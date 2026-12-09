@@ -284,6 +284,7 @@ Item {
                         }
                         MouseArea { anchors.fill: parent; enabled: parent.actionable; onClicked: field.interaction.activateZone(modelData.player, modelData.location) }
                         CardPile {
+                            id: zonePile
                             objectName: "cardPile-" + modelData.player + "-" + modelData.location
                             anchors.centerIn: parent
                             anchors.alignWhenCentered: false
@@ -302,13 +303,21 @@ Item {
                             }
                         }
                         Rectangle {
-                            anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 7 }
-                            width: 82; height: 25; color: "transparent"
+                            objectName: "pileCountBadge-" + modelData.player + "-" + modelData.location
+                            readonly property int total: (modelData.cards || []).length
+                            readonly property int faceUp: (modelData.cards || []).filter(c => c.faceDown === false).length
+                            visible: total > 0
+                            // 数量贴在顶牌中心，随实体厚度抬升；不跟随对手牌面倒转。
+                            x: zonePile.x + zonePile.width / 2 + zonePile.topLift.x - width / 2
+                            y: zonePile.y + zonePile.height / 2 + zonePile.topLift.y - height / 2
+                            width: countText.implicitWidth + 14; height: countText.implicitHeight + 8
+                            radius: 9; color: "#d90c1420"; border.color: "#64708090"; border.width: 0.6
                             Text {
+                                id: countText
+                                objectName: "pileCount-" + modelData.player + "-" + modelData.location
                                 anchors.centerIn: parent
-                                text: modelData.name + "  " + (modelData.cards ? modelData.cards.length : modelData.count || 0)
-                                color: "#c3d1dc"; font.pixelSize: 14
-                                style: Text.Outline; styleColor: "#101722"
+                                text: String(parent.total) + (modelData.location === 64 ? " (" + parent.faceUp + ")" : "")
+                                color: "#fff184"; font.pixelSize: 22
                             }
                         }
                     }
