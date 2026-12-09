@@ -108,7 +108,7 @@ void ClientController::createPreview() {
     zones_["opponentBanished"] = {{104, 23434538, true, false}, {105, 0, false, true}};
     zones_["ownBanished"] = {{106, 14558127, true, false}};
     zones_["ownGrave"] = {{107, 10045474, true, false}, {108, 83764718, true, false}, {109, 23434538, true, false}};
-    zones_["opponentHand"] = {{1, 0, false, true}, {2, 0, false, true}, {3, 0, false, true}, {4, 0, false, true}};
+    zones_["opponentHand"] = {{1, 0, false, true}, {2, 0, false, true}, {3, 0, false, true}, {4, 0, false, true}, {5, 0, false, true}};
     zones_["ownHand"] = {{11, 89631139, true, false}, {12, 89631139, true, false}, {13, 14558127, true, false},
                          {14, 10045474, true, false}, {15, 83764718, true, false}};
     zones_["opponentSpells"] = {{21, 0, true, false}, {22, 0, false, true}, {23, 0, true, false}, {24, 0, true, false}, {25, 0, true, false}};
@@ -116,6 +116,15 @@ void ClientController::createPreview() {
     zones_["extraMonsters"] = {{36, 0, true, false}, {37, 0, true, false}};
     zones_["ownMonsters"] = {{41, 0, true, false}, {42, 89631139, true, false}, {43, 0, true, false}, {44, 0, true, false}, {45, 0, true, false}};
     zones_["ownSpells"] = {{51, 0, true, false}, {52, 0, true, false}, {53, 10045474, true, true}, {54, 0, true, false}, {55, 0, true, false}};
+    // 预览抽走五张手牌后的主卡组厚度，额外各十五张；对方包含一张表侧灵摆卡。
+    zones_["ownDeck"].clear();zones_["opponentDeck"].clear();
+    zones_["ownExtra"].clear();zones_["opponentExtra"].clear();
+    for(int i=0;i<35;++i)zones_["ownDeck"].push_back({200+i,0,false,true});
+    for(int i=0;i<55;++i)zones_["opponentDeck"].push_back({300+i,0,false,true});
+    const quint32 extraCards[]={23995346,44508094,84013237,38342335,5821478};
+    for(int i=0;i<15;++i)zones_["ownExtra"].push_back({400+i,extraCards[i%5],true,true});
+    for(int i=0;i<14;++i)zones_["opponentExtra"].push_back({500+i,0,false,true});
+    zones_["opponentExtra"].push_back({514,16178681,true,false});
 }
 
 QVariantMap ClientController::present(const Instance& c) const {
