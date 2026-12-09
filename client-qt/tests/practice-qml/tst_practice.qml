@@ -173,11 +173,24 @@ Item {
                 const top=first.mapToItem(tip.parent,first.width/2,0)
                 verify(Math.abs(tip.y+tip.height+6-top.y)<2,"提示框贴紧实际屏幕上的卡盒")
                 compare(JSON.stringify(client.deckEditor.data),before,"悬停只预览，不替换当前卡组")
+                const previousY=grid.contentY
                 mouseWheel(first,first.width/2,first.height/2,0,-120)
-                tryVerify(()=>grid.contentY>0)
+                verify(grid.changingPage,"换组需要短暂过渡，不能直接跳页")
+                compare(grid.contentY,previousY,"旧组淡出前保留原位置")
+                verify(!first.enabled,"换组时不能误选正在消失的卡盒")
+                tryVerify(()=>grid.opacity<0.95)
+                tryVerify(()=>!grid.changingPage && grid.contentY>previousY)
+                compare(grid.opacity,1)
                 if(captureDirectory){wait(150);grabImage(ui.contentItem).save(captureDirectory+"/deck-colors-second-row-"+size[0]+".png")}
                 mouseWheel(grid,grid.width/2,grid.height/2,0,120)
-                tryVerify(()=>grid.contentY<=grid.originY)
+                tryVerify(()=>!grid.changingPage && grid.contentY<=grid.originY)
+                // 边界不闪烁；连续滚轮合并到最后一组。
+                mouseWheel(grid,grid.width/2,grid.height/2,0,120);verify(!grid.changingPage)
+                mouseWheel(grid,grid.width/2,grid.height/2,0,-120)
+                mouseWheel(grid,grid.width/2,grid.height/2,0,-120)
+                tryVerify(()=>!grid.changingPage && Math.abs(grid.contentY-grid.originY-2*grid.cellHeight)<1)
+                compare(grid.opacity,1)
+                grid.positionViewAtBeginning()
             }
             picker.files=actualFiles;grid.positionViewAtBeginning();wait(50)
             const choice=findChild(picker.contentItem,"practiceDeckChoice-0"),chosen=picker.files[0].name

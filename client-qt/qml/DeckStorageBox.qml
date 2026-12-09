@@ -19,7 +19,7 @@ AbstractButton {
     property real tiltDegrees: 20
     property real cameraDistance: 90 * Math.sqrt(8*8 + 7.8*7.8)
     readonly property real bodyHeight: 112
-    readonly property real lidThickness: 4
+    readonly property real lidThickness: 2.5
     readonly property real lift: 0
     readonly property real lidHeight: bodyHeight + lidThickness + lift
     readonly property var projectionSource:pointAt(width/2,-5,bodyHeight-6)
@@ -161,12 +161,36 @@ AbstractButton {
                 x:6;y:6;width:parent.width-12;height:parent.height-12
                 clip:true;model:box.files;cellWidth:width/5;cellHeight:height
                 boundsBehavior:Flickable.StopAtBounds;flickableDirection:Flickable.VerticalFlick
+                property real pendingScrollY:0
+                readonly property bool changingPage:pageTransition.running
+                function resetPageTransition(){pageTransition.stop();opacity=1;pendingScrollY=contentY}
+                function scrollBy(delta){
+                    const base=changingPage?pendingScrollY:contentY
+                    const next=Math.max(originY,Math.min(originY+Math.max(0,contentHeight-height),base-delta))
+                    if(Math.abs(next-base)<0.01)return
+                    pendingScrollY=next
+                    if(!changingPage)pageTransition.start()
+                }
+                onEnabledChanged:if(!enabled)resetPageTransition()
+                onModelChanged:resetPageTransition()
+                onHeightChanged:resetPageTransition()
+                SequentialAnimation {
+                    id:pageTransition
+                    NumberAnimation {target:deckGrid;property:"opacity";to:0;duration:80;easing.type:Easing.InQuad}
+                    ScriptAction {script:deckGrid.contentY=deckGrid.pendingScrollY}
+                    NumberAnimation {target:deckGrid;property:"opacity";to:1;duration:120;easing.type:Easing.OutQuad}
+                    onFinished:{
+                        // 快速滚轮只保留最新目标，淡入中不重启动画或积压整串翻页。
+                        if(Math.abs(deckGrid.pendingScrollY-deckGrid.contentY)>0.01)
+                            Qt.callLater(()=>{if(deckGrid.enabled && !pageTransition.running)pageTransition.start()})
+                    }
+                }
                 ScrollBar.vertical:ScrollBar {policy:ScrollBar.AsNeeded;width:3}
                 WheelHandler {
                     target:null
                     onWheel:event=>{
                         const delta=event.pixelDelta.y || event.angleDelta.y/120*deckGrid.cellHeight
-                        deckGrid.contentY=Math.max(deckGrid.originY,Math.min(deckGrid.originY+Math.max(0,deckGrid.contentHeight-deckGrid.height),deckGrid.contentY-delta))
+                        deckGrid.scrollBy(delta)
                         event.accepted=true
                     }
                 }
@@ -176,6 +200,7 @@ AbstractButton {
                     width:deckGrid.cellWidth;height:deckGrid.cellHeight
                     DeckCaseButton {
                         x:0;y:0;width:parent.width;height:parent.height
+                        enabled:!deckGrid.changingPage
                         compact:true;deckIndex:index;deckName:modelData.name;modified:modelData.modified
                         boxKind:modelData.boxKind || "normal"
                         onHoveredChanged:{if(hovered)box.previewRequested(modelData.file);else if(!activeFocus)box.previewCancelled(modelData.file)}
