@@ -98,6 +98,7 @@ public:
     QVariantMap request() const { return request_; }
     const DuelState& state() const { return state_; }
     void setPresentationEnabled(bool enabled) {presentationEnabled_=enabled;}
+    Q_INVOKABLE void setAnimationBusy(bool busy) {animationBusy_=busy;}
     bool quickAnimation=true,drawSingleChain=false;
     std::function<QString(quint32)> cardName;
     std::function<QString(quint32)> description;
@@ -122,6 +123,7 @@ private:
     QVector<QList<QByteArray>> replaySteps_;
     QTimer replayTimer_;
     bool replayMode_=false,replayPlaying_=false;
+    bool animationBusy_=false;
     int replayPosition_=0,replayPerspective_=0;
     double replaySpeed_=1;
     void receive();

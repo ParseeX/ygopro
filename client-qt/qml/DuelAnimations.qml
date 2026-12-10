@@ -23,6 +23,8 @@ Item {
     readonly property var chainLinks: client.session.info.chainLinks || []
     readonly property int activeCount: flights.length
     readonly property bool presentationBusy: activeCount > 0 || bannerAnimation.running
+    // 等待后续消息才能落位的超量素材不是正在播放的动画，不能阻塞录像推进。
+    readonly property bool transitionBusy: flights.some(f=>f.motion!=="overlayHold") || bannerAnimation.running
     // 取对象与效果提示只是原地高亮，不能从侧栏列表或场上牌堆移除实体卡。
     readonly property var movingInstances: heldInstances.concat(flights
         .filter(f => f.motion!=="target" && f.motion!=="highlight")
@@ -121,7 +123,7 @@ Item {
         if(event.kind === "zones") {hintedZones=event.mask;zoneHintTimer.interval=event.duration || 200;zoneHintTimer.restart();return}
         if(event.kind === "showCard") {
             if(!event.card || !event.card.code) return
-            const show=showCardComponent.createObject(animationSurface,{card:displayCard(event.card),style:event.style || "activate",number:event.number || 0,duration:event.duration || 200})
+            const show=showCardComponent.createObject(animationSurface,{card:displayCard(event.card),style:event.style || "activate",number:event.number || 0,duration:event.duration || 500})
             if(show)flights=flights.concat([show])
             return
         }
@@ -176,7 +178,8 @@ Item {
             property int location:1
             property int duration:500
             property real progress:0
-            readonly property real offset:Math.sin(progress*Math.PI*8)*7*Math.sin(progress*Math.PI)
+            readonly property int cycles:Math.max(1,Math.min(4,Math.floor(duration/125)))
+            readonly property real offset:Math.sin(progress*Math.PI*2*cycles)*7*Math.sin(progress*Math.PI)
             NumberAnimation on progress {
                 from:0;to:1;duration:shuffle.duration
                 onFinished:animationSurface.finish(shuffle)
@@ -273,7 +276,7 @@ Item {
             // 延迟抽出的卡留在实体牌堆中，不用飞行副本盖住数量标签。
             visible:departed || !sourceLocation || [1,64].indexOf(sourceLocation.location)<0 || motion!=="move"
             z: finalCard.location===128 ? -1 : 0
-            opacity: motion==="appear" ? progress : motion==="disappear" ? 1-progress : motion==="target" ? 0.15+0.85*Math.abs(Math.cos(progress*Math.PI*3)) : 1
+            opacity: motion==="appear" ? progress : motion==="disappear" ? 1-progress : motion==="target" ? 0.15+0.85*Math.abs(Math.cos(progress*Math.PI*(duration<200?1:3))) : 1
             transform: Matrix4x4 { matrix: Geometry.matrix(flight.pose.corners) }
             CardTile {
                 id: flyingCard
@@ -328,7 +331,7 @@ Item {
             property var card
             property string style
             property int number: 0
-            property int duration: 200
+            property int duration: 500
             property real progress: 0
             readonly property bool summoning:style==="summon" || style==="special"
             readonly property color lightColor:style==="special"?Theme.link:summoning?Theme.own:Theme.gold

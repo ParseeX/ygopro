@@ -31,6 +31,7 @@ int locationString(int location,int sequence) {
 }
 DuelSession::DuelSession(QObject* parent):QObject(parent) {
     replayTimer_.setSingleShot(true);
+    replayTimer_.setTimerType(Qt::PreciseTimer);
     connect(&replayTimer_,&QTimer::timeout,this,&DuelSession::stepReplay);
     presentationTimer_.setSingleShot(true);
     presentationTimer_.setTimerType(Qt::PreciseTimer);
@@ -612,7 +613,9 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         if(kind=="banner")event["duration"]=500;
         // 原版 WaitFrameSignal 的快速模式将长等待限制到 12 帧（200 ms）。
         // 洗牌和连锁闪动由多个短步骤组成，保留它们的完整节奏。
-        else if(kind=="showCard" || kind=="attack")event["duration"]=200;
+        // 中央展示含显现与退场；原版的 12 帧等待不能代替整个显示周期。
+        else if(kind=="showCard")event["duration"]=500;
+        else if(kind=="attack")event["duration"]=200;
         else if(kind=="move" || kind=="position" || kind=="peek")event["duration"]=qMin(167,event["duration"].toInt());
         else if(kind=="target") {event["delay"]=event["delay"].toInt()/500*200;event["duration"]=200;}
         else if(kind=="shuffleHand")event["duration"]=350;

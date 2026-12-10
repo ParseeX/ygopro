@@ -708,6 +708,7 @@ Item {
             animation.play({kind:"overlayHold",duration:0,from:{location:4},to:{location:4},fromCard:card,card:card})
             const hold=animation.flights[0];wait(200)
             compare(hold.progress,0);compare(animation.activeCount,1)
+            compare(animation.transitionBusy,false,"等待落位的素材不能卡住录像消息")
             animation.play({kind:"move",duration:80,from:{location:4},to:{location:132},fromCard:card,card:card})
             compare(animation.activeCount,1);tryCompare(animation,"activeCount",0)
         }
@@ -768,7 +769,7 @@ Item {
                 animation.play({kind:"showCard",style:style,card:{code:89631139,known:true}})
                 const show=animation.flights[0],body=show.presentation
                 findChild(show,"showCardTimeline").pause()
-                compare(show.duration,200)
+                compare(show.duration,500)
                 show.progress=0;compare(body.opacity,0);compare(body.scale,0.94);verify(body.y>0)
                 show.progress=0.13;verify(body.opacity>0 && body.opacity<1);verify(body.scale>0.94 && body.scale<1)
                 show.progress=0.4;compare(body.opacity,1);compare(body.scale,1);compare(body.y,0);compare(body.rotation,0)
@@ -784,6 +785,18 @@ Item {
         function test_stationaryHintsKeepGraveSlots_data(){
             return [{tag:"target-middle",kind:"target",index:1},{tag:"target-top",kind:"target",index:2},
                 {tag:"highlight",kind:"highlight",index:1}]
+        }
+        function test_zzzFastReplayWaitsForVisibleAnimation(){
+            const animation=item("duelAnimations"),session=client.session
+            let overlaps=0
+            const observe=()=>{if(animation.presentationBusy)++overlaps}
+            session.stateChanged.connect(observe)
+            try {
+                verify(testDriver.startFastReplayFixture())
+                tryCompare(session,"replayPlaying",false,5000)
+                compare(session.replayPosition,4)
+                compare(overlaps,0,"录像不能在上一段实际动画结束前替换场面")
+            } finally {session.stateChanged.disconnect(observe);session.leave()}
         }
         function test_stationaryHintsKeepGraveSlots(data){
             const cards=[901,902,903].map(id=>({instance:id,code:89631139,known:true,location:16}))

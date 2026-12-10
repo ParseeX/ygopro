@@ -22,6 +22,17 @@ signals:
 public slots:
     QString practiceDataRoot() const {return qEnvironmentVariable("YGO_ENGINE_TEST_DATA");}
     void enablePracticeAnimations() {controller_.duelSession().setPresentationEnabled(true);}
+    bool startFastReplayFixture() {
+        using namespace ygo::quick;
+        auto& session=controller_.duelSession();session.leave();session.setPresentationEnabled(true);session.setReplaySpeed(4);
+        QByteArray start=QByteArray::fromHex("040005");wire::u32(start,8000);wire::u32(start,8000);
+        for(int p=0;p<2;++p){wire::u16(start,40);wire::u16(start,15);}
+        QByteArray draw=QByteArray::fromHex("5a0001");wire::u32(draw,89631139);
+        const QByteArray metadata="{\"players\":[\"first\",\"second\"]}";
+        QByteArray cache="YGEC1\n";wire::u32(cache,metadata.size());cache+=metadata;
+        for(const auto& frame:{start,draw,draw,draw}){wire::u32(cache,frame.size());cache+=frame;}
+        if(!session.loadReplay(cache))return false;session.playReplay(true);return true;
+    }
     void dragCard(QQuickItem* from, QQuickItem* to) {
         auto window=from->window();
         const auto start=from->mapToScene(QPointF(from->width()/2,from->height()/2)).toPoint();

@@ -82,8 +82,13 @@ void DuelSession::playReplay(bool playing) {
 void DuelSession::stepReplay() {
     if(!replayMode_)return;
     replayTimer_.stop();
+    // QML 动画以渲染帧推进；计时器到期不代表最后一帧已经呈现。
+    if(presentationEnabled_ && animationBusy_) {
+        if(replayPlaying_)replayTimer_.start(16);
+        return;
+    }
     if(replayPosition_>=replayLength()){playReplay(false);return;}
-    int duration=160;
+    int duration=qMax(1,int(160/replaySpeed_));
     try {
         const auto& step=replaySteps_[replayPosition_++];
         const auto before=state_;
@@ -95,7 +100,13 @@ void DuelSession::stepReplay() {
         if(kind==4)lifeChangeMessage_=0;
         updateEvent(message);playMessageSound(message);emit stateChanged();
         if(kind!=6)for(const auto& value:visualEvents(message,before)) {
-                auto event=value.toMap();event["duration"]=qMax(1,int(event.value("duration").toInt()/replaySpeed_));
+                auto event=value.toMap();const auto animation=event["kind"].toString();
+                const int original=event["duration"].toInt();
+                // 倍速优先压缩停顿，动作仍需足够的渲染帧，避免变成一两帧闪现。
+                const int minimum=animation=="banner"?500:animation=="showCard"?250:
+                    animation=="life"?383:animation=="lifeSet"?167:animation=="reveal"?200:
+                    animation.startsWith("shuffle") || animation=="target" || animation=="highlight"?160:100;
+                event["duration"]=original>0?qMax(qMin(original,minimum),int(original/replaySpeed_)):0;
                 if(event.contains("delay"))event["delay"]=int(event["delay"].toInt()/replaySpeed_);
                 duration=qMax(duration,event["duration"].toInt()+event.value("delay").toInt());emit animationRequested(event);
         }

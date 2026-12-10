@@ -20,10 +20,37 @@ QByteArray move(int p,int l,int s,int np,int nl,int ns,int pos,quint32 code) {
     for(int v:{p,l,s,0,np,nl,ns,pos})wire::u8(b,v);wire::u32(b,0);return b;
 }
 QByteArray room(int type) {return wire::packet(0x12,QByteArray(20,'\0'))+wire::packet(0x13,QByteArray(1,char(type)));}
+QByteArray replayCache(const QList<QByteArray>& frames) {
+    const QByteArray metadata="{\"players\":[\"first\",\"second\"]}";
+    QByteArray cache="YGEC1\n";wire::u32(cache,metadata.size());cache+=metadata;
+    for(const auto& frame:frames){wire::u32(cache,frame.size());cache+=frame;}return cache;
+}
 }
 class NetworkTest:public QObject {
     Q_OBJECT
 private slots:
+    void fastReplayKeepsMotionVisibleWithoutIdleGaps() {
+        DuelSession s;s.setReplaySpeed(4);
+        QVERIFY(s.loadReplay(replayCache({start(),draw(0,89631139),draw(0,89631139),draw(0,89631139)})));
+        QList<int> durations;QList<qint64> times;QElapsedTimer clock;clock.start();
+        connect(&s,&DuelSession::animationRequested,this,[&](const QVariantMap& event){
+            if(event["kind"]=="move" && event["from"].toMap()["location"].toInt()==1){durations.append(event["duration"].toInt());times.append(clock.elapsed());}
+        });
+        s.playReplay(true);QTRY_COMPARE(durations.size(),3);
+        QVERIFY2(durations[0]>=100,"4 倍速抽牌不能只剩 30 ms 的一两帧闪现");
+        for(int i=1;i<times.size();++i){QVERIFY(times[i]-times[i-1]>=durations[i-1]-5);QVERIFY2(times[i]-times[i-1]<=durations[i-1]+45,"短动画结束后不能仍按固定 160 ms 留空等待");}
+    }
+    void replaySpeedPreservesReadablePresentations() {
+        QByteArray hint=QByteArray::fromHex("020a00");wire::u32(hint,89631139);
+        for(double speed:{0.5,1.0,2.0,4.0}) {
+            DuelSession s;s.setReplaySpeed(speed);
+            QVERIFY(s.loadReplay(replayCache({start(),hint,QByteArray::fromHex("290400")})));
+            QSignalSpy animations(&s,&DuelSession::animationRequested);
+            s.stepReplay();QCOMPARE(animations.size(),1);
+            QCOMPARE(animations.last()[0].toMap()["duration"].toInt(),qMax(250,int(500/speed)));
+            s.stepReplay();QCOMPARE(animations.last()[0].toMap()["duration"].toInt(),qMax(500,int(500/speed)));
+        }
+    }
     void defaultAnimationsFollowLegacyQuickTiming() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
@@ -57,7 +84,7 @@ private slots:
         QTRY_COMPARE(times.size(),12);QVERIFY(times[11]-times[10]>=110);
         QCOMPARE(durations[10],120);QCOMPARE(durations[11],120);
     }
-    void centralCardPresentationUsesLegacyQuickTiming() {
+    void centralCardPresentationKeepsReadableDisplayCycle() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;s.quickAnimation=true;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
         peer->write(room(0)+wire::packet(1,start()));QTRY_VERIFY(s.state().started);s.setPresentationEnabled(true);
@@ -65,9 +92,9 @@ private slots:
         connect(&s,&DuelSession::animationRequested,this,[&](const QVariantMap& event){if(event["kind"]=="showCard")times.append(clock.elapsed());});
         QByteArray hint;wire::u8(hint,2);wire::u8(hint,10);wire::u8(hint,0);wire::u32(hint,89631139);
         peer->write(wire::packet(1,hint)+wire::packet(1,hint));
-        QTRY_COMPARE(animations.size(),1);QCOMPARE(animations[0][0].toMap()["duration"].toInt(),200);
+        QTRY_COMPARE(animations.size(),1);QCOMPARE(animations[0][0].toMap()["duration"].toInt(),500);
         QTest::qWait(60);QCOMPARE(animations.size(),1);
-        QTRY_COMPARE(animations.size(),2);QVERIFY(times[1]-times[0]>=190);
+        QTRY_COMPARE(animations.size(),2);QVERIFY(times[1]-times[0]>=490);
     }
     void replaySelectionSurvivesListRollover() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
