@@ -744,6 +744,28 @@ Item {
             animation.play({kind:"rps",own:1,opponent:3,duration:80})
             compare(animation.activeCount,1);tryCompare(animation,"activeCount",0)
         }
+        function test_centralCardMotionAndDistinctLights(){
+            const animation=createTemporaryObject(animationComponent,ui.contentItem)
+            for(const style of ["summon","special","activate","negate","turnCounter"]){
+                animation.play({kind:"showCard",style:style,card:{code:89631139,known:true}})
+                const show=animation.flights[0],body=show.presentation
+                findChild(show,"showCardTimeline").pause()
+                compare(show.duration,650)
+                show.progress=0;compare(body.opacity,0);compare(body.scale,0.94);verify(body.y>0)
+                show.progress=0.13;verify(body.opacity>0 && body.opacity<1);verify(body.scale>0.94 && body.scale<1)
+                show.progress=0.4;compare(body.opacity,1);compare(body.scale,1);compare(body.y,0);compare(body.rotation,0)
+                compare(findChild(show,"summonPresentationLight").visible,style==="summon" || style==="special")
+                compare(findChild(show,"activatePresentationLight").visible,style==="activate")
+                const light=findChild(show,style==="activate"?"activatePresentationLight":"summonPresentationLight")
+                if(style==="activate"){
+                    const strip=light.children.find(child=>child.width===4),before=strip.y
+                    show.progress=0.5;verify(strip.y<before,"发动的光带沿卡边向上掠过")
+                }else if(show.summoning){const before=light.scale;show.progress=0.5;verify(light.scale>before,"召唤柔光向外扩散")}
+                show.progress=0.9;verify(body.opacity>0 && body.opacity<1)
+                show.progress=1;compare(body.opacity,0)
+                animation.clear();compare(animation.activeCount,0)
+            }
+        }
         function test_disabledZoneAndHoverRelations() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const scene=Object.assign({},client.scene)
@@ -1033,7 +1055,42 @@ Item {
                 if(count!==values[values.length-1])values.push(count)
                 verify(badge.visible);compare(pile.count,count)
             }
-            compare(values,[40,39,38,37,36,35]);compare(badge.opacity,1)
+            compare(values,[40,39,38,37,36,35]);compare(badge.opacity,0)
+            const floating=findChild(animation,"pileFloatingCount-0-1")
+            verify(floating.visible);compare(floating.text,"35");verify(floating.z>0)
+        }
+        function test_collectionShufflesWithFixedDurationAndTopmostCount_data(){
+            return [{tag:"five-cards",initial:35,total:40},{tag:"many-cards",initial:5,total:60}]
+        }
+        function test_collectionShufflesWithFixedDurationAndTopmostCount(data){
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:location=>({x:200,y:180,width:80,rotation:0})})
+            const scene={ownDeck:Array.from({length:data.initial},(_,i)=>({instance:900+i,kind:"hidden",faceDown:true})),
+                ownHand:Array.from({length:data.total-data.initial},(_,i)=>Object.assign({},client.cardInfo(89631139),{instance:100+i,location:2,type:0x11}))}
+            board.field.scene=scene;board.field.counterLayer=animation
+            board.field.movingInstances=Qt.binding(()=>animation.movingInstances)
+            board.field.collectingPractice=Qt.binding(()=>animation.exitingPractice)
+            board.field.collectionCounts=Qt.binding(()=>animation.collectionCounts)
+            board.field.pileShuffles=Qt.binding(()=>animation.pileShuffles)
+            let finalCount=-1
+            animation.practiceCollected.connect(()=>finalCount=animation.collectionCounts[0].count)
+            const started=Date.now()
+            animation.collectPractice(scene,{main:Array(data.total).fill(89631139),extra:[]})
+            const floating=findChild(animation,"pileFloatingCount-0-1"),pile=findChild(board.field,"cardPile-0-1")
+            verify(floating.visible);verify(animation.flights.every(f=>f.delay===0))
+            compare(Number(floating.text),data.initial)
+            wait(200);compare(Number(floating.text),data.initial);verify(floating.z>animation.flights[0].z)
+            tryVerify(()=>animation.pileShuffles.length===1)
+            compare(animation.pileShuffles[0].duration,500)
+            let previous=data.initial;const values=[previous]
+            while(animation.exitingPractice){
+                const value=Number(floating.text)
+                verify(value>=previous && value<=data.total);compare(pile.count,value);verify(floating.visible)
+                if(value!==previous)values.push(value)
+                previous=value;wait(10)
+            }
+            compare(finalCount,data.total);verify(Date.now()-started<1250,"回收很多卡也不延长洗牌时间")
+            if(data.initial===35)compare(values,[35,36,37,38,39,40])
         }
         function test_practiceCollectionReturnsCardsAndDissolvesOpponent() {
             const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:location=>({x:200+location.player*200,y:180,width:80,rotation:0})})

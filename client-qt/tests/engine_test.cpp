@@ -17,7 +17,12 @@ private slots:
         session.setChainMode(1);session.setPresentationEnabled(true);
         DeckList deck;for(int i=0;i<40;++i)deck.zones[0].append(89631139);
         QList<int> phases,durations,bannerDurations;QList<qint64> times,bannerTimes;QStringList bannerTexts;QElapsedTimer clock;clock.start();
+        QList<qint64> firstDrawTimes[2];QList<int> openingDrawDelays[2];
         connect(&session,&DuelSession::animationRequested,this,[&](const QVariantMap& event){
+            const auto from=event["from"].toMap(),to=event["to"].toMap();
+            if(event["kind"]=="move" && from["location"].toInt()==1 && to["location"].toInt()==2 && session.state().turn==0){
+                const int player=from["player"].toInt();firstDrawTimes[player].append(clock.elapsed());openingDrawDelays[player].append(event["delay"].toInt());
+            }
             if(event["kind"]=="banner") {bannerDurations.append(event["duration"].toInt());bannerTimes.append(clock.elapsed());bannerTexts.append(event["text"].toString());}
             if(event["kind"]=="banner" && session.state().phase && event["text"]==session.info()["phaseName"]){
                 phases.append(session.state().phase);durations.append(event["duration"].toInt());times.append(clock.elapsed());
@@ -27,6 +32,9 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty() && session.state().phase==4,15000);
         QCOMPARE(phases,QList<int>({1,2,4}));
         QCOMPARE(durations,QList<int>({500,500,500}));
+        QCOMPARE(firstDrawTimes[0].size(),5);QCOMPARE(firstDrawTimes[1].size(),5);
+        QVERIFY2(qAbs(firstDrawTimes[0][0]-firstDrawTimes[1][0])<60,"双方开局起手应同步播放");
+        QCOMPARE(openingDrawDelays[0],openingDrawDelays[1]);
         QVERIFY2(times[1]-times[0]>=450 && times[2]-times[1]>=450,"缩短停留后，抽卡与准备阶段仍须完整展示，不能覆盖提示");
         // 执行一个动作再撤销：恢复进度时不能重新播放整场开局。
         const auto initial=session.state().scene(),request=session.request();const auto options=request["options"].toList();int action=-1;

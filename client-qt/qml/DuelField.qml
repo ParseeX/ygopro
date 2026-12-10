@@ -19,6 +19,7 @@ Item {
     property var pileDepartures:[]
     property Item counterLayer:null
     property bool collectingPractice:false
+    property var collectionCounts:[]
     function pendingCount(player,location){return pileDepartures.filter(f=>f.sourceLocation.player===player && f.sourceLocation.location===location && !f.departed).length}
     property double hintedZones: 0
     function presentationCenterFor(target) {
@@ -277,6 +278,8 @@ Item {
                         // 区域实体固定，场面快照只更新内容，不重新创建边缘画布与顶牌。
                         readonly property var cards:field.scene[modelData.key] || []
                         readonly property int pending:field.pendingCount(modelData.player,modelData.location)
+                        readonly property var collection:field.collectionCounts.find(c=>c.player===modelData.player && c.location===modelData.location)
+                        readonly property int displayedCount:collection?collection.count:cards.length+pending
                         readonly property real shuffleOffset:{
                             const motion=field.pileShuffles.find(s=>s.player===modelData.player && s.location===modelData.location)
                             return motion?motion.offset:0
@@ -288,7 +291,7 @@ Item {
                         visible: !(field.collectingPractice && modelData.player===1) && (!field.homeMode || modelData.player===0 || (modelData.location!==1 && modelData.location!==64))
                         // 飞入的卡尚未落到牌堆上，露出下面原有的顶牌，而不是隐藏整个牌面。
                         readonly property var restingCards: cards.filter(c => field.movingInstances.indexOf(c.instance)<0)
-                        readonly property var topCard: restingCards.length ? restingCards[restingCards.length - 1] : pending?({kind:"hidden",faceDown:true,empty:false}):({empty: true})
+                        readonly property var topCard: restingCards.length ? restingCards[restingCards.length - 1] : pending || collection && displayedCount>0?({kind:"hidden",faceDown:true,empty:false}):({empty: true})
                         readonly property bool actionable: !!field.interaction && field.interaction.zoneSelectable(modelData.player, modelData.location)
                         color: "transparent"; border.color: Theme.own; border.width: actionable ? 2.5 : 0
                         antialiasing: true
@@ -312,7 +315,7 @@ Item {
                             viewScale: field.fitScale
                             horizontal: modelData.location===32
                             fieldCenterX: modelData.x + 64; fieldCenterY: modelData.y + 64
-                            count: parent.restingCards.length+parent.pending
+                            count:parent.collection?parent.displayedCount:parent.restingCards.length+parent.pending
                             topCard: parent.topCard; back: (modelData.location===1 || modelData.location===64) && topCard.faceDown !== false; opponent: modelData.player === 1
                             moving: field.movingInstances.indexOf(topCard.instance) >= 0
                             activatable: !!field.interaction && field.interaction.zoneActivatable(modelData.player, modelData.location)
@@ -324,10 +327,10 @@ Item {
                         MetricBadge {
                             id:pileCounter
                             objectName: "pileCountBadge-" + modelData.player + "-" + modelData.location
-                            readonly property int total: parent.cards.length+parent.pending
+                            readonly property int total: parent.displayedCount
                             readonly property int faceUp: parent.cards.filter(c => c.faceDown === false).length
                             visible: total > 0 && (!field.collectingPractice || modelData.player===0 && [1,64].indexOf(modelData.location)>=0)
-                            readonly property bool floating:!!field.counterLayer && field.pileDepartures.some(f=>f.sourceLocation.player===modelData.player && f.sourceLocation.location===modelData.location)
+                            readonly property bool floating:!!field.counterLayer
                             opacity:floating?0:1
                             animateChanges:true
                             // 数量贴在顶牌中心，随实体厚度抬升；不跟随对手牌面倒转。
@@ -338,13 +341,14 @@ Item {
                             ink: Theme.gold; textSize: 22
                         }
                         MetricBadge {
-                            // 飞行卡位于场地上层，数量单独置于其上，抽多张时也始终可见。
+                            // 数量属于界面层，始终位于飞行卡上方，不随顶牌被盖住。
+                            objectName:"pileFloatingCount-"+modelData.player+"-"+modelData.location
                             parent:field.counterLayer || pileCounter.parent
                             z:20;visible:pileCounter.visible && pileCounter.floating
                             text:pileCounter.text;ink:Theme.gold;textSize:22;animateChanges:true
                             width:pileCounter.width;height:pileCounter.height
                             transform:Matrix4x4 {matrix:{
-                                const update=[field.width,field.height,field.tiltDegrees,field.fitScale,pileCounter.x,pileCounter.y,pileCounter.width,pileCounter.height]
+                                const update=[field.width,field.height,field.tiltDegrees,field.fitScale,pileCounter.x,pileCounter.y,pileCounter.width,pileCounter.height,pileCounter.parent.shuffleOffset]
                                 const w=pileCounter.width,h=pileCounter.height
                                 return Geometry.matrix([[0,0],[w,0],[w,h],[0,h]].map(p=>pileCounter.mapToItem(field.counterLayer || pileCounter.parent,p[0],p[1])),w,h)
                             }}

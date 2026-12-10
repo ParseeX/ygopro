@@ -64,8 +64,8 @@ AbstractButton {
             Text {
                 anchors.centerIn:parent
                 objectName:"deckDateText-"+control.deckIndex
-                text:control.modified.replace(" ","\n");textFormat:Text.PlainText;color:control.ink
-                font.family:"Microsoft YaHei UI";font.pixelSize:control.compact?6:9
+                text:control.modified.split(" ")[0];textFormat:Text.PlainText;color:control.ink
+                font.family:"Microsoft YaHei UI";font.pixelSize:control.compact?7:10
             }
         }
     }

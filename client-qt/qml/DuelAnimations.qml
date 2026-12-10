@@ -12,6 +12,11 @@ Item {
     property var flights: []
     property bool exitingPractice:false
     property var heldInstances:[]
+    property var collectionStart:[0,0]
+    property var collectionTarget:[0,0]
+    property real collectionProgress:0
+    readonly property var collectionCounts:exitingPractice?[1,64].map((location,i)=>({player:0,location:location,
+        count:Math.round(collectionStart[i]+(collectionTarget[i]-collectionStart[i])*collectionProgress)})):[]
     signal practiceCollected()
     property double hintedZones: 0
     Timer {id: zoneHintTimer;interval: 667;onTriggered: animationSurface.hintedZones=0}
@@ -23,8 +28,11 @@ Item {
     readonly property var pileDepartures:flights.filter(f=>f.sourceLocation && [1,64].indexOf(f.sourceLocation.location)>=0 && f.motion==="move")
     function pendingCount(player,location){return pileDepartures.filter(f=>f.sourceLocation.player===player && f.sourceLocation.location===location && !f.departed).length}
     function returningLocation(card){return (Number(card.type)&(0x40|0x2000|0x800000|0x4000000))?64:1}
-    function collectPractice(scene){
+    function collectPractice(scene,preparedDeck){
         if(exitingPractice || presentationBusy)return
+        collectionProgress=0
+        collectionStart=[(scene.ownDeck || []).length,(scene.ownExtra || []).length]
+        collectionTarget=preparedDeck?[preparedDeck.main.length,preparedDeck.extra.length]:collectionStart.slice()
         exitingPractice=true
         const entries=[],held=[]
         function add(card,player,location,sequence,count){
@@ -46,7 +54,6 @@ Item {
             }
         }
         ;(scene.extraMonsters || []).forEach((card,i)=>add(card,card.relativePlayer || 0,4,card.relativePlayer?6-i:5+i,0))
-        let ownIndex=0
         for(const entry of entries){
             const card=entry.card,from=entry.from
             if(from.player===1 || (Number(card.type)&0x4000)){
@@ -55,15 +62,23 @@ Item {
             }else{
                 play({kind:"move",from:from,to:{player:0,location:returningLocation(card),sequence:0,position:8},fromCard:card,
                     card:Object.assign({},card,{code:0,known:false,kind:"hidden",faceDown:true,location:returningLocation(card)}),
-                    flip:true,duration:380,delay:Math.min(160,ownIndex++*18)})
+                    flip:true,duration:380,delay:0})
                 // 超量素材也是实际卡片，收回主卡组。
-                for(const material of card.overlayCards || [])play({kind:"move",from:from,to:{player:0,location:returningLocation(material),sequence:0,position:8},fromCard:material,card:Object.assign({},material,{code:0,known:false,kind:"hidden",location:returningLocation(material)}),flip:true,duration:380,delay:Math.min(160,ownIndex++*18)})
+                for(const material of card.overlayCards || [])play({kind:"move",from:from,to:{player:0,location:returningLocation(material),sequence:0,position:8},fromCard:material,card:Object.assign({},material,{code:0,known:false,kind:"hidden",location:returningLocation(material)}),flip:true,duration:380,delay:0})
             }
         }
         heldInstances=held
         collectTimer.restart()
     }
-    Timer {id:collectTimer;interval:660;onTriggered:{animationSurface.practiceCollected();animationSurface.clear()}}
+    Timer {id:collectTimer;interval:400;onTriggered:{
+        // 与对局共用同一个整叠洗牌实例，数量变化也在相同的 500 ms 内完成。
+        animationSurface.play({kind:"shuffle",from:{player:0,location:1},duration:500})
+        collectionShuffle.start()
+    }}
+    NumberAnimation {
+        id:collectionShuffle;target:animationSurface;property:"collectionProgress";from:0;to:1;duration:500
+        onFinished:{animationSurface.practiceCollected();animationSurface.clear()}
+    }
     function displayCard(raw) {
         if(!raw || !raw.code || raw.known === false || (raw.location===1 || raw.location===64) && raw.faceDown) return {code: 0, kind: "hidden", known: false, empty: false}
         return Object.assign({}, client.cardInfo(raw.code), raw)
@@ -77,7 +92,7 @@ Item {
         flight.destroy()
     }
     function clear() {
-        collectTimer.stop();exitingPractice=false;heldInstances=[]
+        collectTimer.stop();collectionShuffle.stop();exitingPractice=false;heldInstances=[];collectionProgress=0
         const previous = flights
         flights = []
         for(const flight of previous) flight.destroy()
@@ -103,7 +118,7 @@ Item {
         if(event.kind === "zones") {hintedZones=event.mask;zoneHintTimer.interval=event.duration || 667;zoneHintTimer.restart();return}
         if(event.kind === "showCard") {
             if(!event.card || !event.card.code) return
-            const show=showCardComponent.createObject(animationSurface,{card:displayCard(event.card),style:event.style || "activate",number:event.number || 0,duration:event.duration || 500})
+            const show=showCardComponent.createObject(animationSurface,{card:displayCard(event.card),style:event.style || "activate",number:event.number || 0,duration:event.duration || 650})
             if(show)flights=flights.concat([show])
             return
         }
@@ -310,22 +325,69 @@ Item {
             property var card
             property string style
             property int number: 0
-            property int duration: 500
+            property int duration: 650
             property real progress: 0
+            readonly property bool summoning:style==="summon" || style==="special"
+            readonly property bool activating:style==="activate"
+            readonly property color lightColor:style==="special"?Theme.link:summoning?Theme.own:Theme.gold
+            readonly property real entrance:1-Math.pow(1-Math.min(1,progress/0.26),3)
+            readonly property real departure:animationSurface.smooth((progress-0.8)/0.2)
+            readonly property real lightProgress:Math.max(0,Math.min(1,(progress-0.06)/0.56))
+            readonly property real lightStrength:Math.sin(Math.PI*lightProgress)
+            readonly property alias presentation:presentation
             width: height*177/254; height: Math.min(300,animationSurface.height*0.36)
             x: animationSurface.presentationCenter.x-width/2
             y: animationSurface.presentationCenter.y-height/2
-            CardTile {
-                anchors.fill: parent;cardData: show.card;compact: true
-                transform: Rotation {origin.x: show.width/2;origin.y: show.height/2;axis.x: 1;axis.y: 0;axis.z: 0;angle: show.style==="summon" ? 90*(1-animationSurface.smooth(show.progress)) : 0}
+            Item {
+                id:presentation
+                width:parent.width;height:parent.height
+                y:12*(1-show.entrance)-3*show.departure
+                scale:0.94+0.06*show.entrance+0.012*show.departure
+                opacity:show.entrance*(1-show.departure)
+                // 召唤：柔光从牌边向外散开。薄边叠加低亮度光晕，不照白卡面。
+                Item {
+                    objectName:"summonPresentationLight";anchors.fill:parent;visible:show.summoning
+                    scale:1+0.09*show.lightProgress;opacity:show.lightStrength
+                    Repeater {
+                        model:3
+                        Rectangle {
+                            required property int index
+                            anchors.fill:parent;anchors.margins:-3-index*2
+                            color:"transparent";radius:3
+                            border.color:show.lightColor;border.width:[1,4,9][index]
+                            opacity:[0.55,0.09,0.025][index]
+                        }
+                    }
+                }
+                // 发动：两侧短光带从下向上掠过，方向与召唤的向外扩散明确区分。
+                Item {
+                    objectName:"activatePresentationLight";anchors.fill:parent;visible:show.activating
+                    opacity:show.lightStrength
+                    Repeater {
+                        model:2
+                        Rectangle {
+                            required property int index
+                            width:4;height:parent.height*0.32
+                            x:index===0?-8:parent.width+4
+                            y:(parent.height+height)*(1-show.lightProgress)-height
+                            radius:2
+                            gradient:Gradient {
+                                GradientStop {position:0;color:"transparent"}
+                                GradientStop {position:0.25;color:show.lightColor}
+                                GradientStop {position:1;color:"transparent"}
+                            }
+                        }
+                    }
+                }
+                CardTile {anchors.fill:parent;cardData:show.card;compact:true}
+                Text {
+                    anchors.centerIn:parent;visible:show.style==="negate" || show.style==="turnCounter"
+                    text:show.style==="negate"?"⊘":String(show.number)
+                    font.pixelSize:show.width*(1.3-show.progress*0.4);color:show.style==="negate"?Theme.error:Theme.number
+                    style:Text.Outline;styleColor:Theme.hud
+                }
             }
-            Text {
-                anchors.centerIn: parent;visible: show.style==="negate" || show.style==="turnCounter"
-                text: show.style==="negate" ? "⊘" : String(show.number)
-                font.pixelSize: show.width*(1.3-show.progress*0.4);color: show.style==="negate" ? "#ff6e72" : "#f5eee1"
-                style: Text.Outline;styleColor: "#223448"
-            }
-            NumberAnimation on progress {from: 0;to: 1;duration: show.duration;onFinished: animationSurface.finish(show)}
+            NumberAnimation on progress {objectName:"showCardTimeline";from:0;to:1;duration:show.duration;onFinished:animationSurface.finish(show)}
         }
     }
     Component {

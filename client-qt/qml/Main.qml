@@ -388,8 +388,9 @@ ApplicationWindow {
                             movingInstances: duelAnimations.movingInstances
                             pileShuffles:duelAnimations.pileShuffles
                             pileDepartures:duelAnimations.pileDepartures
-                            counterLayer:duelAnimations
+                            counterLayer:deckEditorDialog.visible?null:pileCounterLayer
                             collectingPractice:duelAnimations.exitingPractice
+                            collectionCounts:duelAnimations.collectionCounts
                             onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
                         }
                         DeckStorageBox {
@@ -503,7 +504,7 @@ ApplicationWindow {
                                 onClicked:{
                                     if(modelData.icon==="undo")client.engine.undoPractice()
                                     else if(modelData.icon==="replay-save")practiceReplaySaveFile.open()
-                                    else duelAnimations.collectPractice(window.scene)
+                                    else duelAnimations.collectPractice(window.scene,client.deckEditor.data)
                                 }
                             }
                         }
@@ -607,6 +608,14 @@ ApplicationWindow {
         locate: location => location.location === 2
             ? (location.player === 0 ? ownHand : opponentHand).pointFor(location.sequence, duelAnimations, location.count)
             : duelField.pointFor(location, duelAnimations)
+        Item {
+            id:pileCounterLayer;objectName:"pileCounterLayer";z:20;clip:true
+            readonly property point stageOrigin:{
+                const layout=[window.width,window.height,duelStage.x,duelStage.y,duelStage.width,duelStage.height]
+                return duelStage.mapToItem(duelAnimations,0,0)
+            }
+            x:stageOrigin.x;y:stageOrigin.y;width:duelStage.width;height:duelStage.height
+        }
         Connections {
             target: window.session
             function onAnimationRequested(event) { duelAnimations.play(event) }

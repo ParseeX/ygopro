@@ -166,7 +166,8 @@ void DuelSession::receive() {
             }
             // 决斗场面和输入请求按原版播放顺序串行；聊天、计时确认等网络控制不等待动画。
             const bool ordered=op==1 || (op>=3 && op<=8) || op==0x15 || op==0x16;
-            if(ordered && ((presentationEnabled_ && presentationTimer_.isActive()) || request_.value("localOnly").toBool() || !pendingPresentation_.isEmpty())) {
+            const bool parallelOpening=pendingPresentation_.isEmpty() && openingDrawAlongside(op,data.mid(1));
+            if(ordered && ((presentationEnabled_ && presentationTimer_.isActive() && !parallelOpening) || request_.value("localOnly").toBool() || !pendingPresentation_.isEmpty())) {
                 if(pendingPresentation_.size()>=4096) throw Error("待播放决斗消息过多");
                 pendingPresentation_.append({op,data.mid(1)});
             } else handle(op,data.mid(1));
@@ -176,10 +177,21 @@ void DuelSession::receive() {
 }
 void DuelSession::drainPresentation() {
     try {
-        while(active_ && !presentationTimer_.isActive() && !request_.value("localOnly").toBool() && !pendingPresentation_.isEmpty()) {
+        while(active_ && !request_.value("localOnly").toBool() && !pendingPresentation_.isEmpty()) {
+            const auto& front=pendingPresentation_.first();
+            if(presentationTimer_.isActive() && !openingDrawAlongside(front.first,front.second))break;
             const auto next=pendingPresentation_.takeFirst();handle(next.first,next.second);
         }
     } catch(const Error& e) {fail(QString::fromUtf8(e.what()));}
+}
+bool DuelSession::openingDrawAlongside(quint8 op,const QByteArray& body) const {
+    if(op!=1 || body.isEmpty() || state_.turn!=0)return false;
+    // 练习引擎在双方起手之间发送区域资料刷新；它们不占播放时长，也不能隔开双方发牌。
+    if(quint8(body[0])==6)return bool(state_.instanceAt(0,2,0))!=bool(state_.instanceAt(1,2,0));
+    if(body.size()<3 || quint8(body[0])!=90 || !quint8(body[2]))return false;
+    const int player=quint8(body[1]);
+    // 仅合并首回合开始前双方的首次起手，不越过其他消息，也不合并效果抽卡。
+    return player<2 && !state_.instanceAt(player,2,0) && state_.instanceAt(player^1,2,0);
 }
 QVariantList DuelSession::players() const {
     QVariantList result;
@@ -334,6 +346,7 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
         const int msg=quint8(body[0]);
         if(msg==1) { if(lastPrompt_.isEmpty()) throw Error("无法恢复服务器重试请求"); prompt(lastPrompt_); log(QStringLiteral("服务器拒绝了上次响应，请重新选择")); }
         else if(!prompt(body)) {
+            const int openingRemaining=openingDrawAlongside(op,body)?qMax(0,presentationTimer_.remainingTime()):0;
             const auto before=state_;
             state_.cardType=cardType;
             try {state_.apply(body);} catch(const Error& e) {throw Error(QString("决斗消息 %1：%2").arg(msg).arg(QString::fromUtf8(e.what())).toUtf8().constData());}
@@ -350,7 +363,7 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
                 const auto event=value.toMap();emit animationRequested(event);
                 duration=qMax(duration,event.value("duration").toInt()+event.value("delay").toInt());
             }
-            if(presentationEnabled_ && duration>0) presentationTimer_.start(duration);
+            if(presentationEnabled_ && duration>0) presentationTimer_.start(qMax(duration,openingRemaining));
             Reader notice(body);notice.u8();
             if(msg==2) {
                 const int type=notice.u8();notice.u8();const auto value=notice.u32();
@@ -532,14 +545,14 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
     } else if(msg==60 || msg==62 || msg==64 || msg==70) {
         const auto code=r.u32();const int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();
         const auto card=cardAt(state_,p,l,s,pos);
-        if(code)events.append(QVariantMap{{"kind","showCard"},{"style",msg==62?"special":msg==70?"activate":"summon"},{"duration",500},{"card",card}});
+        if(code)events.append(QVariantMap{{"kind","showCard"},{"style",msg==62?"special":msg==70?"activate":"summon"},{"duration",650},{"card",card}});
         if(msg==64) events.append(QVariantMap{{"kind","position"},{"duration",260},{"from",before.locationOf(card.value("instance").toInt())},
             {"to",state_.locationOf(card.value("instance").toInt())},{"fromCard",before.card(card.value("instance").toInt())},{"card",card}});
     } else if(msg==75 || msg==76) {
         const int number=r.u8();
         for(const auto& value:before.info().value("chainLinks").toList()) {
             const auto link=value.toMap();if(link.value("number").toInt()!=number)continue;
-            events.append(QVariantMap{{"kind","showCard"},{"style","negate"},{"duration",500},{"card",QVariantMap{{"code",link.value("code")},{"known",true}}}});
+            events.append(QVariantMap{{"kind","showCard"},{"style","negate"},{"duration",650},{"card",QVariantMap{{"code",link.value("code")},{"known",true}}}});
         }
     } else if(msg==72) {
         if(state_.chainCount>1 || drawSingleChain)events.append(QVariantMap{{"kind","chainSolve"},{"duration",500}});
@@ -568,7 +581,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             {"color",msg==92?"#70ec91":msg==100?"#70aaff":"#ff6c75"},{"duration",667}});
     } else if(msg==2) {
         const int type=r.u8();r.u8();const auto value=r.u32();
-        if(type==5 || type==10) events.append(QVariantMap{{"kind","showCard"},{"style","activate"},{"duration",500},{"card",QVariantMap{{"code",value},{"known",true}}}});
+        if(type==5 || type==10) events.append(QVariantMap{{"kind","showCard"},{"style","activate"},{"duration",650},{"card",QVariantMap{{"code",value},{"known",true}}}});
         else if(type==11) events.append(QVariantMap{{"kind","zones"},{"mask",state_.perspectivePlayer?(value<<16)|(value>>16):value},{"duration",667}});
         else if(type==4 || type==6 || type==7 || type==8 || type==9) events.append(QVariantMap{{"kind","banner"},{"duration",667},
             {"text",QStringLiteral("已选择：")+(type==4?desc(value):type==8?name(value):(type==6||type==7)&&hintDescription?hintDescription(type,value):QString::number(value))}});
@@ -593,7 +606,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         }
     } else if(msg==160) {
         const int p=r.u8(),l=r.u8(),s=r.u8();r.u8();const int type=r.u8();const auto value=r.u32();
-        if(type==1 && value)events.append(QVariantMap{{"kind","showCard"},{"style","turnCounter"},{"duration",500},{"number",value},{"card",cardAt(state_,p,l,s,0)}});
+        if(type==1 && value)events.append(QVariantMap{{"kind","showCard"},{"style","turnCounter"},{"duration",650},{"number",value},{"card",cardAt(state_,p,l,s,0)}});
     }
     // 手牌增减后，其余手牌也滑动到新位置，避免只有操作卡移动、其余卡瞬移。
     if(msg==50 || msg==90) for(int p=0;p<2;++p) {
@@ -610,7 +623,9 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
     if(quickAnimation) for(auto& value:events) {
         auto event=value.toMap();const auto kind=event.value("kind").toString();
         if(kind=="banner")event["duration"]=500;
-        else if(kind=="showCard" || kind=="highlight" || kind=="zones" || kind=="appear" || kind=="disappear")
+        // 中央卡片展示保留完整的显现、阅读与退场，不被快速动画压成闪帧。
+        else if(kind=="showCard")event["duration"]=650;
+        else if(kind=="highlight" || kind=="zones" || kind=="appear" || kind=="disappear")
             event["duration"]=qMin(200,event.value("duration").toInt());
         else if(kind=="reveal") {event["delay"]=event.value("delay").toInt()/event.value("duration").toInt()*367;event["duration"]=367;}
         else if(kind=="life")event["duration"]=367;

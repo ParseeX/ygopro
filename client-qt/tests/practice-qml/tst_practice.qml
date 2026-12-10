@@ -7,6 +7,21 @@ Item {
     TestCase {
         name:"PracticeHome";when:windowShown
         function item(name){const result=findChild(ui.contentItem,name) || findChild(ui,name);verify(result!==null,name);return result}
+        function test_centralLightPreview(){
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome();ui.width=1440;ui.height=940
+            mouseClick(item("practiceRandomStart"));tryVerify(()=>client.session.practiceMode && !client.engine.busy && client.session.info.phase===4,15000)
+            const animation=item("duelAnimations");tryCompare(animation,"presentationBusy",false)
+            for(const style of ["summon","activate"]){
+                animation.play({kind:"showCard",style:style,card:{code:89631139,known:true}})
+                const show=animation.flights[0];findChild(show,"showCardTimeline").pause();show.progress=0.32
+                waitForRendering(ui.contentItem);wait(120)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/central-"+style+".png")
+                animation.clear()
+            }
+            client.engine.stopPractice()
+        }
         function test_homeActionsFadeWithoutDisabledStyle(){
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
