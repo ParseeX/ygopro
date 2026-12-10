@@ -768,17 +768,14 @@ Item {
                 animation.play({kind:"showCard",style:style,card:{code:89631139,known:true}})
                 const show=animation.flights[0],body=show.presentation
                 findChild(show,"showCardTimeline").pause()
-                compare(show.duration,650)
+                compare(show.duration,200)
                 show.progress=0;compare(body.opacity,0);compare(body.scale,0.94);verify(body.y>0)
                 show.progress=0.13;verify(body.opacity>0 && body.opacity<1);verify(body.scale>0.94 && body.scale<1)
                 show.progress=0.4;compare(body.opacity,1);compare(body.scale,1);compare(body.y,0);compare(body.rotation,0)
                 compare(findChild(show,"summonPresentationLight").visible,style==="summon" || style==="special")
-                compare(findChild(show,"activatePresentationLight").visible,style==="activate")
-                const light=findChild(show,style==="activate"?"activatePresentationLight":"summonPresentationLight")
-                if(style==="activate"){
-                    const strip=light.children.find(child=>child.width===4),before=strip.y
-                    show.progress=0.5;verify(strip.y<before,"发动的光带沿卡边向上掠过")
-                }else if(show.summoning){const before=light.scale;show.progress=0.5;verify(light.scale>before,"召唤柔光向外扩散")}
+                compare(findChild(show,"activatePresentationLight"),null)
+                const light=findChild(show,"summonPresentationLight")
+                if(show.summoning){const before=light.scale;show.progress=0.5;verify(light.scale>before,"召唤柔光向外扩散")}
                 show.progress=0.9;verify(body.opacity>0 && body.opacity<1)
                 show.progress=1;compare(body.opacity,0)
                 animation.clear();compare(animation.activeCount,0)
@@ -1253,6 +1250,7 @@ Item {
             compare(animation.movingInstances, [])
             animation.play({kind: "attack", from: {location: 1}, to: {location: 2}})
             compare(animation.activeCount, 1)
+            compare(animation.flights[0].duration,200)
             tryCompare(animation, "activeCount", 0)
         }
         function test_timingButtonsIgnoreLetterKeys() {

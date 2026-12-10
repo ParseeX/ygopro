@@ -165,15 +165,15 @@ QVariantMap ClientController::enrich(QVariantMap raw) const {
 bool ClientController::loadData(const QUrl& directory) {
     root_ = QDir(directory.isLocalFile() ? directory.toLocalFile() : directory.toString()).absolutePath();
     engine_.setDataRoot(root_);
-    session_.quickAnimation=false;session_.drawSingleChain=false;drawFieldSpell_=true;
+    session_.quickAnimation=true;session_.drawSingleChain=false;drawFieldSpell_=true;
     QFile config(QDir(root_).filePath("system.conf"));
     if(config.open(QIODevice::ReadOnly|QIODevice::Text)) {
         QTextStream stream(&config);
         while(!stream.atEnd()) {
             const auto parts=stream.readLine().split('=');if(parts.size()!=2)continue;
             const auto key=parts[0].trimmed();bool ok=false;const int value=parts[1].trimmed().toInt(&ok);if(!ok)continue;
-            if(key=="quick_animation")session_.quickAnimation=value!=0;
-            else if(key=="draw_single_chain")session_.drawSingleChain=value!=0;
+            // 新客户端固定使用快速节奏，不沿用旧客户端的慢速动画设置。
+            if(key=="draw_single_chain")session_.drawSingleChain=value!=0;
             else if(key=="draw_field_spell")drawFieldSpell_=value!=0;
         }
     }

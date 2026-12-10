@@ -455,7 +455,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
                     const auto card=value.toMap();const int id=card.value("instance").toInt();
                     if(!pendingOverlayMoves_.contains(id))continue;
                     const auto pending=pendingOverlayMoves_.take(id);
-                    auto host=events[0].toMap();host["delay"]=220;events[0]=host;
+                    auto host=events[0].toMap();host["delay"]=quickAnimation?167:220;events[0]=host;
                     events.append(QVariantMap{{"kind","move"},{"from",pending.value("from")},{"to",state_.locationOf(id)},
                         {"fromCard",pending.value("fromCard")},{"card",card},{"duration",167}});
                 }
@@ -610,12 +610,17 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
     if(quickAnimation) for(auto& value:events) {
         auto event=value.toMap();const auto kind=event.value("kind").toString();
         if(kind=="banner")event["duration"]=500;
-        // 中央卡片展示保留完整的显现、阅读与退场，不被快速动画压成闪帧。
-        else if(kind=="showCard")event["duration"]=650;
+        // 原版 WaitFrameSignal 的快速模式将长等待限制到 12 帧（200 ms）。
+        // 洗牌和连锁闪动由多个短步骤组成，保留它们的完整节奏。
+        else if(kind=="showCard" || kind=="attack")event["duration"]=200;
+        else if(kind=="move" || kind=="position" || kind=="peek")event["duration"]=qMin(167,event["duration"].toInt());
+        else if(kind=="target") {event["delay"]=event["delay"].toInt()/500*200;event["duration"]=200;}
+        else if(kind=="shuffleHand")event["duration"]=350;
+        else if(kind=="shuffleSet")event["duration"]=383;
         else if(kind=="highlight" || kind=="zones" || kind=="appear" || kind=="disappear")
             event["duration"]=qMin(200,event.value("duration").toInt());
         else if(kind=="reveal") {event["delay"]=event.value("delay").toInt()/event.value("duration").toInt()*367;event["duration"]=367;}
-        else if(kind=="life")event["duration"]=367;
+        else if(kind=="life")event["duration"]=383;
         value=event;
     }
     return events;

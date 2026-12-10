@@ -110,15 +110,15 @@ Item {
         if(event.kind === "banner") {
             if(event.resetOverlays)for(const flight of flights.slice())if(flight.motion==="overlayHold")finish(flight)
             banner.text = event.text
-            banner.duration = event.duration || 700
+            banner.duration = event.duration || 500
             bannerAnimation.restart()
             return
         }
         if(event.kind === "chainSolve" || event.kind === "lifeSet") return
-        if(event.kind === "zones") {hintedZones=event.mask;zoneHintTimer.interval=event.duration || 667;zoneHintTimer.restart();return}
+        if(event.kind === "zones") {hintedZones=event.mask;zoneHintTimer.interval=event.duration || 200;zoneHintTimer.restart();return}
         if(event.kind === "showCard") {
             if(!event.card || !event.card.code) return
-            const show=showCardComponent.createObject(animationSurface,{card:displayCard(event.card),style:event.style || "activate",number:event.number || 0,duration:event.duration || 650})
+            const show=showCardComponent.createObject(animationSurface,{card:displayCard(event.card),style:event.style || "activate",number:event.number || 0,duration:event.duration || 200})
             if(show)flights=flights.concat([show])
             return
         }
@@ -128,7 +128,7 @@ Item {
             return
         }
         if(event.kind === "life") {
-            const amount=lifeComponent.createObject(animationSurface,{text:event.text,color:event.color,opponent:event.player===1,duration:event.duration || 667})
+            const amount=lifeComponent.createObject(animationSurface,{text:event.text,color:event.color,opponent:event.player===1,duration:event.duration || 383})
             if(amount)flights=flights.concat([amount])
             return
         }
@@ -136,7 +136,7 @@ Item {
         const from = start ? Geometry.normalized(start) : null, to = end ? Geometry.normalized(end) : null
         if(!from || !to) return
         if(event.kind === "attack") {
-            const arrow = attackComponent.createObject(animationSurface, {from: from, to: to})
+            const arrow = attackComponent.createObject(animationSurface, {from: from, to: to,duration:event.duration || 200})
             if(arrow) flights = flights.concat([arrow])
             return
         }
@@ -151,7 +151,7 @@ Item {
             from: from, to: to, instance: instance,
             sourceLocation:event.from,
             initialCard: displayCard(event.fromCard), finalCard: displayCard(event.card),
-            duration: event.duration || 320, delay: event.delay || 0, motion: event.kind,
+            duration: event.duration || 167, delay: event.delay || 0, motion: event.kind,
             opponentSource: event.from.player===1 && event.from.location===2,
             opponentTarget: event.to.player===1 && event.to.location===2,
             handLanding: event.kind==="move" && event.from.player===1 && event.from.location===2 && [4,8].indexOf(event.to.location)>=0,
@@ -255,7 +255,7 @@ Item {
                 return sourceOpacity+(targetOpacity-sourceOpacity)*travelProgress
             }
             property string motion: "move"
-            property int duration: 320
+            property int duration: 167
             property int delay: 0
             property real progress: 0
             readonly property var pose: {
@@ -325,10 +325,9 @@ Item {
             property var card
             property string style
             property int number: 0
-            property int duration: 650
+            property int duration: 200
             property real progress: 0
             readonly property bool summoning:style==="summon" || style==="special"
-            readonly property bool activating:style==="activate"
             readonly property color lightColor:style==="special"?Theme.link:summoning?Theme.own:Theme.gold
             readonly property real entrance:1-Math.pow(1-Math.min(1,progress/0.26),3)
             readonly property real departure:animationSurface.smooth((progress-0.8)/0.2)
@@ -356,26 +355,6 @@ Item {
                             color:"transparent";radius:3
                             border.color:show.lightColor;border.width:[1,4,9][index]
                             opacity:[0.55,0.09,0.025][index]
-                        }
-                    }
-                }
-                // 发动：两侧短光带从下向上掠过，方向与召唤的向外扩散明确区分。
-                Item {
-                    objectName:"activatePresentationLight";anchors.fill:parent;visible:show.activating
-                    opacity:show.lightStrength
-                    Repeater {
-                        model:2
-                        Rectangle {
-                            required property int index
-                            width:4;height:parent.height*0.32
-                            x:index===0?-8:parent.width+4
-                            y:(parent.height+height)*(1-show.lightProgress)-height
-                            radius:2
-                            gradient:Gradient {
-                                GradientStop {position:0;color:"transparent"}
-                                GradientStop {position:0.25;color:show.lightColor}
-                                GradientStop {position:1;color:"transparent"}
-                            }
                         }
                     }
                 }
@@ -430,7 +409,7 @@ Item {
             id: amount
             property int instance: 0
             property bool opponent: false
-            property int duration: 667
+            property int duration: 383
             anchors.horizontalCenter: parent.horizontalCenter
             y: parent.height*(opponent?0.28:0.64)
             font.pixelSize: 34;font.bold: true;style: Text.Outline;styleColor: "#142332"
@@ -444,6 +423,7 @@ Item {
     Component {
         id: attackComponent
         Item {
+            property int duration:200
             id: arrow
             property var from
             property var to
@@ -461,16 +441,16 @@ Item {
                 Text {required property int index;x: ((arrow.flow+index/3)%1)*Math.max(0,arrow.width-18);anchors.verticalCenter: parent.verticalCenter;text: "›";font.pixelSize: 22;color: Theme.number}
             }
             SequentialAnimation on opacity {
-                NumberAnimation { from: 0; to: 1; duration: 90 }
-                PauseAnimation { duration: 200 }
-                NumberAnimation { to: 0; duration: 180 }
+                NumberAnimation { from: 0; to: 1; duration: arrow.duration*0.2 }
+                PauseAnimation { duration: arrow.duration*0.4 }
+                NumberAnimation { to: 0; duration: arrow.duration*0.4 }
                 onFinished: animationSurface.finish(arrow)
             }
         }
     }
     Label {
         id: banner
-        property int duration: 700
+        property int duration: 500
         property real slide: 0
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.horizontalCenterOffset: slide

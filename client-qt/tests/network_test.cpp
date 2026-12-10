@@ -24,6 +24,19 @@ QByteArray room(int type) {return wire::packet(0x12,QByteArray(20,'\0'))+wire::p
 class NetworkTest:public QObject {
     Q_OBJECT
 private slots:
+    void defaultAnimationsFollowLegacyQuickTiming() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(0)+wire::packet(1,start()));QTRY_VERIFY(s.state().started);
+        QSignalSpy animations(&s,&DuelSession::animationRequested);
+        QByteArray position;wire::u8(position,53);wire::u32(position,89631139);position+=QByteArray::fromHex("0004000104");
+        QByteArray attack=QByteArray::fromHex("6e0004000401000000");
+        peer->write(wire::packet(1,move(0,1,39,0,4,0,1,89631139))+wire::packet(1,position)+wire::packet(1,attack)+wire::packet(1,QByteArray::fromHex("2000")));
+        QTRY_VERIFY(animations.size()>=4);
+        QMap<QString,int> durations;for(const auto& args:animations){const auto event=args[0].toMap();durations[event["kind"].toString()]=event["duration"].toInt();}
+        QCOMPARE(durations["move"],167);QCOMPARE(durations["position"],167);QCOMPARE(durations["attack"],200);
+        QCOMPARE(durations["shuffle"],500); // 原版五组短洗牌动作仍完整播放。
+    }
     void drawsStaySequentialAtDoubleSpeed() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
@@ -44,7 +57,7 @@ private slots:
         QTRY_COMPARE(times.size(),12);QVERIFY(times[11]-times[10]>=110);
         QCOMPARE(durations[10],120);QCOMPARE(durations[11],120);
     }
-    void centralCardPresentationKeepsItsFullDurationInQuickMode() {
+    void centralCardPresentationUsesLegacyQuickTiming() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;s.quickAnimation=true;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
         peer->write(room(0)+wire::packet(1,start()));QTRY_VERIFY(s.state().started);s.setPresentationEnabled(true);
@@ -52,9 +65,9 @@ private slots:
         connect(&s,&DuelSession::animationRequested,this,[&](const QVariantMap& event){if(event["kind"]=="showCard")times.append(clock.elapsed());});
         QByteArray hint;wire::u8(hint,2);wire::u8(hint,10);wire::u8(hint,0);wire::u32(hint,89631139);
         peer->write(wire::packet(1,hint)+wire::packet(1,hint));
-        QTRY_COMPARE(animations.size(),1);QCOMPARE(animations[0][0].toMap()["duration"].toInt(),650);
-        QTest::qWait(250);QCOMPARE(animations.size(),1);
-        QTRY_COMPARE(animations.size(),2);QVERIFY(times[1]-times[0]>=650);
+        QTRY_COMPARE(animations.size(),1);QCOMPARE(animations[0][0].toMap()["duration"].toInt(),200);
+        QTest::qWait(60);QCOMPARE(animations.size(),1);
+        QTRY_COMPARE(animations.size(),2);QVERIFY(times[1]-times[0]>=190);
     }
     void replaySelectionSurvivesListRollover() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;

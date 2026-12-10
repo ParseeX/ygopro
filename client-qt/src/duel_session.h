@@ -98,7 +98,7 @@ public:
     QVariantMap request() const { return request_; }
     const DuelState& state() const { return state_; }
     void setPresentationEnabled(bool enabled) {presentationEnabled_=enabled;}
-    bool quickAnimation=false,drawSingleChain=false;
+    bool quickAnimation=true,drawSingleChain=false;
     std::function<QString(quint32)> cardName;
     std::function<QString(quint32)> description;
     std::function<quint32(quint32)> cardType;
