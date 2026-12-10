@@ -23,7 +23,10 @@ Item {
     readonly property var chainLinks: client.session.info.chainLinks || []
     readonly property int activeCount: flights.length
     readonly property bool presentationBusy: activeCount > 0 || bannerAnimation.running
-    readonly property var movingInstances: heldInstances.concat(flights.map(f => f.instance).filter(id => id > 0))
+    // 取对象与效果提示只是原地高亮，不能从侧栏列表或场上牌堆移除实体卡。
+    readonly property var movingInstances: heldInstances.concat(flights
+        .filter(f => f.motion!=="target" && f.motion!=="highlight")
+        .map(f => f.instance).filter(id => id > 0))
     readonly property var pileShuffles:flights.filter(f=>f.motion==="shufflePile")
     readonly property var pileDepartures:flights.filter(f=>f.sourceLocation && [1,64].indexOf(f.sourceLocation.location)>=0 && f.motion==="move")
     function pendingCount(player,location){return pileDepartures.filter(f=>f.sourceLocation.player===player && f.sourceLocation.location===location && !f.departed).length}

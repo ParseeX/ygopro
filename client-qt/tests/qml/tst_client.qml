@@ -781,6 +781,31 @@ Item {
                 animation.clear();compare(animation.activeCount,0)
             }
         }
+        function test_stationaryHintsKeepGraveSlots_data(){
+            return [{tag:"target-middle",kind:"target",index:1},{tag:"target-top",kind:"target",index:2},
+                {tag:"highlight",kind:"highlight",index:1}]
+        }
+        function test_stationaryHintsKeepGraveSlots(data){
+            const cards=[901,902,903].map(id=>({instance:id,code:89631139,known:true,location:16}))
+            const panel=createTemporaryObject(zoneComponent,ui.contentItem,{cards:cards})
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            board.field.scene={opponentGrave:cards}
+            const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:location=>({x:200,y:180,width:80,rotation:0})})
+            panel.movingInstances=Qt.binding(()=>animation.movingInstances)
+            board.field.movingInstances=Qt.binding(()=>animation.movingInstances)
+            const grid=findChild(panel,"zoneCardsView"),pile=findChild(board.field,"cardPile-1-16")
+            tryCompare(grid,"count",3)
+            tryVerify(()=>grid.itemAtIndex(2)!==null)
+            const first=grid.itemAtIndex(0),last=grid.itemAtIndex(2),lastX=last.x,lastY=last.y
+            animation.play({kind:data.kind,from:{player:1,location:16,sequence:data.index},to:{player:1,location:16,sequence:data.index},card:cards[data.index],fromCard:cards[data.index],duration:200})
+            compare(animation.activeCount,1,"原地提示仍然播放")
+            compare(panel.restingCards.length,3,"取对象提示不能把墓地卡片当作移动中的卡移出列表")
+            waitForRendering(panel)
+            compare(grid.count,3);compare(grid.itemAtIndex(0),first);compare(grid.itemAtIndex(2),last)
+            compare(last.x,lastX);compare(last.y,lastY);compare(pile.count,3);compare(pile.topCard.instance,903)
+            tryCompare(animation,"activeCount",0)
+            compare(grid.count,3);compare(pile.count,3)
+        }
         function test_disabledZoneAndHoverRelations() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const scene=Object.assign({},client.scene)
