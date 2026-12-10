@@ -24,22 +24,25 @@ QByteArray room(int type) {return wire::packet(0x12,QByteArray(20,'\0'))+wire::p
 class NetworkTest:public QObject {
     Q_OBJECT
 private slots:
-    void openingHandsOverlapButEffectDrawsStayOrdered() {
+    void drawsStaySequentialAtDoubleSpeed() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
         peer->write(room(0)+wire::packet(1,start()));QTRY_VERIFY(s.state().started);s.setPresentationEnabled(true);
-        QList<qint64> times;QList<int> players;QElapsedTimer clock;clock.start();
+        QList<qint64> times;QList<int> players,durations,delays;QElapsedTimer clock;clock.start();
         connect(&s,&DuelSession::animationRequested,this,[&](const QVariantMap& event){
             const auto from=event["from"].toMap(),to=event["to"].toMap();
-            if(event["kind"]=="move" && from["location"].toInt()==1 && to["location"].toInt()==2){times.append(clock.elapsed());players.append(from["player"].toInt());}
+            if(event["kind"]=="move" && from["location"].toInt()==1 && to["location"].toInt()==2){times.append(clock.elapsed());players.append(from["player"].toInt());durations.append(event["duration"].toInt());delays.append(event["delay"].toInt());}
         });
         const auto opening=[](int player){QByteArray b;wire::u8(b,90);wire::u8(b,player);wire::u8(b,5);for(int i=0;i<5;++i)wire::u32(b,player?0:89631139);return b;};
         peer->write(wire::packet(1,opening(0))+wire::packet(1,opening(1))+wire::packet(1,QByteArray::fromHex("2800")));
-        QTRY_COMPARE(times.size(),10);QCOMPARE(players[0],0);QCOMPARE(players[5],1);QVERIFY(times[5]-times[0]<60);
+        QTRY_COMPARE(times.size(),10);QCOMPARE(players[0],0);QCOMPARE(players[5],1);QVERIFY(times[5]-times[0]>=270);
+        QCOMPARE(delays.mid(0,5),QList<int>({0,41,83,124,166}));QCOMPARE(delays.mid(5,5),delays.mid(0,5));
+        for(int duration:durations)QCOMPARE(duration,120);
         QTest::qWait(100);QCOMPARE(s.state().turn,0); // 等双方抽牌结束，再进入回合提示。
         QTRY_COMPARE(s.state().turn,1);
         peer->write(wire::packet(1,draw(0,89631139))+wire::packet(1,draw(1,0)));
-        QTRY_COMPARE(times.size(),12);QVERIFY(times[11]-times[10]>=220);
+        QTRY_COMPARE(times.size(),12);QVERIFY(times[11]-times[10]>=110);
+        QCOMPARE(durations[10],120);QCOMPARE(durations[11],120);
     }
     void centralCardPresentationKeepsItsFullDurationInQuickMode() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;s.quickAnimation=true;

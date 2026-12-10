@@ -660,10 +660,10 @@ ApplicationWindow {
         }
         onOpened: duelLogList.positionViewAtEnd()
     }
-    FileDialog {id:replayOpenFile;title:"播放录像";nameFilters:["全部录像 (*.yrp *.yqr)","练习录像 (*.yqr)","YGOPro 录像 (*.yrp)"];onAccepted:client.engine.openReplay(selectedFile)}
+    FileDialog {id:replayOpenFile;title:"播放录像";nameFilters:["YGOPro 录像 (*.yrp)"];onAccepted:client.engine.openReplay(selectedFile)}
     FileDialog {
         id:practiceReplaySaveFile;title:"保存练习录像";fileMode:FileDialog.SaveFile
-        defaultSuffix:"yqr";nameFilters:["练习录像 (*.yqr)"]
+        defaultSuffix:"yrp";nameFilters:["YGOPro 录像 (*.yrp)"]
         onAccepted:client.engine.savePracticeReplay(selectedFile)
     }
     DeckEditorDialog {id:deckEditorDialog;parent:duelStage;searchHost:editorSearchHost;libraryHost:editorLibraryHost}

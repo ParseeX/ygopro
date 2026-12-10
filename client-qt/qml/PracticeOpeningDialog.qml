@@ -14,6 +14,7 @@ AnimatedDialog {
     property var sideCards: []
     property var extraCodes: []
     property var selected: []
+    readonly property int maxOpening:20
     property string actionError: ""
     property string movingId:""
     property var movingCard:null
@@ -37,6 +38,7 @@ AnimatedDialog {
         if(movingId)return
         const card=(side?sideCards:cards)[index]
         if(!card)return
+        if(selected.indexOf(key(card))<0 && selected.length>=maxOpening)return
         if(side){
             if(move(true,index,false,-1) && selected.indexOf(key(card))<0)selected=selected.concat([key(card)])
             return
@@ -120,7 +122,8 @@ AnimatedDialog {
                 Drag.active:mouse.drag.active;Drag.source:proxy;Drag.keys:["practiceCard"]
                 Drag.hotSpot.x:width/2;Drag.hotSpot.y:height/2
                 states:State {when:mouse.drag.active;ParentChange {target:proxy;parent:dialog.contentItem} PropertyChanges {target:proxy;z:1000}}
-                CardTile {anchors.fill:parent;cardData:entry.modelData;showName:false;visible:dialog.movingId!==dialog.key(entry.modelData);chosen:dialog.selected.indexOf(dialog.key(entry.modelData))>=0}
+                CardTile {anchors.fill:parent;cardData:entry.modelData;showName:false;visible:dialog.movingId!==dialog.key(entry.modelData);chosen:dialog.selected.indexOf(dialog.key(entry.modelData))>=0
+                    opacity:!chosen && dialog.selected.length>=dialog.maxOpening?0.55:1}
             }
             MouseArea {
                 id:mouse;objectName:(area.side?"practiceOpeningSideCard-":"practiceOpeningCard-")+entry.index
@@ -148,7 +151,7 @@ AnimatedDialog {
     }
     ColumnLayout {
         anchors.fill:parent;spacing:8
-        Label {id:countLabel;objectName:"practiceOpeningCount";text:"主卡组 "+dialog.cards.length+" · 已选 "+dialog.selected.length+" 张";color:Theme.own}
+        Label {id:countLabel;objectName:"practiceOpeningCount";text:"主卡组 "+dialog.cards.length+" · 已选 "+dialog.selected.length+" / "+dialog.maxOpening+" 张";color:Theme.own}
         CardArea {id:mainGrid;objectName:"practiceOpeningMainGrid"}
         Label {id:sideLabel;text:"副卡组 "+dialog.sideCards.length;color:Theme.secondary}
         CardArea {id:sideGrid;objectName:"practiceOpeningSideGrid";side:true}
@@ -160,7 +163,7 @@ AnimatedDialog {
             UiButton {text:"取消";onClicked:dialog.close()}
             UiButton {
                 objectName:"practiceOpeningConfirm";text:"确定";primary:true
-                enabled:dialog.selected.length>0 && !dialog.validationError && !dialog.movingId && !client.engine.busy
+                enabled:dialog.selected.length>0 && dialog.selected.length<=dialog.maxOpening && !dialog.validationError && !dialog.movingId && !client.engine.busy
                 onClicked: {
                     const opening=dialog.cards.filter(card=>dialog.selected.indexOf(dialog.key(card))>=0).map(card=>card.code)
                     if(client.engine.startCustomPractice(dialog.practiceDeck(),opening))dialog.close()

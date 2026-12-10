@@ -145,7 +145,6 @@ private:
     QTcpSocket socket_;
     QTimer timeout_;
     QTimer presentationTimer_;
-    bool openingDrawAlongside(quint8 op,const QByteArray& body) const;
     QTimer clockTimer_;
     int timeLimit_=0, timePlayer_=-1, timeLeft_[2]={0,0};
     int lifeChangeMessage_=0,lifeChangePlayer_=0;

@@ -172,7 +172,7 @@ Item {
             mouseClick(confirm)
             tryVerify(()=>client.session.practiceMode && !client.engine.busy && client.session.info.phase===4,15000)
             compare(client.scene.ownHand.length,7);compare(client.scene.ownDeck.length,client.deckEditor.data.main.length-7)
-            compare(client.scene.opponentHand.length,5);compare(client.scene.opponentDeck.length,35)
+            compare(client.scene.opponentHand.length,7);compare(client.scene.opponentDeck.length,33)
             verify(item("opponentHandRow").visible);verify(item("playerFrame-1").visible)
             compare(item("playerLife-1").text,"8000");compare(client.session.info.opponentName,"机器人")
             verify(!item("fieldStatusPanel").homeProfile)

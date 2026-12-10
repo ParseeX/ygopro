@@ -35,18 +35,12 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
                 const auto cache=file.readAll();
                 if(!session_.loadPractice(cache,practiceReset_,practiceOpening_))error_=session_.error();
                 else {
-                    // 回退缓存包含从起点到新进度的完整路径，替换旧路径；正常响应只追加新事件。
-                    if(practiceReset_) {
-                        const auto meta=QJsonDocument(QJsonObject{{"players",QJsonArray{QStringLiteral("练习"),QStringLiteral("机器人")}}}).toJson(QJsonDocument::Compact);
-                        practiceReplay_="YQRP1\n";practiceReplay_+=wire::integer(meta.size());practiceReplay_+=meta;
-                    }
-                    wire::Reader frames(cache);frames.skip(6);
-                    while(frames.left()) {
-                        const auto frame=frames.take(int(frames.u32()));const int kind=quint8(frame[0]);
-                        if((kind>=10 && kind<=26) || kind==132 || (kind>=140 && kind<=143))continue;
-                        practiceReplay_+=wire::integer(frame.size());practiceReplay_+=frame;
-                    }
-                    status_=QStringLiteral("自由练习");
+                    // 核心提供当前分支的标准录像，撤销后整体替换，不能拼接已撤销的响应。
+                    QFile replay(work_.filePath("practice.bin.yrp"));
+                    practiceReplay_.clear();
+                    if(!replay.open(QIODevice::ReadOnly) || replay.size()>0x80000+32 || replay.peek(4)!="yrp1")
+                        error_=QStringLiteral("无法读取练习录像");
+                    else {practiceReplay_=replay.readAll();status_=QStringLiteral("自由练习");}
                 }
             }
             emit changed();return;
@@ -90,19 +84,12 @@ void EngineService::launch(const QStringList& arguments) {
 bool EngineService::openReplay(const QUrl& file) {
     if(session_.active() || busy_ || process_.state()!=QProcess::NotRunning)return false;
     if(!file.isLocalFile() || !work_.isValid() || root_.isEmpty())return false;
-    QFile input(file.toLocalFile());
-    if(input.open(QIODevice::ReadOnly) && input.peek(6)=="YQRP1\n") {
-        if(input.size()>64*1024*1024){error_=QStringLiteral("练习录像过大");emit changed();return false;}
-        error_.clear();const bool loaded=session_.loadReplay(input.readAll());
-        if(!loaded)error_=session_.error();else status_=QStringLiteral("练习录像已载入");
-        emit changed();return loaded;
-    }
     practiceJob_=false;replayJob_=true;status_=QStringLiteral("正在还原录像…");launch({"--replay",file.toLocalFile(),"--output",work_.filePath("playback.bin")});return true;
 }
 bool EngineService::savePracticeReplay(const QUrl& file) {
     if(!canSavePractice())return false;
     QSaveFile output(file.toLocalFile());
-    if(!file.isLocalFile() || practiceReplay_.size()>64*1024*1024 || !output.open(QIODevice::WriteOnly)
+    if(!file.isLocalFile() || practiceReplay_.size()>0x80000+32 || !output.open(QIODevice::WriteOnly)
         || output.write(practiceReplay_)!=practiceReplay_.size() || !output.commit()) {
         error_=QStringLiteral("练习录像保存失败，请选择可写入的位置");emit changed();return false;
     }
@@ -126,6 +113,7 @@ bool EngineService::beginPractice(const QVariantMap& data,const QVariantList* op
         if(error_.isEmpty())error_=QStringLiteral("练习至少需要 5 张主卡组卡片");emit changed();return false;
     }
     if(opening) {
+        if(opening->size()>20){error_=QStringLiteral("自定义起手最多 20 张");emit changed();return false;}
         auto remaining=deck.zones[0];
         bool valid=!opening->isEmpty();
         for(const auto& code:*opening)valid=remaining.removeOne(code.toUInt()) && valid;

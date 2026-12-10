@@ -47,7 +47,7 @@ bool DuelSession::loadReplay(const QByteArray& cache) {
     if(active_)return false;
     try {
         if(cache.size()>64*1024*1024)throw wire::Error("录像缓存过大");
-        wire::Reader r(cache);if(r.take(6)!="YQRP1\n")throw wire::Error("录像缓存格式错误");
+        wire::Reader r(cache);if(r.take(6)!="YGEC1\n")throw wire::Error("录像缓存格式错误");
         const auto metadata=QJsonDocument::fromJson(r.take(int(r.u32()))).object();const auto names=metadata["players"].toArray();
         if(names.size()!=2)throw wire::Error("录像玩家信息无效");
         QVector<QList<QByteArray>> steps;DuelState validation;validation.cardType=cardType;int frames=0;

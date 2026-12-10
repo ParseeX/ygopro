@@ -1,4 +1,6 @@
 #include "client_controller.h"
+#include "../../gframe/config.h"
+#include "../../gframe/replay.h"
 #include <QtTest>
 #include <QTcpServer>
 #include <QJsonDocument>
@@ -33,8 +35,9 @@ private slots:
         QCOMPARE(phases,QList<int>({1,2,4}));
         QCOMPARE(durations,QList<int>({500,500,500}));
         QCOMPARE(firstDrawTimes[0].size(),5);QCOMPARE(firstDrawTimes[1].size(),5);
-        QVERIFY2(qAbs(firstDrawTimes[0][0]-firstDrawTimes[1][0])<60,"双方开局起手应同步播放");
+        QVERIFY2(firstDrawTimes[1][0]-firstDrawTimes[0][0]>=270,"双方开局起手先后播放，五张牌的动画时长缩短为原来一半");
         QCOMPARE(openingDrawDelays[0],openingDrawDelays[1]);
+        QCOMPARE(openingDrawDelays[0],QList<int>({0,41,83,124,166}));
         QVERIFY2(times[1]-times[0]>=450 && times[2]-times[1]>=450,"缩短停留后，抽卡与准备阶段仍须完整展示，不能覆盖提示");
         // 执行一个动作再撤销：恢复进度时不能重新播放整场开局。
         const auto initial=session.state().scene(),request=session.request();const auto options=request["options"].toList();int action=-1;
@@ -62,7 +65,7 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty(),15000);
             QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));
             const auto initial=session.state().scene();
-            QCOMPARE(client.scene()["opponentHand"].toList().size(),5);QCOMPARE(client.scene()["opponentDeck"].toList().size(),35);
+            QCOMPARE(client.scene()["opponentHand"].toList().size(),1);QCOMPARE(client.scene()["opponentDeck"].toList().size(),39);
             QCOMPARE(initial["opponentExtra"].toList().size(),15);
             for(const auto& card:initial["opponentExtra"].toList())QCOMPARE(card.toMap()["code"].toUInt(),23995346u);
             QCOMPARE(session.info()["opponentName"].toString(),QStringLiteral("机器人"));QCOMPARE(session.state().lp[1],8000);
@@ -76,7 +79,7 @@ private slots:
                 QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));
             }
             QCOMPARE(session.state().scene()["ownGrave"].toList().size(),1);
-            if(code==42829885u){QCOMPARE(client.scene()["opponentHand"].toList().size(),4);QCOMPARE(client.scene()["opponentDeck"].toList().size(),36);}
+            if(code==42829885u){QCOMPARE(client.scene()["opponentHand"].toList().size(),0);QCOMPARE(client.scene()["opponentDeck"].toList().size(),40);}
             else QCOMPARE(session.state().lp[1],7500);
             int steps=0;
             while(service->canUndo() && steps++<20){QVERIFY(service->undoPractice());QTest::qWait(20);QTRY_VERIFY(!service->busy() && !session.request().isEmpty());}
@@ -91,7 +94,7 @@ private slots:
         QVERIFY(service->startCustomPractice(deck.data(),{55144522,55144522,55144522}));
         QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty(),15000);
         QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));const auto initial=session.state().scene();
-        QTemporaryDir temp;const auto start=QUrl::fromLocalFile(temp.filePath("start.yqr")),resolved=QUrl::fromLocalFile(temp.filePath("resolved.yqr")),undone=QUrl::fromLocalFile(temp.filePath("undone.yqr")),branch=QUrl::fromLocalFile(temp.filePath("branch.yqr"));
+        QTemporaryDir temp;const auto start=QUrl::fromLocalFile(temp.filePath("start.yrp")),resolved=QUrl::fromLocalFile(temp.filePath("resolved.yrp")),undone=QUrl::fromLocalFile(temp.filePath("undone.yrp")),branch=QUrl::fromLocalFile(temp.filePath("branch.yrp"));
         QVERIFY(service->savePracticeReplay(start));
         auto activate=[&] {
             const auto request=session.request();const auto options=request["options"].toList();
@@ -118,11 +121,63 @@ private slots:
             QTest::qWait(20);QTRY_VERIFY(!service->busy() && !session.request().isEmpty());
         }
         QVERIFY(hasSet());QVERIFY(session.state().scene()["ownGrave"].toList().isEmpty());
-        QVERIFY(!service->savePracticeReplay(QUrl::fromLocalFile(temp.filePath("missing/fail.yqr"))));
+        QVERIFY(!service->savePracticeReplay(QUrl::fromLocalFile(temp.filePath("missing/fail.yrp"))));
         const auto branched=session.state().scene();QVERIFY(service->savePracticeReplay(branch));
         service->stopPractice();QVERIFY(!service->canSavePractice());
         for(const auto& pair:QList<QPair<QUrl,QVariantMap>>{{start,initial},{resolved,final},{undone,initial},{branch,branched}}) {
-            QVERIFY2(service->openReplay(pair.first),qPrintable(service->error()));QVERIFY(session.replayMode());session.seekReplay(session.replayLength());
+            QVERIFY2(service->openReplay(pair.first),qPrintable(service->error()));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+            QVERIFY2(session.replayMode(),qPrintable(service->error()));session.seekReplay(session.replayLength());
+            QCOMPARE(session.state().scene(),pair.second);session.leave();
+        }
+    }
+    void standardPracticeReplayOpening_data() {
+        QTest::addColumn<int>("mainCount");QTest::addColumn<int>("handCount");
+        QTest::newRow("random-40")<<40<<0;
+        QTest::newRow("custom-7")<<40<<7;
+        QTest::newRow("custom-20-of-60")<<60<<20;
+    }
+    void standardPracticeReplayOpening() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        QFETCH(int,mainCount);QFETCH(int,handCount);
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));
+        auto* service=qobject_cast<EngineService*>(client.engine());auto& session=client.duelSession();session.setChainMode(1);
+        DeckList deck;for(int i=0;i<mainCount;++i)deck.zones[0].append(i%2?46986414:89631139);deck.zones[1]={23995346};
+        QVariantList opening;for(int i=0;i<21;++i)opening.append(deck.zones[0][i]);
+        QVERIFY(!service->startCustomPractice(deck.data(),opening));QVERIFY(service->error().contains("20"));QVERIFY(!session.active());
+        opening.resize(handCount);
+        QVERIFY(handCount?service->startCustomPractice(deck.data(),opening):service->startPractice(deck.data()));
+        QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty(),15000);
+        QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));
+        const auto initial=session.state().scene();const int expectedHand=handCount?handCount:5;
+        QCOMPARE(initial["ownHand"].toList().size(),expectedHand);QCOMPARE(initial["opponentHand"].toList().size(),expectedHand);
+        QCOMPARE(initial["ownDeck"].toList().size(),mainCount-expectedHand);QCOMPARE(initial["opponentDeck"].toList().size(),40-expectedHand);
+        if(handCount)for(int i=0;i<handCount;++i)QCOMPARE(initial["ownHand"].toList()[i].toMap()["code"].toUInt(),opening[i].toUInt());
+        QTemporaryDir temp;const auto start=QUrl::fromLocalFile(temp.filePath("start.yrp")),advanced=QUrl::fromLocalFile(temp.filePath("advanced.yrp"));
+        QVERIFY(service->savePracticeReplay(start));
+        QFile file(start.toLocalFile());QVERIFY(file.open(QIODevice::ReadOnly));wire::Reader r(file.readAll());
+        QCOMPARE(r.u32(),0x31707279u);r.skip(4);QCOMPARE(r.u32(),16u);r.skip(20+80);QCOMPARE(r.u32(),8000u);QCOMPARE(r.u32(),quint32(expectedHand));
+        file.close();
+        // 使用原版播放器的读取器独立核验，不只依赖新客户端自己读写自己。
+        ygo::Replay legacy;QVERIFY(legacy.OpenReplay(start.toLocalFile().toStdWString().c_str()));
+        QCOMPARE(legacy.params.start_hand,expectedHand);QCOMPARE(legacy.decks[0].main.size(),size_t(mainCount));
+        QCOMPARE(legacy.decks[1].main.size(),size_t(40));
+        // 越过机器人回合，标准录像必须包含机器人自动结束回合与拒绝连锁的响应。
+        auto endTurn=[&]{const auto request=session.request();const auto options=request["options"].toList();
+            for(int i=0;i<options.size();++i)if(options[i].toMap()["label"].toString().contains(QStringLiteral("结束回合")))return session.answer(request["serial"].toInt(),{i});return false;};
+        QVERIFY(endTurn());QTest::qWait(30);
+        for(int step=0;step<8 && session.state().turn<3;++step){
+            QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty(),15000);
+            if(session.state().turn>=3)break;
+            const auto request=session.request();QVariantList choices;
+            for(int i=0;i<request["min"].toInt();++i)choices.append(i);
+            QVERIFY2(session.answer(request["serial"].toInt(),choices),qPrintable(request["title"].toString()));
+            QTest::qWait(30);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && session.state().turn>=3 && !session.request().isEmpty(),15000);
+        const auto later=session.state().scene();QVERIFY(service->savePracticeReplay(advanced));service->stopPractice();
+        for(const auto& pair:QList<QPair<QUrl,QVariantMap>>{{start,initial},{advanced,later}}){
+            QVERIFY(service->openReplay(pair.first));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+            QVERIFY2(session.replayMode(),qPrintable(service->error()));session.seekReplay(session.replayLength());
             QCOMPARE(session.state().scene(),pair.second);session.leave();
         }
     }
@@ -213,7 +268,7 @@ private slots:
         QByteArray draw=QByteArray::fromHex("5a0001");wire::u32(draw,89631139);
         QByteArray damage=QByteArray::fromHex("5b00");wire::u32(damage,1200);
         const auto meta=QJsonDocument(QJsonObject{{"players",QJsonArray{"first","second"}}}).toJson();
-        QByteArray cache="YQRP1\n";cache+=wire::integer(meta.size());cache+=meta;
+        QByteArray cache="YGEC1\n";cache+=wire::integer(meta.size());cache+=meta;
         for(const auto& event:{start,draw,damage}){cache+=wire::integer(event.size());cache+=event;}
         DuelSession session;QVERIFY(session.loadReplay(cache));QVERIFY(session.replayMode());QCOMPARE(session.replayPosition(),1);
         session.stepReplay();QCOMPARE(session.state().scene()["ownHand"].toList().size(),1);session.stepReplay();QCOMPARE(session.state().lp[0],6800);

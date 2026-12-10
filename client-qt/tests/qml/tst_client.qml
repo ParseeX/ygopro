@@ -128,6 +128,24 @@ Item {
             tryVerify(()=>!view.loading && view.displayedSections[0].cards.length===60)
             compare(findChild(view,"projectedDeckCard-0-0").width,cardWidth);verify(view.height>smallHeight)
         }
+        function test_customOpeningCapsSelectionAtTwenty() {
+            const dialog=item("practiceOpeningDialog")
+            try {
+                dialog.open();tryCompare(dialog,"opened",true)
+                dialog.cards=Array.from({length:40},(_,i)=>({code:89631139,practiceId:"main-"+i}))
+                dialog.sideCards=[{code:55144522,practiceId:"side-0"}];dialog.selected=[]
+                for(let i=0;i<20;++i)dialog.toggle(i,false)
+                compare(dialog.selected.length,20)
+                dialog.toggle(20,false);dialog.toggle(0,true)
+                compare(dialog.selected.length,20);compare(dialog.cards.length,40);compare(dialog.sideCards.length,1)
+                dialog.toggle(0,false);compare(dialog.selected.length,19)
+                dialog.toggle(20,false);compare(dialog.selected.length,20)
+                dialog.move(false,1,true,-1);tryCompare(dialog,"movingId","")
+                compare(dialog.selected.length,19)
+                dialog.toggle(0,true);tryCompare(dialog,"movingId","")
+                compare(dialog.selected.length,20);compare(dialog.cards.length,40)
+            } finally {dialog.close();wait(150)}
+        }
         function test_customOpeningShowsEveryCard() {
             const dialog=item("practiceOpeningDialog"),saved=JSON.stringify(client.deckEditor.data)
             function card(index,side){return findChild(dialog.contentItem,(side?"practiceOpeningSideCard-":"practiceOpeningCard-")+index)}

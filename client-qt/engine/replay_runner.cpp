@@ -56,9 +56,22 @@ class PracticeRunner {
     int response=0;
     bool waiting=false;
     QHash<int,QByteArray> snapshots;
+    QByteArray replayBody;
+    quint32 replaySeed=0;
     void answer(QByteArray bytes) {
         if(bytes.isEmpty() || bytes.size()>SIZE_RETURN_VALUE)throw wire::Error("练习响应长度无效");
+        // 包括机器人的自动响应，才能由标准播放器逐步还原同一局。
+        wire::u8(replayBody,bytes.size());replayBody+=bytes;
         bytes.append(SIZE_RETURN_VALUE-bytes.size(),'\0');set_responseb(duel,reinterpret_cast<unsigned char*>(bytes.data()));
+    }
+    void saveReplay(const QString& path) {
+        if(replayBody.size()>0x80000)throw wire::Error("练习录像超出标准录像容量");
+        QByteArray header;
+        for(const quint32 value:{0x31707279u,quint32(PRO_VERSION),16u,replaySeed,quint32(replayBody.size()),0u})wire::u32(header,value);
+        header.append(8,'\0');
+        QSaveFile file(path);
+        if(!file.open(QIODevice::WriteOnly) || file.write(header)!=header.size()
+            || file.write(replayBody)!=replayBody.size() || !file.commit())throw wire::Error("无法保存标准练习录像");
     }
 public:
     ~PracticeRunner(){if(duel)end_duel(duel);}
@@ -70,21 +83,30 @@ public:
     const bool custom=data.contains("opening");const auto opening=data["opening"].toArray();
     if(main.size()<5 || main.size()>60 || extra.size()>15 || history.size()>4096)throw wire::Error("练习卡组需要 5–60 张主卡组、至多 15 张额外");
     if(custom && (opening.isEmpty() || opening.size()>main.size()))throw wire::Error("请选择主卡组中的起手卡片");
+    if(opening.size()>20)throw wire::Error("自定义起手最多 20 张");
     if(reset) {
     if(duel){end_duel(duel);duel=0;}response=0;waiting=false;snapshots.clear();coreError.clear();
-    std::mt19937 random(quint32(data["seed"].toDouble()));
+    replaySeed=quint32(data["seed"].toDouble());std::mt19937 random(replaySeed);
     set_card_reader(ygo::DataManager::CardReader);set_script_reader(ygo::DataManager::ScriptReaderEx);set_message_handler(logMessage);
     duel=create_duel(random());if(!duel)throw wire::Error("无法启动练习引擎");
     QVector<quint32> cards;for(const auto& code:main)cards.append(quint32(code.toDouble()));
     for(const auto& code:opening)if(!cards.removeOne(quint32(code.toDouble())))throw wire::Error("起手卡片超出主卡组实际张数");
     std::shuffle(cards.begin(),cards.end(),random);
-    set_player_info(duel,0,8000,custom?0:5,1);set_player_info(duel,1,8000,5,1);
-    for(auto code:cards)new_card(duel,code,0,0,1,0,8);
-    for(const auto& code:opening)new_card(duel,quint32(code.toDouble()),0,0,2,0,8);
-    for(const auto& code:extra)new_card(duel,quint32(code.toDouble()),0,0,64,0,8);
+    // 核心从卡组末尾抽牌；指定起手也经过正常抽牌流程，保持与原版录像初始化一致。
+    for(auto i=opening.size();i>0;--i)cards.append(quint32(opening[i-1].toDouble()));
+    const int hand=custom?opening.size():5;
+    set_player_info(duel,0,8000,hand,1);set_player_info(duel,1,8000,hand,1);
+    replayBody=wire::utf16(QStringLiteral("练习"),20)+wire::utf16(QStringLiteral("机器人"),20);
+    for(const int value:{8000,hand,1,5<<16})wire::u32(replayBody,value);
+    auto load=[&](const QVector<quint32>& deck,int player,int location){
+        wire::u32(replayBody,deck.size());
+        for(auto code:deck){new_card(duel,code,player,player,location,0,8);wire::u32(replayBody,code);}
+    };
+    QVector<quint32> extraCards;for(const auto& code:extra)extraCards.append(quint32(code.toDouble()));
+    load(cards,0,1);load(extraCards,0,64);
     // 机器人正常抽牌并接受效果处理，主动操作仍自动跳过。89631155 为“最强”青眼白龙异画。
-    for(int i=0;i<40;++i)new_card(duel,89631155,1,1,1,0,8);
-    for(int i=0;i<15;++i)new_card(duel,23995346,1,1,64,0,8); // 青眼究极龙
+    load(QVector<quint32>(40,89631155),1,1);
+    load(QVector<quint32>(15,23995346),1,64); // 青眼究极龙
     } else if(!waiting || history.size()!=response+1)throw wire::Error("练习响应步骤不一致");
     QSaveFile out(output);if(!out.open(QIODevice::WriteOnly))throw wire::Error("无法写入练习缓存");
     out.write(reset?"YQPR1\n":"YQPD1\n");
@@ -92,10 +114,6 @@ public:
     if(reset) {
         QByteArray initial;wire::u8(initial,4);wire::u8(initial,0);wire::u8(initial,5);wire::u32(initial,8000);wire::u32(initial,8000);
         wire::u16(initial,main.size());wire::u16(initial,extra.size());wire::u16(initial,40);wire::u16(initial,15);frame(initial);
-        if(custom) {
-            QByteArray draw;wire::u8(draw,90);wire::u8(draw,0);wire::u8(draw,opening.size());
-            for(const auto& code:opening)wire::u32(draw,quint32(code.toDouble()));frame(draw);
-        }
         start_duel(duel,5<<16);
     } else answer(QByteArray::fromBase64(history[response++].toString().toLatin1()));
     waiting=false;
@@ -138,6 +156,7 @@ public:
         this->answer(answer);
     }
     if(!complete || response!=history.size())throw wire::Error("无法恢复练习步骤");
+    saveReplay(output+".yrp");
     if(!out.commit())throw wire::Error("无法保存练习缓存");
     }
 };
@@ -178,7 +197,7 @@ void replay(const QString& file,const QString& output) {
     for(int p=0;p<2;++p){set_player_info(duel,p,lp,hand,draw);for(int z=0;z<2;++z)for(auto code:decks[p][z])new_card(duel,code,p,p,z?64:1,0,8);}
     QSaveFile out(output);if(!out.open(QIODevice::WriteOnly))throw wire::Error("无法创建录像缓存");
     auto write=[&](const QByteArray& b){if(out.size()+b.size()>64*1024*1024 || out.write(b)!=b.size())throw wire::Error("录像缓存写入失败或超出限制");};
-    write("YQRP1\n");const auto meta=QJsonDocument(QJsonObject{{"players",QJsonArray{first,second}}}).toJson(QJsonDocument::Compact);write(wire::integer(meta.size()));write(meta);
+    write("YGEC1\n");const auto meta=QJsonDocument(QJsonObject{{"players",QJsonArray{first,second}}}).toJson(QJsonDocument::Compact);write(wire::integer(meta.size()));write(meta);
     auto frame=[&](const QByteArray& b){write(wire::integer(b.size()));write(b);};
     QByteArray initial;wire::u8(initial,4);wire::u8(initial,0);wire::u8(initial,(options>>16)&255);wire::u32(initial,lp);wire::u32(initial,lp);
     for(const auto& player:decks)for(const auto& deck:player)wire::u16(initial,deck.size());frame(initial);
